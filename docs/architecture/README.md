@@ -61,7 +61,11 @@ IR nodes must preserve source locations. The IR must not silently erase contract
 
 ## 4. Current typed IR
 
-The current IR schema is v0.2, defined in `src/verity/ir.py` and lowered by `src/verity/ir_lowering.py`. It represents primitive literals, symbol-resolved variables, a distinct postcondition-result expression, typed unary/binary operations, local bindings, assignments, assertions, returns, conditionals, loops, contracts, parameters, and functions. Each node preserves a source span. Every parameter and declaration receives a deterministic module-local `SymbolId`; references and assignments target that identity rather than a source spelling. Lowering first runs static analysis and refuses programs with diagnostics. Imports and function calls are intentionally unsupported at this stage.
+The current IR schema is v0.2, defined in `src/verity/ir.py` and lowered by `src/verity/ir_lowering.py`. It represents primitive literals, symbol-resolved variables, a distinct postcondition-result expression, typed unary/binary operations, local bindings, assignments, assertions, returns, conditionals, loops, contracts, parameters, and functions. Each node preserves a source span. Every parameter and declaration receives a deterministic module-local `SymbolId`; references and assignments target that identity rather than a source spelling. Lowering first runs static analysis and refuses programs with diagnostics. IR
+schema 0.2 cannot represent imports, function calls, ADTs, structural types,
+refinements, effects, or match control flow; the lowerer rejects those
+constructs explicitly. The migration design for the next schema is
+[Typed IR v0.3](typed-ir-v0.3-design.md).
 
 ## 5. Verification subsystem
 
