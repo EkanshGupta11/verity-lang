@@ -318,6 +318,75 @@ def _expression_type(expression: IRV03Expression) -> TypeExpr:
     )
 
 
+def _substitute_statements(
+    statements: tuple[IRV03Statement, ...],
+    replacements: dict[SymbolId, IRV03Expression],
+) -> tuple[IRV03Statement, ...]:
+    """Apply a match-binder substitution to every expression in a branch."""
+    rewritten: list[IRV03Statement] = []
+    for statement in statements:
+        if isinstance(statement, IRV03Binding):
+            rewritten.append(IRV03Binding(
+                statement.symbol_id, statement.type, statement.mutable,
+                _substitute_expression(statement.value, replacements), statement.span,
+            ))
+        elif isinstance(statement, IRV03Assign):
+            rewritten.append(IRV03Assign(
+                statement.symbol_id,
+                _substitute_expression(statement.value, replacements),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03Assert):
+            rewritten.append(IRV03Assert(
+                _substitute_expression(statement.condition, replacements),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03Return):
+            rewritten.append(IRV03Return(
+                _substitute_expression(statement.value, replacements),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03If):
+            rewritten.append(IRV03If(
+                _substitute_expression(statement.condition, replacements),
+                _substitute_statements(statement.then_body, replacements),
+                _substitute_statements(statement.else_body, replacements),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03While):
+            rewritten.append(IRV03While(
+                _substitute_expression(statement.condition, replacements),
+                tuple(
+                    _substitute_expression(item, replacements)
+                    for item in statement.invariants
+                ),
+                _substitute_statements(statement.body, replacements),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03Match):
+            rewritten.append(IRV03Match(
+                _substitute_expression(statement.subject, replacements),
+                tuple(
+                    type(case)(
+                        case.pattern,
+                        _substitute_statements(case.body, replacements),
+                        case.span,
+                    )
+                    for case in statement.cases
+                ),
+                statement.span,
+            ))
+        elif isinstance(statement, IRV03OwnershipPhi):
+            rewritten.append(IRV03OwnershipPhi(
+                _substitute_expression(statement.condition, replacements),
+                statement.then_moved, statement.else_moved,
+                statement.merged_moved, statement.span,
+            ))
+        else:
+            rewritten.append(statement)
+    return tuple(rewritten)
+
+
 def _defined(expression: IRV03Expression) -> V03Formula:
     if isinstance(expression, (IRV03Literal, IRV03Variable, IRV03Move)):
         return BoolConstant(True, expression.span)
@@ -684,8 +753,9 @@ def _statement(
                     f"unsupported ADT pattern: {type(case.pattern).__name__}"
                 )
             case_postcondition = _substitute_formula(postcondition, replacements)
+            case_body = _substitute_statements(case.body, replacements)
             case_fragment = _sequence(
-                case.body, case_postcondition, result_symbol, module,
+                case_body, case_postcondition, result_symbol, module,
                 verified_callees, next_symbol, extra_symbols,
             )
             branch_formulas.append(
