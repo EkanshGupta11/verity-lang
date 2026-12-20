@@ -1073,6 +1073,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     function.span,
                 )
             )
+        if active_borrows:
+            diagnostics.append(IRV03BodyDiagnostic(
+                "V3196", "function body exits with live borrows", function.span
+            ))
     return tuple(diagnostics)
 
 
