@@ -270,6 +270,7 @@ class FunctionDeclaration:
     span: SourceSpan
     type_parameters: tuple[str, ...] = ()
     return_type_reference: TypeReference | None = None
+    effects: tuple[str, ...] = ()
 
 
 def _name_token(node: ASTNode, context: str) -> str:
@@ -403,6 +404,20 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
         if type_parameters_node is not None
         else ()
     )
+    effects_node = next(
+        (child for child in node.children if child.kind == "effect_clause"),
+        None,
+    )
+    effects = (
+        tuple(
+            _name_token(item, "function effect")
+            for effect_names in effects_node.children
+            if effect_names.kind == "effect_names"
+            for item in effect_names.children
+        )
+        if effects_node is not None
+        else ()
+    )
     body_nodes = node.children[return_type_index + 1:]
     requires = tuple(
         expression_from_ast(child.children[0])
@@ -417,7 +432,7 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
     body = tuple(
         statement_from_ast(child)
         for child in body_nodes
-        if child.kind not in {"requires_clause", "ensures_clause"}
+        if child.kind not in {"requires_clause", "ensures_clause", "effect_clause"}
     )
     return FunctionDeclaration(
         name,
@@ -429,6 +444,7 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
         node.span,
         type_parameters,
         return_type_reference,
+        effects,
     )
 
 
