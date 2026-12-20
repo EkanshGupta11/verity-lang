@@ -10,11 +10,14 @@ from pathlib import Path
 
 from verity import __version__
 from verity.backend import CodegenError, generate_python, source_map_json
+from verity.backend_v03 import CodegenV03Error, generate_python_v03
 from verity.frontend.ast import ASTNode, expression_label
 from verity.frontend.parser import VeritySyntaxError, parse_ast
 from verity.frontend.semantic import analyze_ast
 from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
+from verity.ir_v03_body import serialize_body_module_v03
+from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,11 +41,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
     ir.add_argument("file", help="path to a Verity source file")
+    ir.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
 
     compile_command = subparsers.add_parser("compile", help="compile validated IR to Python source")
     compile_command.add_argument("file", help="path to a Verity source file")
     compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
     compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
+    compile_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
     return parser
 
 
@@ -154,19 +159,34 @@ def main() -> int:
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
         if args.command in {"ir", "compile"}:
-            try:
-                module = lower_ast(tree, filename=args.file)
-                if args.command == "ir":
-                    print(format_ir(module))
-                    return 0
-                generated = generate_python(module)
-            except IRLoweringError as exc:
-                label = "IR lowering failed" if args.command == "ir" else "compilation failed"
-                print(f"verity: {label}: {exc}", file=sys.stderr)
-                return 1
-            except CodegenError as exc:
-                print(f"verity: code generation failed: {exc}", file=sys.stderr)
-                return 1
+            if args.ir_version == "0.3":
+                try:
+                    module = lower_ast_v03(tree)
+                    if args.command == "ir":
+                        print(serialize_body_module_v03(module))
+                        return 0
+                    generated = generate_python_v03(module)
+                except IRV03LoweringError as exc:
+                    label = "IR lowering failed" if args.command == "ir" else "compilation failed"
+                    print(f"verity: {label}: {exc}", file=sys.stderr)
+                    return 1
+                except CodegenV03Error as exc:
+                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
+                    return 1
+            else:
+                try:
+                    module = lower_ast(tree, filename=args.file)
+                    if args.command == "ir":
+                        print(format_ir(module))
+                        return 0
+                    generated = generate_python(module)
+                except IRLoweringError as exc:
+                    label = "IR lowering failed" if args.command == "ir" else "compilation failed"
+                    print(f"verity: {label}: {exc}", file=sys.stderr)
+                    return 1
+                except CodegenError as exc:
+                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
+                    return 1
             output_path = Path(args.output)
             try:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -188,7 +208,10 @@ def main() -> int:
             print(f"MANIFEST: {manifest_path}")
             if args.source_map:
                 print(f"SOURCE MAP: {map_path}")
-            print("Note: generated Python includes runtime contract checks; verification status is UNVERIFIED.")
+            print(
+                "Note: generated Python includes runtime contract, refinement, and ownership checks; "
+                "verification status is UNVERIFIED."
+            )
             return 0
         if args.command == "analyze":
             result = analyze_ast(tree)
