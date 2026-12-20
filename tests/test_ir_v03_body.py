@@ -13,6 +13,7 @@ from verity.ir_v03 import (
     IRModuleV03,
 )
 from verity.ir_v03_body import (
+    IRV03Assert,
     IRV03Assign,
     IRV03Binding,
     IRV03Binary,
@@ -714,3 +715,29 @@ def test_rejects_non_boolean_loop_condition_and_invariant() -> None:
     ))
     codes = {item.code for item in validate_body_module(module)}
     assert {"V3153", "V3154"} <= codes
+
+
+
+def test_validates_assertion_condition_and_round_trips() -> None:
+    from verity.ir_v03_body import deserialize_body_module_v03, serialize_body_module_v03
+
+    module = _module((
+        IRV03Assert(
+            IRV03Compare(
+                ">", IRV03Variable(SymbolId(0), INT, SPAN),
+                IRV03Literal(0, INT, SPAN), SPAN,
+            ),
+            SPAN,
+        ),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+
+def test_rejects_non_boolean_assertion_condition() -> None:
+    module = _module((
+        IRV03Assert(IRV03Literal(1, INT, SPAN), SPAN),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    assert "V3155" in {item.code for item in validate_body_module(module)}
