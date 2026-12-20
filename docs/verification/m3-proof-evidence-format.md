@@ -1,6 +1,6 @@
 # M3 Proof Evidence Format (Design v0.1)
 
-Status: design specification; not implemented and not a verification guarantee.
+Status: partially implemented. The strict envelope, hash binding, CLI export, and a tiny Boolean-constant checker exist; general arithmetic proof certificates remain unimplemented.
 
 ## 1. Purpose
 
@@ -50,7 +50,7 @@ The exact arithmetic theory-lemma encoding and rule table are prerequisites for 
 
 ## 7. Status model
 
-The checker returns exactly one of CHECKED (every proof object was validated and proves its stated condition under listed assumptions), REJECTED (malformed evidence, invalid inference, digest mismatch, or proof object that does not establish its conclusion), or UNKNOWN (unsupported logic/profile, resource limit, or checker inability to decide validity).
+The checker returns CHECKED only for the currently implemented trivial profile: a function with no preconditions, postconditions, or declared effects and exactly one return of a well-typed Int/Bool literal, where every exported obligation has a valid Boolean-constant-true proof object. The checker verifies the bound IR, signature/body/contract digests, formula digest, and the trivial function shape. REJECTED means malformed evidence, digest mismatch, or invalid proof object. UNKNOWN means any nontrivial function, missing proof object, unsupported logic/profile, resource limit, or checker inability to decide validity.
 
 At module level, CHECKED is permitted only when every required condition has a CHECKED proof and all declarations and contracts pass structural validation. A missing condition, missing body, omitted function, unsupported construct, or untrusted external assumption prevents CHECKED.
 
@@ -68,6 +68,6 @@ Positive tests must include independently generated certificates and metamorphic
 
 ## 10. Implementation gates
 
-Implementation is not complete until there is a normative proof-expression grammar and arithmetic theory-lemma encoding; a standalone checker package with no dependency on the compiler or Z3; strict parsing, canonicalization, hashing, and resource limits; positive and adversarial negative tests; compiler evidence export without elevating solver status; cross-version reproducibility tests; CI fixtures; and documentation of the checker trusted computing base and every trusted axiom.
+Implementation is not complete until there is a normative proof-expression grammar and arithmetic theory-lemma encoding; a standalone checker package with no dependency on the compiler or Z3; support for nontrivial Boolean and arithmetic certificates; strict parsing, canonicalization, hashing, and resource limits; positive and adversarial negative tests; cross-version reproducibility tests; CI fixtures; and documentation of the checker trusted computing base and every trusted axiom. The current Boolean-constant checker is deliberately not a general proof checker.
 
-Until then, M3 independent proof evidence remains NOT IMPLEMENTED.
+Until then, M3 independent proof evidence remains PARTIAL; solver VERIFIED is not equivalent to independent CHECKED.
