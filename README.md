@@ -25,7 +25,9 @@ Install the development package and use the syntax or static-analysis command be
 
 See:
 - [Language specification](docs/specification/README.md)
-- [Implemented static semantics v0.1](docs/specification/static-semantics-v0.1.md)
+- [Core static semantics v0.1](docs/specification/static-semantics-v0.1.md)
+- [Advanced static semantics v0.2](docs/specification/advanced-static-semantics-v0.2.md)
+- [Ownership, borrowing, and effects model](docs/specification/ownership-effects-v0.1.md)
 - [Verification model v0.1 (design only)](docs/specification/verification-model-v0.1.md)
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
@@ -76,8 +78,21 @@ python -c "import runpy; ns = runpy.run_path('build/arithmetic.py'); print(ns['n
 
 The Python backend emits runtime checks for contracts and loop invariants. These checks are not formal proofs; the generated manifest marks the output `UNVERIFIED`.
 
-The analyzer currently checks the supported primitive types, expression operators,
-bindings, assignments, Boolean conditions, contracts, and conservative return paths.
-It does not yet type-check function calls or imports, generate executable code,
-prove contracts, or establish security properties. Passing analysis is not a formal
-verification result.
+The analyzer now also checks module-local generic function calls, ADT and
+Option/Result constructors, initializer-based local inference, declared effect
+propagation, and exhaustive constructor-pattern matches over closed sum types.
+Refinement predicates are checked for Boolean typing and purity; their use-site
+proof obligations are reported as `UNVERIFIED`, not proved. Imports remain
+unresolved.
+
+The advanced M2 example demonstrates these checks:
+
+```bash
+verity analyze examples/advanced_types.vpy
+```
+
+It should report one unverified refinement obligation. The example is
+intentionally rejected by `verity compile` because IR schema 0.2 cannot yet
+represent ADTs, generic calls, effects, refinements, or match control flow.
+Unsupported constructs fail closed rather than being erased during lowering.
+Passing analysis is not a formal verification or security result.
