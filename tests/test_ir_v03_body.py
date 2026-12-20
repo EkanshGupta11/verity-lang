@@ -741,3 +741,43 @@ def test_rejects_non_boolean_assertion_condition() -> None:
         IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
     ))
     assert "V3155" in {item.code for item in validate_body_module(module)}
+
+
+
+def test_validates_and_round_trips_pure_contracts() -> None:
+    from verity.ir_v03_body import deserialize_body_module_v03, serialize_body_module_v03
+
+    base = _module((IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),))
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        base.bodies[0].body,
+        (IRV03Compare(
+            ">", IRV03Variable(SymbolId(0), INT, SPAN),
+            IRV03Literal(0, INT, SPAN), SPAN,
+        ),),
+        (IRV03Compare(
+            ">", IRV03Variable(SymbolId(1), INT, SPAN),
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),),
+        SymbolId(1),
+    )
+    module = IRV03BodyModule(base.declarations, (body,))
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+
+def test_rejects_non_boolean_contracts_and_missing_result_identity() -> None:
+    base = _module((IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),))
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        base.bodies[0].body,
+        (IRV03Literal(1, INT, SPAN),),
+        (IRV03Literal(True, BOOL, SPAN),),
+        None,
+    )
+    codes = {item.code for item in validate_body_module(
+        IRV03BodyModule(base.declarations, (body,))
+    )}
+    assert {"V3157", "V3158", "V3160"} <= codes
