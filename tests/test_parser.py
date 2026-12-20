@@ -181,3 +181,37 @@ def test_parser_rejects_chained_comparison() -> None:
     )
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
+
+def test_module_ast_exposes_module_path_and_import_aliases() -> None:
+    from verity.frontend.ast import module_from_ast
+
+    root = parse_ast(
+        """module application.core
+
+import collections.helpers as helpers
+import platform.runtime
+
+fn main() -> Int:
+    return 0
+"""
+    )
+    module = module_from_ast(root)
+
+    assert module.module_path == ("application", "core")
+    assert [item.module_path for item in module.imports] == [
+        ("collections", "helpers"),
+        ("platform", "runtime"),
+    ]
+    assert [item.alias for item in module.imports] == ["helpers", None]
+    assert len(module.declarations) == 1
+    assert module.imports[0].span.start_line == 3
+
+
+def test_module_ast_rejects_non_compilation_unit() -> None:
+    import pytest
+
+    from verity.frontend.ast import ASTNode, SourceSpan, module_from_ast
+
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    with pytest.raises(ValueError, match="compilation-unit"):
+        module_from_ast(ASTNode("not_start", (), span))
