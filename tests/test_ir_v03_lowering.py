@@ -16,6 +16,7 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Match,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
@@ -371,3 +372,25 @@ fn invalid(value: Int) -> Int:
 """
     with pytest.raises(IRV03LoweringError, match="V1052|ownership"):
         lower_ast_v03(parse_ast(source))
+
+
+
+def test_lowers_branch_dependent_moves_with_ownership_phi() -> None:
+    source = """module ownership_phi
+
+fn choose(condition: Bool, left: Int, right: Int) -> Int:
+    var selected: Int = 0
+    if condition:
+        selected = move(left)
+    else:
+        selected = move(right)
+    return selected
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    assert isinstance(module.bodies[0].body[1], IRV03If)
+    phi = module.bodies[0].body[2]
+    assert isinstance(phi, IRV03OwnershipPhi)
+    assert set(phi.merged_moved) == set(phi.then_moved) | set(phi.else_moved)
+    assert len(phi.then_moved) == 1
+    assert len(phi.else_moved) == 1
