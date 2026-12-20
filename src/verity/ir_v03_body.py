@@ -235,7 +235,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                 )
             )
         quantified = frozenset(function.type_parameters)
-        symbol_types: dict[SymbolId, TypeExpr] = {}
+        symbol_types: dict[SymbolId, TypeExpr] = {}\n        defined_symbols = set(body.parameter_symbols)
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
 
@@ -395,13 +395,15 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3132", statement.type, actual, statement.span)
-                    if statement.symbol_id in visible:
+                    if statement.symbol_id in defined_symbols:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
-                                "V3115", "duplicate or shadowed symbol identity", statement.span
+                                "V3136", "symbol identity is reused within the function body",
+                                statement.span,
                             )
                         )
                     else:
+                        defined_symbols.add(statement.symbol_id)
                         visible.add(statement.symbol_id)
                         body_symbol_types[statement.symbol_id] = statement.type
                 elif isinstance(statement, IRV03Return):
@@ -486,7 +488,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                     report_type_error(
                                         "V3135", expected_binder, binder_type, pattern.span
                                     )
-                                    if symbol_id in local_scope:
+                                    if symbol_id in defined_symbols:
                                         diagnostics.append(
                                             IRV03BodyDiagnostic(
                                                 "V3121", "pattern binder identity collision",
@@ -494,6 +496,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                             )
                                         )
                                     else:
+                                        defined_symbols.add(symbol_id)
                                         local_scope.add(symbol_id)
                                         body_symbol_types[symbol_id] = expected_binder
                         check_statements(case.body, local_scope)
