@@ -41,7 +41,13 @@ from verity.ir_v03_body import (
     IRV03WildcardPattern,
     validate_body_module,
 )
-from verity.types import AppliedType, PrimitiveType, RefinementType, TypeExpr
+from verity.types import (
+    AppliedType,
+    BUILTIN_CONSTRUCTORS,
+    PrimitiveType,
+    RefinementType,
+    TypeExpr,
+)
 from verity.verification.call_contracts_v03 import instantiate_pure_call_contract_v03
 from verity.verification.wp import (
     BoolConstant,
@@ -871,6 +877,8 @@ def generate_weakest_preconditions_v03(
             "invalid typed IR v0.3: "
             + "; ".join(item.message for item in diagnostics)
         )
+    if header_override is None and body not in module.bodies:
+        raise WPGenerationError("function body does not belong to the validated module")
     if not any(
         item.function_id == body.function_id for item in module.bodies
     ):
@@ -898,10 +906,17 @@ def generate_weakest_preconditions_v03(
         try:
             _primitive_sort(type_expr)
         except _UnsupportedV03 as exc:
-            if isinstance(type_expr, AppliedType) and any(
-                item.name == type_expr.constructor
-                and item.arity == len(type_expr.arguments)
-                for item in module.declarations.type_constructors
+            if isinstance(type_expr, AppliedType) and (
+                (
+                    type_expr.constructor in BUILTIN_CONSTRUCTORS
+                    and BUILTIN_CONSTRUCTORS[type_expr.constructor].arity
+                    == len(type_expr.arguments)
+                )
+                or any(
+                    item.name == type_expr.constructor
+                    and item.arity == len(type_expr.arguments)
+                    for item in module.declarations.type_constructors
+                )
             ):
                 continue
             complete = False
