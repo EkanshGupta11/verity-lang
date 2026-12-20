@@ -962,6 +962,21 @@ def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
             "result_type": type_to_data(expr.result_type),
             **common,
         }
+    if isinstance(expr, IRV03Move):
+        return {
+            "kind": "move",
+            "source_symbol": expr.source_symbol.value,
+            "result_type": type_to_data(expr.result_type),
+            **common,
+        }
+    if isinstance(expr, IRV03Borrow):
+        return {
+            "kind": "borrow",
+            "owner_symbol": expr.owner_symbol.value,
+            "mutable": expr.mutable,
+            "result_type": type_to_data(expr.result_type),
+            **common,
+        }
     raise TypeError(f"unsupported IR v0.3 expression: {type(expr).__name__}")
 
 
@@ -995,6 +1010,11 @@ def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
     if isinstance(statement, IRV03Assert):
         return {
             "kind": "assert", "condition": _body_expression_to_data(statement.condition),
+            "span": span,
+        }
+    if isinstance(statement, IRV03Release):
+        return {
+            "kind": "release", "borrow_symbol": statement.borrow_symbol.value,
             "span": span,
         }
     if isinstance(statement, IRV03Return):
@@ -1172,6 +1192,29 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
             result_type,
             span,
         )
+    if kind == "move":
+        item = _body_object(
+            value, {"kind", "source_symbol", "result_type", "span"}, "move expression"
+        )
+        return IRV03Move(
+            SymbolId(_body_int(item["source_symbol"], "move source symbol")),
+            type_from_data(item["result_type"]),
+            span,
+        )
+    if kind == "borrow":
+        item = _body_object(
+            value,
+            {"kind", "owner_symbol", "mutable", "result_type", "span"},
+            "borrow expression",
+        )
+        if type(item["mutable"]) is not bool:
+            raise ValueError("IR v0.3 borrow mutability must be Boolean")
+        return IRV03Borrow(
+            SymbolId(_body_int(item["owner_symbol"], "borrow owner symbol")),
+            item["mutable"],
+            type_from_data(item["result_type"]),
+            span,
+        )
     raise ValueError(f"unknown IR v0.3 expression kind '{kind}'")
 
 
@@ -1222,6 +1265,14 @@ def _body_statement_from_data(value: object) -> IRV03Statement:
     if kind == "assert":
         item = _body_object(value, {"kind", "condition", "span"}, "assert statement")
         return IRV03Assert(_body_expression_from_data(item["condition"]), span)
+    if kind == "release":
+        item = _body_object(
+            value, {"kind", "borrow_symbol", "span"}, "release statement"
+        )
+        return IRV03Release(
+            SymbolId(_body_int(item["borrow_symbol"], "released borrow symbol")),
+            span,
+        )
     if kind == "return":
         item = _body_object(value, {"kind", "value", "span"}, "return")
         return IRV03Return(_body_expression_from_data(item["value"]), span)
