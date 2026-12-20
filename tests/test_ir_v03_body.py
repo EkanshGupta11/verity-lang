@@ -163,3 +163,66 @@ def test_rejects_pattern_binder_type_mismatch() -> None:
         SPAN,
     )
     assert "V3135" in {item.code for item in validate_body_module(_module((match,)))}
+
+
+def test_validates_explicit_generic_call_instantiation() -> None:
+    from verity.ir_v03_body import IRV03Call
+    from verity.types import TypeVariable
+
+    generic = IRFunctionHeaderV03(
+        FunctionId(0), "identity", ("T",), (TypeVariable("T"),),
+        TypeVariable("T"), frozenset(), SPAN,
+    )
+    caller = IRFunctionHeaderV03(
+        FunctionId(1), "use_identity", (), (INT,), INT, frozenset(), SPAN
+    )
+    declarations = IRModuleV03(
+        "generic", (), (), (generic, caller)
+    )
+    call = IRV03Call(
+        FunctionId(0), (INT,), (IRV03Variable(SymbolId(1), INT, SPAN),),
+        INT, frozenset(), SPAN,
+    )
+    module = IRV03BodyModule(
+        declarations,
+        (
+            IRV03FunctionBody(FunctionId(0), (SymbolId(0),), (
+                IRV03Return(IRV03Variable(SymbolId(0), TypeVariable("T"), SPAN), SPAN),
+            )),
+            IRV03FunctionBody(FunctionId(1), (SymbolId(1),), (
+                IRV03Return(call, SPAN),
+            )),
+        ),
+    )
+    assert validate_body_module(module) == ()
+
+
+def test_rejects_generic_call_with_incompatible_argument() -> None:
+    from verity.ir_v03_body import IRV03Call
+    from verity.types import BOOL, TypeVariable
+
+    generic = IRFunctionHeaderV03(
+        FunctionId(0), "identity", ("T",), (TypeVariable("T"),),
+        TypeVariable("T"), frozenset(), SPAN,
+    )
+    caller = IRFunctionHeaderV03(
+        FunctionId(1), "use_identity", (), (INT,), INT, frozenset(), SPAN
+    )
+    declarations = IRModuleV03("generic", (), (), (generic, caller))
+    call = IRV03Call(
+        FunctionId(0), (BOOL,), (IRV03Variable(SymbolId(1), INT, SPAN),),
+        BOOL, frozenset(), SPAN,
+    )
+    module = IRV03BodyModule(
+        declarations,
+        (
+            IRV03FunctionBody(FunctionId(0), (SymbolId(0),), (
+                IRV03Return(IRV03Variable(SymbolId(0), TypeVariable("T"), SPAN), SPAN),
+            )),
+            IRV03FunctionBody(FunctionId(1), (SymbolId(1),), (
+                IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+                IRV03Return(call, SPAN),
+            )),
+        ),
+    )
+    assert "V3127" in {item.code for item in validate_body_module(module)}
