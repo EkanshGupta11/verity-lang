@@ -10,7 +10,7 @@ Verity is an experimental programming-language research project. It aims to comb
 
 - A new indentation-sensitive language with `.vpy` source files.
 - A statically checked core with explicit types and controlled Python FFI boundaries.
-- A typed intermediate representation as the boundary between front-end analysis and verification/code generation.
+- A typed intermediate representation as the boundary between front-end analysis and verification/code generation (initial core IR now implemented).
 - Hoare-style contracts, verification-condition generation, and SMT solving.
 - Security properties expressed as specifications and checked against explicit models.
 - Conservative reporting: `UNKNOWN` is never treated as `VERIFIED`.
