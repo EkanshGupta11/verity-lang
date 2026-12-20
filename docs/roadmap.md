@@ -110,7 +110,13 @@ degrades to `Any` or unchecked Python behavior.
 
 ## M4 — Security verification engine
 
-**Priority: Critical for Verity's identity**
+**Priority: Critical for Verity's identity; execution gated by M3, AI-tooling, and OS milestones**
+
+M4 is intentionally not the next implementation milestone. Begin it only after
+M3's soundness/evidence exit gate, the AI-agent tooling deliverables in M7,
+and the native/freestanding/OS deliverables in M6 and the systems track are
+complete. The sequencing requirement is documented in
+[AI-first and systems-language direction](architecture/ai-first-and-systems-language-direction.md).
 
 - [ ] Explicit trust-boundary types, including Untrusted[T] and trusted values.
 - [ ] Taint sources, propagation rules, and path-sensitive taint state.
