@@ -326,10 +326,9 @@ class _Analyzer:
             )
             if expected_name == parent_name and len(expected_arguments) == len(type_parameters):
                 for parameter, argument_label in zip(type_parameters, expected_arguments):
-                    if argument_label not in self.function_type_parameters:
-                        substitutions[parameter] = _VALUE_TYPES.get(
-                            argument_label, argument_label
-                        )
+                    substitutions[parameter] = _VALUE_TYPES.get(
+                        argument_label, argument_label
+                    )
         variables = frozenset(type_parameters)
         for index, argument in enumerate(expression.arguments):
             actual = self._typed_expression(argument)
