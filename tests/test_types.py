@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import pytest
+
+from verity.types import (
+    BOOL,
+    INT,
+    STRING,
+    AppliedType,
+    FunctionType,
+    PrimitiveType,
+    RefinementType,
+    TypeAlgebraError,
+    TypeConstructorInfo,
+    TypeVariable,
+    free_type_variables,
+    option_type,
+    result_type,
+    substitute_type,
+    validate_type,
+)
+
+
+def test_option_and_result_are_explicit_applied_types() -> None:
+    assert option_type(INT) == AppliedType("Option", (INT,))
+    assert result_type(INT, STRING) == AppliedType("Result", (INT, STRING))
+
+
+def test_nested_generic_types_are_structural() -> None:
+    nested = option_type(result_type(INT, option_type(STRING)))
+    validate_type(nested)
+
+
+def test_generic_arity_is_checked() -> None:
+    with pytest.raises(TypeAlgebraError, match="expects 1 arguments"):
+        validate_type(AppliedType("Option", (INT, STRING)))
+
+
+def test_unknown_type_constructor_is_rejected() -> None:
+    with pytest.raises(TypeAlgebraError, match="unknown type constructor"):
+        validate_type(AppliedType("Vector", (INT,)))
+
+
+def test_user_defined_constructor_metadata_can_be_supplied() -> None:
+    pair = AppliedType("Pair", (INT, STRING))
+    validate_type(pair, {"Pair": TypeConstructorInfo("Pair", 2)})
+
+
+def test_free_type_variables_include_nested_arguments_and_functions() -> None:
+    value = FunctionType(
+        (TypeVariable("T"), option_type(TypeVariable("E"))),
+        result_type(TypeVariable("T"), TypeVariable("E")),
+    )
+    assert free_type_variables(value) == frozenset({"T", "E"})
+
+
+def test_substitution_is_recursive_and_simultaneous() -> None:
+    value = result_type(TypeVariable("T"), TypeVariable("U"))
+    replaced = substitute_type(
+        value, {"T": TypeVariable("U"), "U": INT}
+    )
+    assert replaced == result_type(TypeVariable("U"), INT)
+
+
+def test_substitution_preserves_function_effects() -> None:
+    value = FunctionType(
+        (TypeVariable("T"),),
+        option_type(TypeVariable("T")),
+        frozenset({"io", "state"}),
+    )
+    replaced = substitute_type(value, {"T": INT})
+    assert replaced == FunctionType(
+        (INT,), option_type(INT), frozenset({"io", "state"})
+    )
+
+
+def test_refinement_wraps_a_base_type_without_changing_its_identity() -> None:
+    refined = RefinementType(INT, "value >= 0")
+    validate_type(refined)
+    assert refined.base == INT
+
+
+def test_empty_refinement_predicate_is_rejected() -> None:
+    with pytest.raises(TypeAlgebraError, match="cannot be empty"):
+        validate_type(RefinementType(INT, "  "))
+
+
+@pytest.mark.parametrize("value", [PrimitiveType("Any"), PrimitiveType("Float")])
+def test_unknown_primitive_types_are_rejected(value: PrimitiveType) -> None:
+    with pytest.raises(TypeAlgebraError, match="unknown primitive"):
+        validate_type(value)
+
+
+def test_function_type_validates_parameter_and_result_types() -> None:
+    validate_type(FunctionType((INT, BOOL), STRING, frozenset({"io"})))
+
+
+def test_empty_effect_names_are_rejected() -> None:
+    with pytest.raises(TypeAlgebraError, match="effect names cannot be empty"):
+        validate_type(FunctionType((), INT, frozenset({""})))
+
+
+def test_type_variable_requires_a_name() -> None:
+    with pytest.raises(TypeAlgebraError, match="cannot be empty"):
+        validate_type(TypeVariable(""))
