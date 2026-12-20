@@ -122,6 +122,8 @@ class TypeEnvironment:
         variant_names = [item.name for item in self.data_constructors]
         if len(variant_names) != len(set(variant_names)):
             raise TypeAlgebraError("data constructor names must be unique")
+        if set(variant_names) & set(_BUILTIN_VARIANT_SIGNATURES):
+            raise TypeAlgebraError("built-in sum-type constructors cannot be redeclared")
 
     def constructor_map(self) -> dict[str, TypeConstructorInfo]:
         result = dict(BUILTIN_CONSTRUCTORS)
