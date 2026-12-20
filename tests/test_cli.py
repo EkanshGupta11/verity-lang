@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 
 from verity.cli import main
@@ -97,6 +98,11 @@ fn increment(value: Int) -> Int:
 
     assert main() == 0
     assert output.exists()
-    assert output.with_suffix(".py.manifest.json").exists()
+    manifest_path = output.with_suffix(".py.manifest.json")
+    assert manifest_path.exists()
     assert output.with_suffix(".py.map.json").exists()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["source_file"] == str(source)
+    assert manifest["source_sha256"]
+    assert manifest["verification_status"] == "UNVERIFIED"
     assert "COMPILED" in capsys.readouterr().out
