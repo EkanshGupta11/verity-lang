@@ -88,10 +88,12 @@ readiness or a formal soundness proof.
   `FunctionId` and `ConstructorId`, structural parameter/result types,
   generic type parameters, ADT constructor headers, and effect metadata.
   Its validator independently checks identity uniqueness, generic-variable
-  scope, constructor type validity, and effect vocabulary. This is a
-  transitional declaration/header layer; executable bodies, calls, match
-  nodes, serialization, WP integration, and backend generation are not yet
-  migrated. The v0.2 executable IR remains the production lowering path.
+  scope, constructor type validity, and effect vocabulary. Header modules
+  have deterministic strict JSON serialization/deserialization with source
+  span validation. This is a transitional declaration/header layer;
+  executable bodies, calls, match nodes, WP integration, and backend
+  generation are not yet migrated. The v0.2 executable IR remains the
+  production lowering path.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
   variables, a distinct postcondition-result node, operators, bindings,
   assignments, control flow, contracts, and functions.
