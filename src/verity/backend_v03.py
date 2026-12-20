@@ -345,10 +345,17 @@ class _Emitter:
         )
         symbols = _symbols(body)
         name = self.function_names[body.function_id]
-        parameters = ", ".join(
-            self.symbol(symbols, item) for item in body.parameter_symbols
-        )
+        argument_names = [
+            f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)
+        ]
+        parameters = ", ".join(argument_names)
         self.emit(f"def {name}({parameters}):", span=header.span)
+        for symbol_id, argument_name in zip(body.parameter_symbols, argument_names):
+            self.emit(
+                f"{self.symbol(symbols, symbol_id)} = __verity_cell({argument_name})",
+                1,
+                header.span,
+            )
         if body.requires:
             for clause in body.requires:
                 self.check(
