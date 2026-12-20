@@ -263,6 +263,52 @@ import last.later
 
 
 
+def test_accepts_generic_identity_function_signature_and_body() -> None:
+    result = _analyze(
+        """module generic_identity
+
+fn identity[T](value: T) -> T:
+    return value
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_unbound_type_variable_in_generic_function_signature() -> None:
+    result = _analyze(
+        """module unbound_function_type
+
+fn invalid[T](value: Missing) -> T:
+    return value
+"""
+    )
+    assert any(item.code == "V1020" for item in result.diagnostics)
+
+
+def test_rejects_duplicate_generic_function_type_parameters() -> None:
+    result = _analyze(
+        """module duplicate_function_parameters
+
+fn invalid[T, T](value: T) -> T:
+    return value
+"""
+    )
+    assert any(item.code == "V1022" for item in result.diagnostics)
+
+
+def test_rejects_generic_function_type_constructor_arity_mismatch() -> None:
+    result = _analyze(
+        """module generic_function_arity
+
+type Box[T] = Boxed(value: T)
+
+fn invalid[T](value: Box) -> T:
+    return value
+"""
+    )
+    assert any(item.code == "V1021" for item in result.diagnostics)
+
+
 def test_accepts_generic_recursive_adt_declarations() -> None:
     result = _analyze(
         """module lists
