@@ -402,7 +402,6 @@ def test_malformed_in_memory_body_shapes_fail_closed(module) -> None:
 def test_generic_adt_pattern_binders_use_instantiated_field_types(
     binder_type, expected_codes
 ) -> None:
-    from verity.ir_v03_body import IRV03WildcardPattern
     from verity.types import TypeVariable
 
     box_type = AppliedType("Box", (STRING,))
