@@ -671,3 +671,53 @@ fn main() -> Int:
 """
     )
     assert any(item.code == "V1001" for item in result.diagnostics)
+
+
+def test_accepts_function_calls_with_declared_effects() -> None:
+    result = _analyze(
+        """module effect_ok
+
+fn emit() -> Int !{IO}:
+    return 1
+
+fn wrapper() -> Int !{IO}:
+    return emit()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_undeclared_effect_propagation() -> None:
+    result = _analyze(
+        """module effect_missing
+
+fn emit() -> Int !{IO}:
+    return 1
+
+fn wrapper() -> Int:
+    return emit()
+"""
+    )
+    assert any(item.code == "V1031" for item in result.diagnostics)
+
+
+def test_rejects_unknown_effect_names() -> None:
+    result = _analyze(
+        """module effect_unknown
+
+fn task() -> Int !{Teleport}:
+    return 1
+"""
+    )
+    assert any(item.code == "V1032" for item in result.diagnostics)
+
+
+def test_rejects_duplicate_effect_annotations() -> None:
+    result = _analyze(
+        """module effect_duplicate
+
+fn task() -> Int !{IO, IO}:
+    return 1
+"""
+    )
+    assert any(item.code == "V1033" for item in result.diagnostics)
