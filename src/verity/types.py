@@ -300,3 +300,97 @@ def validate_type(
             raise TypeAlgebraError("effect names must be valid identifiers")
         return
     raise TypeAlgebraError(f"unsupported type expression: {type(value).__name__}")
+
+
+def unify_types(
+    left: TypeExpr,
+    right: TypeExpr,
+    substitutions: dict[str, TypeExpr] | None = None,
+) -> dict[str, TypeExpr]:
+    """Unify two structural types, returning a fresh substitution map.
+
+    Unification is first-order and structural. It performs an occurs check,
+    preserves function effects, and requires refinement predicates to match
+    exactly; it does not attempt theorem proving or predicate implication.
+    The caller's mapping is never mutated.
+    """
+    result = dict(substitutions or {})
+
+    def resolve(value: TypeExpr) -> TypeExpr:
+        if isinstance(value, TypeVariable):
+            replacement = result.get(value.name)
+            if replacement is None:
+                return value
+            resolved = resolve(replacement)
+            result[value.name] = resolved
+            return resolved
+        if isinstance(value, AppliedType):
+            return AppliedType(
+                value.constructor,
+                tuple(resolve(item) for item in value.arguments),
+            )
+        if isinstance(value, RefinementType):
+            return RefinementType(resolve(value.base), value.predicate)
+        if isinstance(value, FunctionType):
+            return FunctionType(
+                tuple(resolve(item) for item in value.parameters),
+                resolve(value.result),
+                value.effects,
+            )
+        return value
+
+    def bind(variable: TypeVariable, value: TypeExpr) -> None:
+        resolved = resolve(value)
+        if resolved == variable:
+            return
+        if variable.name in free_type_variables(resolved):
+            raise TypeAlgebraError(
+                f"occurs check failed: '{variable.name}' occurs in {resolved!r}"
+            )
+        result[variable.name] = resolved
+
+    def unify(first: TypeExpr, second: TypeExpr) -> None:
+        first = resolve(first)
+        second = resolve(second)
+        if first == second:
+            return
+        if isinstance(first, TypeVariable):
+            bind(first, second)
+            return
+        if isinstance(second, TypeVariable):
+            bind(second, first)
+            return
+        if isinstance(first, PrimitiveType) and isinstance(second, PrimitiveType):
+            if first.name != second.name:
+                raise TypeAlgebraError(
+                    f"cannot unify primitive types '{first.name}' and '{second.name}'"
+                )
+            return
+        if isinstance(first, AppliedType) and isinstance(second, AppliedType):
+            if first.constructor != second.constructor or len(first.arguments) != len(second.arguments):
+                raise TypeAlgebraError("cannot unify different applied type constructors")
+            for first_argument, second_argument in zip(first.arguments, second.arguments):
+                unify(first_argument, second_argument)
+            return
+        if isinstance(first, RefinementType) and isinstance(second, RefinementType):
+            if first.predicate != second.predicate:
+                raise TypeAlgebraError("cannot unify different refinement predicates")
+            unify(first.base, second.base)
+            return
+        if isinstance(first, FunctionType) and isinstance(second, FunctionType):
+            if len(first.parameters) != len(second.parameters):
+                raise TypeAlgebraError("cannot unify functions with different arities")
+            if first.effects != second.effects:
+                raise TypeAlgebraError("cannot unify functions with different effect sets")
+            for first_parameter, second_parameter in zip(
+                first.parameters, second.parameters
+            ):
+                unify(first_parameter, second_parameter)
+            unify(first.result, second.result)
+            return
+        raise TypeAlgebraError(
+            f"cannot unify {type(first).__name__} with {type(second).__name__}"
+        )
+
+    unify(left, right)
+    return {name: resolve(value) for name, value in result.items()}
