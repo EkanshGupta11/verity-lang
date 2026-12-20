@@ -6,7 +6,10 @@ import pytest
 
 from verity.backend import CodegenError, generate_python, source_map_json
 from verity.frontend.parser import parse_ast
+from verity.frontend.ast import SourceSpan
+from verity.ir import IRFunction, IRModule, IRReturn
 from verity.ir_lowering import lower_ast
+from verity.frontend.semantic import VerityType
 
 
 def _generate(source: str):
@@ -83,17 +86,26 @@ fn identity(value: Int) -> Int:
     assert generated.manifest["contract_mode"] == "runtime-checks"
 
 
+
 def test_backend_rejects_unknown_ir_nodes() -> None:
     class Unknown:
         pass
 
-    # The public generator accepts only a typed IR module; malformed IR is
-    # rejected by its exhaustive expression/statement dispatch.
-    generated = _generate(
-        """module sample
-
-fn identity(value: Int) -> Int:
-    return value
-"""
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    malformed = IRModule(
+        "sample",
+        (
+            IRFunction(
+                "broken",
+                (),
+                VerityType.INT,
+                (),
+                (),
+                (IRReturn(Unknown(), span),),
+                span,
+            ),
+        ),
+        span,
     )
-    assert "def __verity_user_identity" in generated.code
+    with pytest.raises(CodegenError, match="unsupported IR expression"):
+        generate_python(malformed)
