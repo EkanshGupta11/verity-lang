@@ -58,6 +58,12 @@ Run the current name-resolution and static type checks:
 verity analyze examples/arithmetic.vpy
 ```
 
+Inspect the validated typed intermediate representation:
+
+```bash
+verity ir examples/arithmetic.vpy
+```
+
 The analyzer currently checks the supported primitive types, expression operators,
 bindings, assignments, Boolean conditions, contracts, and conservative return paths.
 It does not yet type-check function calls or imports, generate executable code,
