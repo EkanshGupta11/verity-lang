@@ -300,6 +300,22 @@ fn caller(value: Int) -> Int:
     requires helper(value)
     return value
 """,
+        """module v03_call_return
+
+fn helper(value: Int) -> Int:
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    return helper(value)
+""",
+        """module v03_call_nested
+
+fn helper(value: Int) -> Int:
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    return helper(value) + 1
+""",
     )
 
     for source in sources:
