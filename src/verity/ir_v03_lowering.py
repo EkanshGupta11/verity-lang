@@ -570,7 +570,7 @@ class _FunctionLowerer:
             if isinstance(value_type, RefinementType):
                 checked, checked_type = self.apply_refinement(
                     IRV03Variable(symbol, value_type, parameter.span),
-                    value_type,
+                    value_type.base,
                     value_type,
                     parameter.span,
                 )
