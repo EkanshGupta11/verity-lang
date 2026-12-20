@@ -41,6 +41,15 @@ function-call expressions.
 Bindings must be initialized at declaration. Definite-assignment analysis is
 therefore not needed for this subset.
 
+## Module-level names and imports
+
+Top-level functions and import bindings share one module namespace. An
+explicit import alias is the binding name; without an alias, the final
+component of the qualified import path is used. Two imports may refer to the
+same module when they bind distinct names. Reusing an import binding name, or
+colliding with a function name, is an error. Imports are still unresolved by
+this analyzer, so each import also receives the unresolved-import diagnostic.
+
 ## Contracts and control flow
 
 - `requires` and `ensures` expressions must have type `Bool`.
@@ -75,11 +84,12 @@ therefore not needed for this subset.
 | V1014 | Module declaration count is not one |
 | V1015 | Duplicate function declaration |
 | V1016 | Import not yet resolved by the analyzer |
+| V1017 | Conflicting module-level import binding |
 
 ## Explicit limitations
 
-This pass does not yet validate function calls, resolve imports, perform module-level symbol
-resolution, contract purity, arithmetic overflow, division-by-zero behavior,
+This pass does not yet validate function calls, resolve imports, resolve imported modules beyond checking module-level binding-name
+collisions, contract purity, arithmetic overflow, division-by-zero behavior,
 termination, or runtime behavior. It does not generate verification conditions
 and does not prove that contracts hold. A successful analysis is not a proof
 or a security guarantee.
