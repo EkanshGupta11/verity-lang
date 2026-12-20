@@ -610,6 +610,20 @@ def test_parser_rejects_clause_order_empty_else_and_multiline_expression(
 
 
 
+def test_parses_generic_function_signatures() -> None:
+    source = """module generic_functions
+
+fn identity[T](value: T) -> T:
+    return value
+"""
+    module = module_from_ast(parse_ast(source))
+    identity = module.declarations[0]
+
+    assert identity.type_parameters == ("T",)
+    assert identity.parameters[0].type_reference.name == "T"
+    assert identity.return_type_reference.name == "T"
+
+
 def test_parses_generic_algebraic_data_type_declarations() -> None:
     source = """module collections
 
