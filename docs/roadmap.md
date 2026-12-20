@@ -36,8 +36,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   type-variable scope checks, and a validated structural type-environment bridge.
 - [x] Add generic function declarations and validate signature type variables,
   referenced type constructors, and arity; support identity-style generic bodies.
-- [ ] Add generic function calls, type-variable instantiation, and argument/result
-  compatibility checking.
+- [x] Add generic function calls, type-variable instantiation, and argument/result
+  compatibility checking for the current expression subset.
 - [ ] Add ADT constructor expressions and constructor typing.
 - [ ] Add `Option[T]` and `Result[T, E]` as explicit sum types; prohibit implicit null values.
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
