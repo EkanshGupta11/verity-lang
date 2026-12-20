@@ -181,10 +181,14 @@ class _Analyzer:
         )
         return f"{reference.name}[{arguments}]"
 
-    def _call_expression(self, expression: CallExpression) -> VerityType | str | None:
+    def _call_expression(
+        self,
+        expression: CallExpression,
+        expected_type: VerityType | str | None = None,
+    ) -> VerityType | str | None:
         function = self.functions.get(expression.name)
         if function is None:
-            constructor_type = self._constructor_call(expression)
+            constructor_type = self._constructor_call(expression, expected_type)
             if constructor_type is not None:
                 return constructor_type
             self.diagnostics.append(
@@ -241,7 +245,11 @@ class _Analyzer:
             )
         return _VALUE_TYPES.get(function.return_type, function.return_type)
 
-    def _constructor_call(self, expression: CallExpression) -> VerityType | str | None:
+    def _constructor_call(
+        self,
+        expression: CallExpression,
+        expected_type: VerityType | str | None = None,
+    ) -> VerityType | str | None:
         builtin_specs = {
             "None": ("Option", ("T",), ()),
             "Some": ("Option", ("T",), ("T",)),
@@ -274,6 +282,16 @@ class _Analyzer:
             )
 
         substitutions: dict[str, VerityType | str] = {}
+        if expected_type is not None:
+            expected_name, expected_arguments = self._split_type_label(
+                self._type_label(expected_type)
+            )
+            if expected_name == parent_name and len(expected_arguments) == len(type_parameters):
+                for parameter, argument_label in zip(type_parameters, expected_arguments):
+                    if argument_label not in self.function_type_parameters:
+                        substitutions[parameter] = _VALUE_TYPES.get(
+                            argument_label, argument_label
+                        )
         variables = frozenset(type_parameters)
         for index, argument in enumerate(expression.arguments):
             actual = self._typed_expression(argument)
@@ -313,7 +331,11 @@ class _Analyzer:
         )
         return self._instantiate_type_reference(result_reference, substitutions)
 
-    def _typed_expression(self, expression: Expression) -> VerityType | str | None:
+    def _typed_expression(
+        self,
+        expression: Expression,
+        expected_type: VerityType | str | None = None,
+    ) -> VerityType | str | None:
         if isinstance(expression, IntegerLiteral):
             return VerityType.INT
         if isinstance(expression, StringLiteral):
@@ -321,7 +343,7 @@ class _Analyzer:
         if isinstance(expression, BooleanLiteral):
             return VerityType.BOOL
         if isinstance(expression, CallExpression):
-            return self._call_expression(expression)
+            return self._call_expression(expression, expected_type)
         if isinstance(expression, NameExpression):
             for scope in reversed(self.scopes):
                 binding = scope.get(expression.name)
@@ -440,7 +462,7 @@ class _Analyzer:
                 declared = _VALUE_TYPES.get(declared, declared)
             else:
                 declared = _VALUE_TYPES[statement.type_name]
-            actual = self._typed_expression(statement.value)
+            actual = self._typed_expression(statement.value, declared)
             if actual is not None and declared != actual:
                 self.diagnostics.append(
                     SemanticDiagnostic(
@@ -456,7 +478,9 @@ class _Analyzer:
             return False
         if isinstance(statement, AssignmentStatement):
             binding = self._lookup_typed(statement.name, statement.span)
-            actual = self._typed_expression(statement.value)
+            actual = self._typed_expression(
+                statement.value, binding.type if binding is not None else None
+            )
             if binding is not None:
                 if not binding.mutable:
                     self.diagnostics.append(
@@ -485,7 +509,7 @@ class _Analyzer:
                     )
                 )
                 return True
-            actual = self._typed_expression(statement.value)
+            actual = self._typed_expression(statement.value, self.return_type)
             if actual is not None and self.return_type is not None and actual != self.return_type:
                 self.diagnostics.append(
                     SemanticDiagnostic(
