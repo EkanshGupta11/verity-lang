@@ -28,7 +28,7 @@ fn increment(value: Int) -> Int:
     )
     namespace: dict[str, object] = {}
     exec(compile(generated.code, "<generated>", "exec"), namespace)
-    function = namespace["__verity_user_increment"]
+    function = namespace["increment"]
     assert function(4) == 5
     with pytest.raises(AssertionError, match="precondition"):
         function(-1)
@@ -46,7 +46,7 @@ fn identity(value: Int) -> Int:
     namespace: dict[str, object] = {}
     exec(generated.code, namespace)
     with pytest.raises(AssertionError, match="postcondition"):
-        namespace["__verity_user_identity"](4)
+        namespace["identity"](4)
 
 
 def test_generates_control_flow_and_loop_invariant_checks() -> None:
@@ -67,7 +67,7 @@ fn countdown(flag: Bool, count: Int) -> Int:
     )
     namespace: dict[str, object] = {}
     exec(generated.code, namespace)
-    assert namespace["__verity_user_countdown"](True, 2) == 0
+    assert namespace["countdown"](True, 2) == 0
     assert "loop invariant" in generated.code
 
 
