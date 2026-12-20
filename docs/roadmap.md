@@ -54,7 +54,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
   advanced constructs at the IR boundary rather than silently erasing them.
 - [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
-  structural local types, and declared effects.
+  structural local types, refinements, matches, and declared effects; see the
+  [IR v0.3 migration design](architecture/typed-ir-v0.3-design.md).
 
 **Exit gate:** well-formed types, generic instantiation, refinement predicate
 well-formedness and explicit proof obligations, Option/Result handling, pattern
