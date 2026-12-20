@@ -1021,12 +1021,11 @@ def _body_uses_ownership(statements: tuple) -> bool:
                 or _body_uses_ownership(statement.body)
             ):
                 return True
-        elif isinstance(statement, IRV03Match):
-            if (
-                _expression_uses_ownership(statement.subject)
-                or any(_body_uses_ownership(case.body) for case in statement.cases)
-            ):
-                return True
+        elif isinstance(statement, IRV03Match) and (
+            _expression_uses_ownership(statement.subject)
+            or any(_body_uses_ownership(case.body) for case in statement.cases)
+        ):
+            return True
     return False
 
 
@@ -1180,8 +1179,10 @@ def verify_body_module_v03(
                     False,
                     (),
                     (
-                        "generic function has no concrete monomorphic call-site "
-                        "instantiation to verify",
+                        (
+                            "generic function has no concrete monomorphic call-site "
+                            "instantiation to verify"
+                        ),
                     ),
                 )
                 continue
