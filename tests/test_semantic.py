@@ -160,3 +160,15 @@ fn broken(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1002" for item in result.diagnostics)
+
+
+def test_rejects_unresolved_imports() -> None:
+    result = _analyze(
+        """module sample
+import helpers.math
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1016" for item in result.diagnostics)
