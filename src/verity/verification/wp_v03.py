@@ -1023,25 +1023,60 @@ def generate_weakest_preconditions_v03(
         )
         remaining.pop(0)
 
-    preconditions = [
-        V03Predicate(item, item.span)
-        for item in (*parameter_refinements, *body.requires)
-    ]
-    precondition = _and_v03(preconditions, header.span)
     symbol_types = _collect_symbol_types(header, body)
     next_symbol = [max((item.value for item, _ in symbol_types), default=-1) + 1]
     extra_symbols: dict[SymbolId, TypeExpr] = {}
+    raw_preconditions = [
+        V03Predicate(item, item.span)
+        for item in (*parameter_refinements, *body.requires)
+    ]
+    precondition = _and_v03(raw_preconditions, header.span)
+    precondition_definedness = BoolConstant(True, header.span)
+    postcondition = _and_v03(
+        [V03Predicate(item, item.span) for item in body.ensures],
+        header.span,
+    )
     try:
+        prepared_requires: list[IRV03Expression] = []
+        requires_events: list[_CallEvent] = []
+        for item in body.requires:
+            prepared, events = _prepare_expression(
+                item, module, verified_callees, next_symbol, extra_symbols
+            )
+            prepared_requires.append(prepared)
+            requires_events.extend(events)
+        precondition_terms = [
+            V03Predicate(item, item.span) for item in parameter_refinements
+        ]
+        precondition_terms.extend(
+            V03Predicate(item, item.span) for item in prepared_requires
+        )
+        precondition = _apply_call_events(
+            tuple(requires_events),
+            _and_v03(precondition_terms, header.span),
+        )
         precondition_definedness = _and_v03(
             [
-                _defined(item)
-                for item in (*parameter_refinements, *body.requires)
+                *[_defined(item) for item in parameter_refinements],
+                *[_defined(item) for item in prepared_requires],
             ],
             header.span,
         )
-        postcondition = _and_v03(
-            [V03Predicate(item, item.span) for item in body.ensures],
-            header.span,
+
+        prepared_ensures: list[IRV03Expression] = []
+        ensures_events: list[_CallEvent] = []
+        for item in body.ensures:
+            prepared, events = _prepare_expression(
+                item, module, verified_callees, next_symbol, extra_symbols
+            )
+            prepared_ensures.append(prepared)
+            ensures_events.extend(events)
+        postcondition = _apply_call_events(
+            tuple(ensures_events),
+            _and_v03(
+                [V03Predicate(item, item.span) for item in prepared_ensures],
+                header.span,
+            ),
         )
         body_fragment = _sequence(
             tuple(remaining), postcondition, body.result_symbol, module,
@@ -1050,7 +1085,6 @@ def generate_weakest_preconditions_v03(
     except _UnsupportedV03 as exc:
         complete = False
         unsupported.append(str(exc))
-        precondition_definedness = BoolConstant(True, header.span)
         body_fragment = _Fragment(
             BoolConstant(True, header.span),
             complete=False,
