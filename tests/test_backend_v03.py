@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import ast
 
 import pytest
@@ -290,3 +292,16 @@ fn positive(value: Int where value > 0) -> Int where value > 0:
     assert all(item["status"] == "UNVERIFIED" for item in obligations)
     assert all(item["kind"] == "refinement" for item in obligations)
     assert any(item["predicate"] == "(value > 0)" for item in obligations)
+
+
+
+def test_repository_advanced_m2_example_compiles_and_runs() -> None:
+    source = (Path(__file__).parents[1] / "examples" / "advanced_types.vpy").read_text(
+        encoding="utf-8"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    generated = generate_python_v03(module)
+    namespace: dict[str, object] = {}
+    exec(compile(generated.source, "advanced_types.py", "exec"), namespace)
+    assert namespace["use"]() == 7
+    assert namespace["network_wrapper"]() == 1
