@@ -75,14 +75,14 @@ def test_instantiates_pre_and_postconditions_by_symbol_identity() -> None:
     assert contract.ensures[0].left == call
 
 
-def test_rejects_effectful_callee() -> None:
+def test_rejects_mismatched_call_effect_metadata() -> None:
     module, _ = _module()
     call = IRV03Call(
         FunctionId(10), (), (IRV03Literal(7, INT, SPAN),),
         INT, frozenset({"IO"}), SPAN
     )
 
-    with pytest.raises(ValueError, match="effectful"):
+    with pytest.raises(ValueError, match="effect metadata"):
         instantiate_pure_call_contract_v03(module, call)
 
 
