@@ -178,13 +178,13 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                 "V3105", "duplicate parameter symbol identity", function.span
             ))
 
-        def check_expr(expr: IRV03Expression, visible: set[SymbolId]) -> None:
+        def check_expr(\n            expr: IRV03Expression,\n            visible: set[SymbolId],\n            enclosing_effects: frozenset[str] = function.effects,\n            type_variables: frozenset[str] = frozenset(function.type_parameters),\n        ) -> None:
             try:
                 validate_type(expr.type if isinstance(expr, (IRV03Literal, IRV03Variable)) else (
                     expr.result_type
                 ), module.declarations.type_constructors and {
                     item.name: item for item in module.declarations.type_constructors
-                } or {}, type_variables=frozenset(function.type_parameters))
+                } or {}, type_variables=type_variables)
             except (TypeError, ValueError) as exc:
                 diagnostics.append(IRV03BodyDiagnostic("V3106", str(exc), expr.span))
             if isinstance(expr, IRV03Variable):
@@ -203,10 +203,10 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                         diagnostics.append(IRV03BodyDiagnostic("V3110", "call type-argument count mismatch", expr.span))
                     if expr.effects != target.effects:
                         diagnostics.append(IRV03BodyDiagnostic("V3111", "call effect metadata differs from target declaration", expr.span))
-                    if not expr.effects.issubset(function.effects):
+                    if not expr.effects.issubset(enclosing_effects):
                         diagnostics.append(IRV03BodyDiagnostic("V3112", "call effects exceed enclosing function effects", expr.span))
                 for arg in expr.arguments:
-                    check_expr(arg, visible)
+                    check_expr(arg, visible, enclosing_effects, type_variables)
             elif isinstance(expr, IRV03Constructor):
                 target = constructors.get(expr.constructor_id)
                 if target is None:
@@ -220,18 +220,18 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
             visible = set(inherited)
             for statement in statements:
                 if isinstance(statement, IRV03Binding):
-                    check_expr(statement.value, visible)
+                    check_expr(statement.value, visible, function.effects, frozenset(function.type_parameters))
                     if statement.symbol_id in visible:
                         diagnostics.append(IRV03BodyDiagnostic("V3115", "duplicate or shadowed symbol identity", statement.span))
                     visible.add(statement.symbol_id)
                 elif isinstance(statement, IRV03Return):
                     check_expr(statement.value, visible)
                 elif isinstance(statement, IRV03If):
-                    check_expr(statement.condition, visible)
+                    check_expr(statement.condition, visible, function.effects, frozenset(function.type_parameters))
                     check_statements(statement.then_body, visible)
                     check_statements(statement.else_body, visible)
                 elif isinstance(statement, IRV03Match):
-                    check_expr(statement.subject, visible)
+                    check_expr(statement.subject, visible, function.effects, frozenset(function.type_parameters))
                     seen: set[ConstructorId] = set()
                     wildcard_seen = False
                     subject_type = statement.subject.type if isinstance(statement.subject, (IRV03Literal, IRV03Variable)) else statement.subject.result_type
