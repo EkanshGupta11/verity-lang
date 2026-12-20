@@ -187,20 +187,16 @@ readiness or a formal soundness proof.
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
 - Collection abstractions.
-- General constraint-based type inference; current inference is limited to
-  initializer-based local inference and bounded generic argument/result
-  instantiation.
+- General constraint-based type inference; current inference is deliberately
+  bounded to initializer-based local inference and generic call/constructor
+  instantiation from arguments and expected result types.
 - Typed Python FFI, external resource contracts, and ownership transfer across
   Python boundaries. Core Verity ownership operations are represented in
   typed IR v0.3 and enforced by source analysis, independent IR dataflow
   validation, and generated runtime ownership cells; external Python objects
   remain outside that boundary.
-- General constraint-based type inference; current inference is deliberately
-  bounded to initializer-based local inference and generic call/constructor
-  instantiation from arguments and expected result types.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
   information-flow analysis, and resource lifecycle analysis.
-- Typed Python FFI and declared contracts for external Python functions.
 - Language Server Protocol implementation, completion, hover,
   go-to-definition, references, and editor integrations.
 - Formatter, debugger, package manager, standard library, and stable release
