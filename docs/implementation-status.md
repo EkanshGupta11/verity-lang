@@ -147,7 +147,7 @@ readiness or a formal soundness proof.
 - `verity compile <file> -o <path>` for Python output, build manifest, and
   optional source map.
 
-### Verification infrastructure (not a proof engine yet)
+### Verification infrastructure (M3 initial proof profile)
 
 - Verifier-side IR validation checks schema version, unique module identities,
   visible references, lexical scope, declaration metadata, mutability,
@@ -163,8 +163,14 @@ readiness or a formal soundness proof.
   precondition definedness, loop-guard definedness, invariant preservation,
   and loop exit.
 - Explicit non-zero predicates for floor division and modulo. Missing loop
-  invariants, string-theory use, and returns inside loops make the result
-  incomplete rather than verified.
+  invariants, string-theory use, unsupported generic calls/ADT matches, and
+  returns inside loops make the result incomplete rather than verified.
+- An independent typed-IR v0.3 WP path and Z3 translation for the restricted
+  Int/Bool subset, including pure contracts, refined parameter assumptions,
+  local refinement checks, mutation, conditionals, assertions, and
+  invariant-based loops. The default `verity verify` path now consumes v0.3;
+  `--ir-version 0.2` retains the legacy proof profile. Unsupported theories
+  and constructs remain `UNKNOWN`.
 
 ### Developer tooling and tests
 
@@ -179,11 +185,11 @@ readiness or a formal soundness proof.
 
 ## Not implemented
 
-- Contract expression typing and purity enforcement specifically at the
-  verifier boundary.
-- SMT solver adapter, proof certificates, counterexample extraction, or
-  function-level `VERIFIED` / `FAILED` / `UNKNOWN` verdict reporting.
-- A user-facing CLI command that generates and solves verification conditions.
+- Proof certificates, independently checkable proof artifacts, and translation
+  validation between typed IR and generated Python.
+- WP/SMT rules for generic function calls, ADT constructors and matches,
+  effectful operations, ownership state, and non-primitive theories. These
+  remain `UNKNOWN` rather than being approximated by the current solver.
 - Import resolution, interprocedural verification, and definite-assignment
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
@@ -244,12 +250,15 @@ Python remains explicitly `UNVERIFIED`; formal proof discharge belongs to M3.
 The M2 exit gate is backed by 411 passing tests across Python 3.11, 3.12, and
 3.13. Foreign Python resource ownership remains an explicit M5 boundary.
 
-M3 has begun. The verifier now independently enforces contract expression
-typing and purity, models Python short-circuit definedness in weakest
-preconditions, and uses an optional local Z3 adapter for the restricted Int/Bool
-IR v0.2 proof profile. `verity verify` reports `VERIFIED`, `FAILED`, or
-`UNKNOWN`, includes source-located counterexamples, and records the solver
-version, timeout, and proof-profile identifier. Missing Z3, unsupported
-theories, incomplete loop reasoning, and solver uncertainty remain
-`UNKNOWN`. The default typed IR v0.3 compiler is not yet connected to WP/SMT;
-advanced M2 constructs therefore remain outside the current proof profile.
+M3 is in progress. The verifier independently validates contract expression
+typing and purity, models expression definedness (including short-circuit
+Boolean operators and division/modulo preconditions), and uses an optional
+local Z3 adapter for the restricted Int/Bool typed IR v0.3 proof profile.
+`verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
+source-located counterexamples, and records the solver version, timeout, and
+proof-profile identifier. The initial v0.3 profile covers pure contracts,
+refinement entry/use checks, mutation, conditionals, assertions, and
+invariant-based loops. Generic calls, ADT matching, effectful operations,
+ownership proofs, unsupported theories, missing Z3, and solver uncertainty
+remain `UNKNOWN`. Independent proof certificates and translation validation
+are still outstanding.
