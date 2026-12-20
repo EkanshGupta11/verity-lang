@@ -15,7 +15,8 @@ readiness or a formal soundness proof.
 - Deterministic module namespace checks for duplicate functions, import aliases, and import/function collisions.
 - Typed immutable expression nodes for integer/string/Boolean literals, names, unary/binary operators, and comparisons, with source spans; conversion from the parser's transitional generic nodes fails explicitly for unsupported shapes.
 - Primitive expression type checking consumes the typed expression representation.
-- Typed immutable nodes for function declarations, parameters, local bindings, assignments, returns, assertions, conditionals, and loops; module views now expose typed function declarations. Statement and function semantic/IR consumers are still being migrated from generic nodes.
+- Typed immutable nodes for function declarations, parameters, local bindings, assignments, returns, assertions, conditionals, and loops; module views expose typed function declarations.
+- Semantic analysis and AST-to-IR lowering consume typed expressions, declarations, and statements rather than inspecting generic grammar-node kinds. The generic parser AST remains as an internal conversion boundary, not a downstream semantic representation.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Syntax errors expose optional structured one-based source coordinates;
   JSON diagnostics convert available ranges to zero-based line/character
