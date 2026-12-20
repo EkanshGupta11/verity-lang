@@ -747,7 +747,19 @@ class _Analyzer:
         covered: set[str] = set()
         wildcard_seen = False
         all_cases_return = True
+        # Match arms are mutually exclusive control-flow successors. Analyze
+        # every arm from the same incoming ownership state, then conservatively
+        # join moves and require borrow lifetimes to agree across all arms.
+        moved_before = set(self.moved_bindings)
+        borrows_before = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+        borrow_names_before = dict(self.borrow_bindings)
+        released_before = set(self.released_borrows)
+        case_states = []
         for case in statement.cases:
+            self.moved_bindings = set(moved_before)
+            self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+            self.borrow_bindings = dict(borrow_names_before)
+            self.released_borrows = set(released_before)
             self.scopes.append({})
             if isinstance(case.pattern, WildcardPattern):
                 if wildcard_seen:
@@ -804,8 +816,38 @@ class _Analyzer:
                         self._declare_typed(
                             binding_name, value_type, False, pattern.span
                         )
-            all_cases_return = self.suite(case.body) and all_cases_return
+            case_returns = self.suite(case.body)
+            all_cases_return = case_returns and all_cases_return
+            case_states.append((
+                set(self.moved_bindings),
+                {owner: dict(items) for owner, items in self.owner_borrows.items()},
+                dict(self.borrow_bindings),
+                set(self.released_borrows),
+            ))
             self.scopes.pop()
+
+        if case_states:
+            self.moved_bindings = set().union(*(state[0] for state in case_states))
+            borrow_states_match = all(
+                state[1] == case_states[0][1]
+                and state[2] == case_states[0][2]
+                and (state[3] & set(borrow_names_before))
+                == (case_states[0][3] & set(borrow_names_before))
+                for state in case_states[1:]
+            )
+            if not borrow_states_match:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1061",
+                    "ownership borrow state differs across match cases; branch-dependent borrows/releases are unsupported",
+                    statement.span,
+                ))
+                self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+                self.borrow_bindings = dict(borrow_names_before)
+            else:
+                self.owner_borrows = {owner: dict(items) for owner, items in case_states[0][1].items()}
+                self.borrow_bindings = dict(case_states[0][2])
+            released_join = set.intersection(*(state[3] for state in case_states))
+            self.released_borrows = released_before | (released_join & set(borrow_names_before))
 
         exhaustive = wildcard_seen or covered == set(variants)
         if not exhaustive:
