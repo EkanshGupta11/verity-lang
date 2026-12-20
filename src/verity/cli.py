@@ -14,7 +14,7 @@ from verity.frontend.semantic import analyze_ast
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="verity",
-        description="Verity language research compiler (syntax prototype).",
+        description="Verity language compiler and static-analysis prototype.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -39,7 +39,7 @@ def _walk(node: ASTNode):
 
 def main() -> int:
     args = build_parser().parse_args()
-    if args.command == "check":
+    if args.command in {"check", "analyze"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
                 tree = parse_ast(source_file.read(), filename=args.file)
