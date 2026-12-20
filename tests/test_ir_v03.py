@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from verity.frontend.ast import SourceSpan
 from verity.ir_v03 import (
     ConstructorId,
@@ -104,9 +108,6 @@ def test_ir_v03_header_serialization_is_deterministic_and_round_trips() -> None:
 
 
 def test_ir_v03_deserializer_rejects_unknown_fields() -> None:
-    import json
-    import pytest
-
     module = IRModuleV03("sample", (), (), ())
     data = json.loads(serialize_module_v03(module))
     data["unchecked"] = True
@@ -115,9 +116,6 @@ def test_ir_v03_deserializer_rejects_unknown_fields() -> None:
 
 
 def test_ir_v03_deserializer_rejects_invalid_source_spans() -> None:
-    import json
-    import pytest
-
     module = IRModuleV03(
         "sample", (), (),
         (IRFunctionHeaderV03(
