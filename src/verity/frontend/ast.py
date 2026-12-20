@@ -211,6 +211,7 @@ class LetStatement:
     value: Expression
     mutable: bool
     span: SourceSpan
+    type_reference: TypeReference | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,12 +298,14 @@ def statement_from_ast(node: ASTNode) -> Statement:
     """Convert a grammar statement into its immutable typed AST form."""
     if node.kind in {"let_stmt", "var_stmt"} and len(node.children) == 3:
         name, type_node, value = node.children
+        type_reference = _type_reference_from_ast(type_node)
         return LetStatement(
             _name_token(name, "binding"),
-            _type_name(type_node),
+            type_reference.name,
             expression_from_ast(value),
             node.kind == "var_stmt",
             node.span,
+            type_reference,
         )
     if node.kind == "assignment" and len(node.children) == 2:
         name, value = node.children
