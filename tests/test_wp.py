@@ -157,3 +157,27 @@ fn identity(value: Int) -> Int:
     broken_module = replace(module, functions=(broken_function,))
     with pytest.raises(WPGenerationError, match="invalid typed IR"):
         generate_weakest_preconditions(broken_function, module=broken_module)
+
+
+def test_conditional_wp_uses_both_branch_obligations() -> None:
+    _, result = _generate(
+        """module branch_wp
+
+fn choose(flag: Bool, value: Int) -> Int:
+    requires value >= 0
+    ensures result >= 0
+    var selected: Int = value
+    if flag:
+        selected = selected + 1
+    else:
+        assert selected >= 0
+    return selected
+"""
+    )
+    assert result.complete
+    function_condition = result.conditions[1].formula
+    assert isinstance(function_condition, Implication)
+    assert any(
+        isinstance(item, Implication)
+        for item in _formulas(function_condition.consequent)
+    )
