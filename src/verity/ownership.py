@@ -167,3 +167,50 @@ class OwnershipLedger:
     def active_borrows(self, owner_id: OwnerId) -> tuple[BorrowRecord, ...]:
         self._owner(owner_id)
         return tuple(self._active_borrows(owner_id))
+
+
+    def fork(self) -> OwnershipLedger:
+        """Clone the complete ownership state for a control-flow successor."""
+        clone = OwnershipLedger()
+        clone._owners = {
+            owner_id: _OwnerRecord(record.name, record.region, record.moved)
+            for owner_id, record in self._owners.items()
+        }
+        clone._borrows = dict(self._borrows)
+        clone._next_owner = self._next_owner
+        clone._next_borrow = self._next_borrow
+        clone._regions = list(self._regions)
+        clone._next_region = self._next_region
+        return clone
+
+    def require_same_state(self, other: OwnershipLedger, *, context: str) -> None:
+        """Require exact ownership agreement at a control-flow join.
+
+        This intentionally rejects branch-dependent moves and borrows until
+        the language has an explicit ownership-phi representation. Accepting
+        a join with divergent owner identities would make later uses unsound.
+        """
+        left_owners = {
+            key: (value.name, value.region, value.moved)
+            for key, value in self._owners.items()
+        }
+        right_owners = {
+            key: (value.name, value.region, value.moved)
+            for key, value in other._owners.items()
+        }
+        if (
+            left_owners != right_owners
+            or self._borrows != other._borrows
+            or self._regions != other._regions
+        ):
+            raise OwnershipError(
+                f"ownership states diverge at {context}; branch-dependent "
+                "moves or borrows are unsupported"
+            )
+
+    @staticmethod
+    def require_loop_invariant(
+        entry: OwnershipLedger, back_edge: OwnershipLedger
+    ) -> None:
+        """Reject loop back-edges that change ownership state."""
+        entry.require_same_state(back_edge, context="loop back-edge")
