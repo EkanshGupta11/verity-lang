@@ -275,9 +275,11 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         quantified = frozenset(function.type_parameters)
         symbol_types: dict[SymbolId, TypeExpr] = {}
         symbol_mutability: dict[SymbolId, bool] = {}
+        symbol_mutability: dict[SymbolId, bool] = {}
         defined_symbols = set(body.parameter_symbols)
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
+            symbol_mutability[symbol] = False
             symbol_mutability[symbol] = False
 
         def expression_type(
@@ -488,6 +490,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             statements: tuple[IRV03Statement, ...],
             inherited: set[SymbolId],
             body_symbol_types: dict[SymbolId, TypeExpr] = symbol_types,
+            body_symbol_mutability: dict[SymbolId, bool] = symbol_mutability,
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
             body_defined_symbols: set[SymbolId] = defined_symbols,
@@ -637,6 +640,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                         body_defined_symbols.add(symbol_id)
                                         local_scope.add(symbol_id)
                                         body_symbol_types[symbol_id] = expected_binder
+                                    body_symbol_mutability[symbol_id] = False
                         case_returns.append(check_statements(case.body, local_scope))
                     match_exhaustive = wildcard_seen or (
                         bool(expected_tags) and seen == expected_tags
