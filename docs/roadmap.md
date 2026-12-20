@@ -56,8 +56,12 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   `docs/specification/ownership-effects-v0.1.md`.
 - [x] Implement and test the parser-independent lexical ownership state
   machine: unique owners, moves, shared/exclusive borrows, release, and
-  non-escaping lexical regions. Source syntax/dataflow integration remains
-  pending.
+  non-escaping lexical regions.
+- [x] Add conservative ownership-state forks and exact branch-join/loop
+  back-edge checks; divergent ownership states are rejected until ownership
+  phi nodes are designed.
+- [ ] Integrate move/borrow operations with source syntax and semantic
+  control-flow analysis.
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
   advanced constructs at the IR boundary rather than silently erasing them.
