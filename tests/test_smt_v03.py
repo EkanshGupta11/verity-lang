@@ -642,5 +642,7 @@ def test_v03_verifies_generic_pure_calls_for_concrete_instantiations() -> None:
 
     report = verify_body_module_v03(module)
 
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", [
+        (item.function, item.status, item.unsupported) for item in report.functions
+    ]
     assert all(item.status == "VERIFIED" for item in report.functions)
