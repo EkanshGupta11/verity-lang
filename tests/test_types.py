@@ -16,14 +16,14 @@ from verity.types import (
     TypeConstructorInfo,
     TypeEnvironment,
     TypeVariable,
+    deserialize_type,
     free_type_variables,
     option_type,
     result_type,
-    substitute_type,
-    unify_types,
     serialize_type,
-    deserialize_type,
+    substitute_type,
     type_from_data,
+    unify_types,
     validate_type,
 )
 
