@@ -38,12 +38,12 @@ class LexicalToken:
 _KEYWORDS = {
     "module", "import", "as", "fn", "requires", "ensures", "let", "var",
     "return", "assert", "if", "else", "while", "invariant", "true", "false",
-    "not", "and", "or", "Int", "Bool", "String",
+    "not", "and", "or", "type", "Int", "Bool", "String",
 }
 _OPERATORS = {
     "+", "-", "*", "//", "%", "=", "==", "!=", "<", "<=", ">", ">=", "->",
 }
-_PUNCTUATION = {"(", ")", ":", ",", "."}
+_PUNCTUATION = {"(", ")", "[", "]", ":", ",", ".", "|"}
 
 
 def _kind(raw_type: str, lexeme: str) -> TokenKind:
