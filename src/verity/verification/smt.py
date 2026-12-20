@@ -175,8 +175,10 @@ def _python_floor_division(left, right, z3):
     """
     quotient = left / right
     remainder = left % right
-    opposite_signs = z3.Xor(left < 0, right < 0)
-    return z3.If(z3.And(opposite_signs, remainder != 0), quotient - 1, quotient)
+    negative_divisor_with_remainder = z3.And(right < 0, remainder != 0)
+    return z3.If(
+        negative_divisor_with_remainder, quotient - 1, quotient
+    )
 
 
 def _python_modulo(left, right, z3):
