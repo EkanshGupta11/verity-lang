@@ -8,13 +8,9 @@ theory, solver unknown, timeout, and adapter errors never become proofs.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypeAlias
-
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
 from verity.ir import (
-    IRAssert,
-    IRAssignment,
     IRBinary,
     IRBinding,
     IRExpression,
@@ -23,7 +19,6 @@ from verity.ir import (
     IRLiteral,
     IRModule,
     IRResult,
-    IRReturn,
     IRStatement,
     IRUnary,
     IRVariable,
@@ -283,7 +278,15 @@ def _solve_condition(
         return ObligationReport(
             condition.kind, "UNKNOWN", condition.span, reason=str(exc)
         )
-    except Exception as exc:  # solver/API failures must fail closed
+    except (
+        z3.Z3Exception,
+        ArithmeticError,
+        AttributeError,
+        KeyError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:  # solver/API failures must fail closed
         return ObligationReport(
             condition.kind,
             "UNKNOWN",
