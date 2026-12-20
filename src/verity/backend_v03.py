@@ -78,21 +78,55 @@ def _symbols(body: IRV03FunctionBody) -> _FunctionSymbols:
     if body.result_symbol is not None:
         found.add(body.result_symbol)
 
+    def expression_symbols(expression) -> None:
+        if isinstance(expression, IRV03RefinementCheck):
+            found.add(expression.value_symbol)
+            expression_symbols(expression.value)
+            expression_symbols(expression.predicate)
+        elif isinstance(expression, IRV03Call):
+            for argument in expression.arguments:
+                expression_symbols(argument)
+        elif isinstance(expression, IRV03Constructor):
+            for argument in expression.arguments:
+                expression_symbols(argument)
+        elif isinstance(expression, IRV03Unary):
+            expression_symbols(expression.operand)
+        elif isinstance(expression, IRV03Binary):
+            expression_symbols(expression.left)
+            expression_symbols(expression.right)
+        elif isinstance(expression, IRV03Compare):
+            expression_symbols(expression.left)
+            expression_symbols(expression.right)
+
     def visit(nodes: tuple[IRV03Statement, ...]) -> None:
         for node in nodes:
             if isinstance(node, IRV03Binding):
                 found.add(node.symbol_id)
+                expression_symbols(node.value)
+            elif isinstance(node, IRV03Assign):
+                expression_symbols(node.value)
+            elif isinstance(node, IRV03Assert):
+                expression_symbols(node.condition)
+            elif isinstance(node, IRV03Return):
+                expression_symbols(node.value)
             elif isinstance(node, IRV03If):
+                expression_symbols(node.condition)
                 visit(node.then_body)
                 visit(node.else_body)
             elif isinstance(node, IRV03While):
+                expression_symbols(node.condition)
+                for invariant in node.invariants:
+                    expression_symbols(invariant)
                 visit(node.body)
             elif isinstance(node, IRV03Match):
+                expression_symbols(node.subject)
                 for case in node.cases:
                     if isinstance(case.pattern, IRV03ConstructorPattern):
                         found.update(symbol for symbol, _ in case.pattern.binders)
                     visit(case.body)
 
+    for clause in (*body.requires, *body.ensures):
+        expression_symbols(clause)
     visit(body.body)
     return _FunctionSymbols({symbol: f"__verity_symbol_{symbol.value}" for symbol in found})
 
