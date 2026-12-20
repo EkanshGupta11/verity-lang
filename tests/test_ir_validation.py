@@ -1,8 +1,9 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
+from verity.frontend.ast import SourceSpan
 from verity.frontend.parser import parse_ast
 from verity.frontend.semantic import VerityType
-from verity.ir import IRBinding, IRLiteral, IRResult, IRReturn, IRVariable, SymbolId
+from verity.ir import IRBinding, IRLiteral, IRResult, IRReturn, IRUnary, IRVariable, SymbolId
 from verity.ir_lowering import lower_ast
 from verity.verification.ir_validation import validate_ir
 
@@ -144,3 +145,32 @@ def test_verifier_rejects_result_placeholder_in_precondition() -> None:
     )
     diagnostics = validate_ir(replace(module, functions=(broken,)))
     assert any(item.code == "V2007" for item in diagnostics)
+
+
+
+@dataclass(frozen=True, slots=True)
+class _UnsupportedEffectExpression:
+    span: SourceSpan
+
+
+def test_verifier_rejects_unsupported_or_effectful_precondition_nodes() -> None:
+    module = _module()
+    function = module.functions[0]
+    unsupported = _UnsupportedEffectExpression(function.span)
+    broken = replace(function, requires=(unsupported,))
+    diagnostics = validate_ir(replace(module, functions=(broken,)))
+    codes = {item.code for item in diagnostics}
+    assert "V2018" in codes
+    assert "V2036" in codes
+
+
+def test_verifier_rejects_unsupported_nested_postcondition_nodes() -> None:
+    module = _module()
+    function = module.functions[0]
+    unsupported = _UnsupportedEffectExpression(function.span)
+    nested = IRUnary("-", unsupported, VerityType.INT, function.span)
+    broken = replace(function, ensures=(nested,))
+    diagnostics = validate_ir(replace(module, functions=(broken,)))
+    codes = {item.code for item in diagnostics}
+    assert "V2018" in codes
+    assert "V2037" in codes
