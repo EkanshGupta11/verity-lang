@@ -1052,8 +1052,51 @@ def verify_body_module_v03(
     bodies = {item.function_id: item for item in module.bodies}
     headers = {item.function_id: item for item in module.declarations.functions}
     reports_by_id: dict[object, VerificationReport] = {}
-    verified_callees = set()
+    verified_callees: set[tuple[object, tuple[TypeExpr, ...]]] = set()
+    generic_instances = _collect_generic_call_instances(module)
     adt_context = _ADTContext(module, z3)
+
+    def verify_one(
+        proof_module: IRV03BodyModule,
+        proof_body,
+        proof_header,
+    ) -> VerificationReport:
+        try:
+            wp_result = generate_weakest_preconditions_v03(
+                proof_module,
+                proof_body,
+                verified_callees=frozenset(verified_callees),
+            )
+        except WPGenerationError as exc:
+            return VerificationReport(
+                proof_header.name, "UNKNOWN", False, (), (str(exc),)
+            )
+        symbols = {
+            symbol_id: _Symbol(f"symbol_{symbol_id.value}", type_expr)
+            for symbol_id, type_expr in wp_result.symbol_types
+        }
+        obligations = tuple(
+            _solve_condition(
+                condition, symbols, z3, timeout_ms, adt_context=adt_context
+            )
+            for condition in wp_result.conditions
+        )
+        if any(item.status == "FAILED" for item in obligations):
+            status = "FAILED"
+        elif (
+            not wp_result.complete
+            or any(item.status == "UNKNOWN" for item in obligations)
+        ):
+            status = "UNKNOWN"
+        else:
+            status = "VERIFIED"
+        return VerificationReport(
+            proof_header.name,
+            status,
+            wp_result.complete,
+            obligations,
+            tuple(dict.fromkeys(wp_result.unsupported)),
+        )
 
     for function_id in graph.verification_order:
         body = bodies[function_id]
@@ -1067,45 +1110,79 @@ def verify_body_module_v03(
                 ("recursive call component requires a separate induction rule",),
             )
             continue
-        try:
-            wp_result = generate_weakest_preconditions_v03(
-                module, body, verified_callees=frozenset(verified_callees)
+
+        if header.type_parameters:
+            instances = sorted(
+                generic_instances.get(function_id, set()), key=repr
             )
-        except WPGenerationError as exc:
+            if not instances:
+                reports_by_id[function_id] = VerificationReport(
+                    header.name,
+                    "UNKNOWN",
+                    False,
+                    (),
+                    (
+                        "generic function has no concrete monomorphic call-site "
+                        "instantiation to verify",
+                    ),
+                )
+                continue
+            specialization_reports: list[VerificationReport] = []
+            for type_arguments in instances:
+                try:
+                    specialized_module, specialized_body = _specialize_generic_function(
+                        module, function_id, type_arguments
+                    )
+                except (UnsupportedSMTExpression, ValueError, TypeError) as exc:
+                    specialization_reports.append(
+                        VerificationReport(
+                            header.name,
+                            "UNKNOWN",
+                            False,
+                            (),
+                            (f"generic specialization failed: {exc}",),
+                        )
+                    )
+                    continue
+                specialized_header = next(
+                    item
+                    for item in specialized_module.declarations.functions
+                    if item.function_id == function_id
+                )
+                specialization_report = verify_one(
+                    specialized_module, specialized_body, specialized_header
+                )
+                specialization_reports.append(specialization_report)
+                if specialization_report.status == "VERIFIED":
+                    verified_callees.add((function_id, type_arguments))
+
+            if any(item.status == "FAILED" for item in specialization_reports):
+                aggregate_status = "FAILED"
+            elif any(item.status == "UNKNOWN" for item in specialization_reports):
+                aggregate_status = "UNKNOWN"
+            else:
+                aggregate_status = "VERIFIED"
             reports_by_id[function_id] = VerificationReport(
-                header.name, "UNKNOWN", False, (), (str(exc),)
+                header.name,
+                aggregate_status,
+                all(item.complete for item in specialization_reports),
+                tuple(
+                    obligation
+                    for item in specialization_reports
+                    for obligation in item.obligations
+                ),
+                tuple(dict.fromkeys(
+                    unsupported
+                    for item in specialization_reports
+                    for unsupported in item.unsupported
+                )),
             )
             continue
-        symbols = {
-            symbol_id: _Symbol(f"symbol_{symbol_id.value}", type_expr)
-            for symbol_id, type_expr in wp_result.symbol_types
-        }
-        obligations = tuple(
-            _solve_condition(
-                condition, symbols, z3, timeout_ms, adt_context=adt_context
-            )
-            for condition in wp_result.conditions
-        )
-        unsupported = list(wp_result.unsupported)
-        if any(item.status == "FAILED" for item in obligations):
-            status = "FAILED"
-        elif (
-            not wp_result.complete
-            or any(item.status == "UNKNOWN" for item in obligations)
-        ):
-            status = "UNKNOWN"
-        else:
-            status = "VERIFIED"
-        report = VerificationReport(
-            header.name,
-            status,
-            wp_result.complete,
-            obligations,
-            tuple(dict.fromkeys(unsupported)),
-        )
+
+        report = verify_one(module, body, header)
         reports_by_id[function_id] = report
-        if status == "VERIFIED":
-            verified_callees.add(function_id)
+        if report.status == "VERIFIED":
+            verified_callees.add((function_id, ()))
 
     reports = [
         reports_by_id[body.function_id]
