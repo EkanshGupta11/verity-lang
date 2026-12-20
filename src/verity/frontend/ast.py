@@ -316,6 +316,7 @@ class MatchStatement:
 Statement = (
     LetStatement
     | AssignmentStatement
+    | ExpressionStatement
     | ReturnStatement
     | AssertStatement
     | IfStatement
