@@ -11,6 +11,7 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Return,
     IRV03Unary,
+    IRV03While,
     validate_body_module,
 )
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
@@ -161,4 +162,36 @@ fn invalid(value: Int) -> Int:
     return value
 """
     with pytest.raises(IRV03LoweringError, match="V1007"):
+        lower_ast_v03(parse_ast(source))
+
+
+
+def test_lowers_loop_condition_invariants_and_mutating_body() -> None:
+    source = """module loops
+
+fn countdown(value: Int) -> Int:
+    var count: Int = value
+    while count > 0:
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    binding, loop, result = module.bodies[0].body
+    assert isinstance(binding, IRV03Binding)
+    assert isinstance(loop, IRV03While)
+    assert len(loop.invariants) == 1
+    assert isinstance(result, IRV03Return)
+
+
+def test_loop_body_does_not_leak_local_symbols() -> None:
+    source = """module loop_scope
+
+fn invalid(value: Int) -> Int:
+    while value > 0:
+        let inner: Int = value
+    return inner
+"""
+    with pytest.raises(IRV03LoweringError, match="V1003|unresolved"):
         lower_ast_v03(parse_ast(source))
