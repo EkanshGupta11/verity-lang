@@ -227,3 +227,27 @@ def test_advanced_m2_example_compiles_through_typed_ir_v03(
     assert manifest["backend"] == "typed-ir-v0.3"
     assert manifest["verification_status"] == "UNVERIFIED"
     assert "COMPILED" in capsys.readouterr().out
+
+
+def test_hello_world_example_analyzes_compiles_and_executes(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    source = Path(__file__).parent.parent / "examples" / "hello_world.vpy"
+    output = tmp_path / "hello_world.py"
+
+    monkeypatch.setattr(sys, "argv", ["verity", "analyze", str(source)])
+    assert main() == 0
+    assert "ANALYSIS OK" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        sys, "argv", ["verity", "compile", str(source), "--output", str(output)]
+    )
+    assert main() == 0
+    assert output.exists()
+    namespace = {}
+    exec(compile(output.read_text(encoding="utf-8"), str(output), "exec"), namespace)
+    assert namespace["hello"]() == "Hello, world!"
+    manifest = json.loads(
+        output.with_suffix(".py.manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["verification_status"] == "UNVERIFIED"
