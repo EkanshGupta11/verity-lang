@@ -165,3 +165,32 @@ fn break_invariant(value: Int) -> Int:
     ]
     assert failed
     assert any(item.kind == "loop_invariant_preservation" for item in failed)
+
+
+def test_v03_reports_division_by_zero_as_a_failed_definedness_obligation() -> None:
+    report = _verify(
+        """module v03_division_definedness
+
+fn quotient(value: Int) -> Int:
+    return 10 // value
+"""
+    )
+    function = report.functions[0]
+    assert function.status == "FAILED"
+    obligation = next(
+        item for item in function.obligations
+        if item.status == "FAILED"
+    )
+    assert obligation.counterexample
+    assert any(value == 0 for _, value in obligation.counterexample)
+
+
+def test_v03_short_circuit_definedness_does_not_evaluate_unneeded_rhs() -> None:
+    report = _verify(
+        """module v03_short_circuit
+
+fn guarded_division(value: Int) -> Bool:
+    return value != 0 and 10 // value > 0
+"""
+    )
+    assert report.status == "VERIFIED"
