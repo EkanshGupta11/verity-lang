@@ -797,15 +797,46 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3151", "assignment targets an immutable binding", statement.span,
                         ))
+                    if active_borrows.get(statement.symbol_id):
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3192", "cannot assign to an owner while it is borrowed", statement.span
+                        ))
                     actual = expression_type(statement.value, visible)
                     expected = body_symbol_types.get(statement.symbol_id)
                     if actual is not None and expected is not None:
                         report_type_error("V3152", expected, actual, statement.span)
+                    if statement.symbol_id in moved_symbols and actual is not None:
+                        moved_symbols.discard(statement.symbol_id)
                 elif isinstance(statement, IRV03Assert):
                     condition_type = expression_type(statement.condition, visible)
                     if condition_type is not None:
                         report_type_error("V3155", PrimitiveType("Bool"), condition_type, statement.condition.span)
+                elif isinstance(statement, IRV03Release):
+                    if statement.borrow_symbol not in visible:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3188", "release target is outside lexical scope", statement.span
+                        ))
+                    record = borrow_owners.get(statement.borrow_symbol)
+                    if record is None or statement.borrow_symbol in released_borrows:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3189", "release target is not a live borrow", statement.span
+                        ))
+                    else:
+                        owner, _mutable = record
+                        owner_active = active_borrows.get(owner, {})
+                        owner_active.pop(statement.borrow_symbol, None)
+                        if not owner_active:
+                            active_borrows.pop(owner, None)
+                        released_borrows.add(statement.borrow_symbol)
                 elif isinstance(statement, IRV03Return):
+                    if isinstance(statement.value, IRV03Variable) and statement.value.symbol_id in borrow_owners:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3190", "borrow handles cannot escape through returns", statement.span
+                        ))
+                    if active_borrows:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3191", "function returns with live borrows", statement.span
+                        ))
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3133", current_function.result_type, actual, statement.span)
