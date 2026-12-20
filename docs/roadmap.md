@@ -1,0 +1,73 @@
+# Development Roadmap
+
+This roadmap is a sequence of acceptance gates, not a claim that the features are already implemented.
+
+## M0 — Specification baseline
+- [x] Project goals and trust assumptions documented.
+- [x] Initial EBNF grammar drafted.
+- [x] Core typing and contract semantics scoped.
+- [ ] Grammar reviewed against executable parser tests.
+- [ ] Open semantic questions resolved.
+
+**Exit gate:** normative specification and conformance examples are internally consistent.
+
+## M1 — Front-end prototype
+- [ ] Lexer with significant indentation and source spans.
+- [ ] Parser and AST for the specified grammar.
+- [ ] Syntax diagnostics with line and column.
+- [ ] Parser positive/negative test corpus.
+
+**Exit gate:** all grammar examples parse and invalid examples fail deterministically.
+
+## M2 — Static semantics
+- [ ] Symbol resolution and scope.
+- [ ] Primitive type checker.
+- [ ] Immutable/mutable binding rules.
+- [ ] Return-path analysis.
+- [ ] Typed IR.
+
+**Exit gate:** ill-typed core programs are rejected before code generation.
+
+## M3 — Python backend
+- [ ] Python code generation for supported IR.
+- [ ] Source maps and build manifest.
+- [ ] Differential tests against reference examples.
+- [ ] Explicit unsupported-feature errors.
+
+**Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
+
+## M4 — Contract verification
+- [ ] Contract expression typing and purity.
+- [ ] Weakest-precondition rules for core statements.
+- [ ] Z3 adapter.
+- [ ] Counterexample extraction.
+- [ ] VERIFIED / FAILED / UNKNOWN / UNVERIFIED reporting.
+
+**Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
+
+## M5 — Security semantics
+- [ ] Explicit trust-boundary types.
+- [ ] Taint propagation model.
+- [ ] Sanitizer and sink specifications.
+- [ ] Resource lifecycle analysis.
+- [ ] Filesystem and parameterized-SQL models.
+
+**Exit gate:** each supported security property has a documented threat model, semantics, and conformance tests.
+
+## M6 — Assurance and ecosystem
+- [ ] Proof artifact format.
+- [ ] Independent proof checker.
+- [ ] Translation validation research.
+- [ ] Python FFI with declared contracts.
+- [ ] Language server and editor support.
+
+**Exit gate:** reproducible artifacts and independently checkable evidence for the explicitly supported subset.
+
+## Engineering rules
+
+1. Every feature requires specification, implementation, tests, and diagnostics.
+2. No feature is considered complete based only on a demo.
+3. Unknown proof results fail verified builds.
+4. Unsupported syntax and IR fail closed.
+5. Compiler and verifier versions are recorded in artifacts.
+6. Security claims must identify assumptions and scope.
