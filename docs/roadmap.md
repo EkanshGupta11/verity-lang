@@ -98,9 +98,11 @@ degrades to `Any` or unchecked Python behavior.
 - [x] Contract expression typing and purity checks enforced independently at the verifier boundary; unsupported/effectful nodes are rejected by default.
 - [x] Initial definedness-aware weakest-precondition generation for returns, assignments, declarations, assertions, conditionals, and invariant-based loops, with source-located VCs.
 - [x] Explicit non-zero obligations for floor division and modulo; unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
-- [ ] Z3 adapter restricted to the explicitly supported theory.
-- [ ] Counterexample extraction and stable diagnostics.
-- [ ] VERIFIED / FAILED / UNKNOWN / UNVERIFIED reporting.
+- [x] Restricted Z3 adapter for the explicitly supported Int/Bool theory; each VC is checked by solving its negation with deterministic solver settings.
+- [x] Counterexample extraction and stable diagnostics with SymbolId, source span, solver version, timeout, and proof-profile metadata.
+- [x] VERIFIED / FAILED / UNKNOWN reporting from `verity verify`; analysis obligations and generated artifacts remain explicitly UNVERIFIED.
+- [x] Add positive/negative solver regression tests, unsupported-theory tests, missing-solver tests, and differential WP-vs-execution tests.
+- [ ] Extend WP generation and SMT translation from the legacy v0.2 proof IR to typed executable IR v0.3, including refinements, generic calls, ADT matches, contracts, effects, and ownership. Unsupported constructs must remain UNKNOWN until their proof rules are implemented.
 
 **Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
 
