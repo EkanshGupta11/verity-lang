@@ -1,84 +1,109 @@
 # Verity Core Grammar (EBNF)
 
-This grammar is a draft for the initial core. It describes syntax only; typing and semantic restrictions are defined in [README.md](README.md).
+**Grammar version:** 0.1  
+**Status:** normative for the currently implemented parser subset  
+**Implementation:** `src/verity/frontend/parser.py`
 
-The lexer emits `NEWLINE`, `INDENT`, and `DEDENT` tokens using Python-style significant indentation. Indentation uses spaces only.
+This grammar describes syntax accepted by the current parser. It does not imply
+that every parsed construct is accepted by semantic analysis or supported by
+code generation. Typing and semantic restrictions are defined in
+[README.md](README.md).
+
+The parser uses Python-style significant indentation. The lexer emits
+`_NL`, `_INDENT`, and `_DEDENT`. Indentation consists of spaces only.
+Blank lines and comments are ignored by the indentation processor.
 
 ```ebnf
-module          = "module", qualified_name, NEWLINE,
-                  { NEWLINE | import_decl | function_decl } ;
+start              = module_decl, { separator | import_decl | function_decl } ;
 
-import_decl     = "import", qualified_name, [ "as", IDENT ], NEWLINE ;
+module_decl        = "module", qualified_name, newline ;
 
-function_decl   = "fn", IDENT, "(", [ parameters ], ")",
-                  "->", type_name, ":", NEWLINE, INDENT,
-                  { contract_clause },
-                  { statement },
-                  DEDENT ;
+import_decl        = "import", qualified_name, [ "as", IDENT ], newline ;
 
-parameters      = parameter, { ",", parameter } ;
-parameter       = IDENT, ":", type_name ;
+function_decl      = "fn", IDENT, "(", [ parameters ], ")", "->", type_name,
+                     ":", newline, INDENT, { contract_clause },
+                     statement, { statement }, DEDENT ;
 
-contract_clause = "requires", expression, NEWLINE
-                | "ensures", expression, NEWLINE ;
+parameters         = parameter, { ",", parameter } ;
+parameter          = IDENT, ":", type_name ;
 
-statement       = let_stmt
-                | var_stmt
-                | assignment
-                | return_stmt
-                | assert_stmt
-                | if_stmt
-                | while_stmt ;
+contract_clause    = requires_clause | ensures_clause ;
+requires_clause    = "requires", expression, newline ;
+ensures_clause     = "ensures", expression, newline ;
 
-let_stmt        = "let", IDENT, ":", type_name, "=", expression, NEWLINE ;
-var_stmt        = "var", IDENT, ":", type_name, "=", expression, NEWLINE ;
-assignment      = IDENT, "=", expression, NEWLINE ;
-return_stmt     = "return", [ expression ], NEWLINE ;
-assert_stmt     = "assert", expression, NEWLINE ;
+statement          = let_stmt | var_stmt | assignment | return_stmt
+                   | assert_stmt | if_stmt | while_stmt ;
 
-if_stmt         = "if", expression, ":", NEWLINE, INDENT,
-                  { statement }, DEDENT,
-                  [ "else", ":", NEWLINE, INDENT,
-                    { statement }, DEDENT ] ;
+let_stmt           = "let", IDENT, ":", type_name, "=", expression, newline ;
+var_stmt           = "var", IDENT, ":", type_name, "=", expression, newline ;
+assignment         = IDENT, "=", expression, newline ;
+return_stmt        = "return", [ expression ], newline ;
+assert_stmt        = "assert", expression, newline ;
 
-while_stmt      = "while", expression, ":", NEWLINE, INDENT,
-                  { "invariant", expression, NEWLINE },
-                  { statement }, DEDENT ;
+if_stmt            = "if", expression, ":", newline, INDENT,
+                     statement, { statement }, DEDENT, [ else_clause ] ;
+else_clause        = "else", ":", newline, INDENT,
+                     statement, { statement }, DEDENT ;
 
-expression      = disjunction ;
-disjunction     = conjunction, { "or", conjunction } ;
-conjunction     = comparison, { "and", comparison } ;
-comparison      = sum, [ compare_op, sum ] ;
-sum             = product, { ("+" | "-"), product } ;
-product         = unary, { ("*" | "//" | "%"), unary } ;
-unary           = [ "-" | "not" ], atom ;
-atom            = INTEGER
-                | STRING
-                | "true"
-                | "false"
-                | IDENT
-                | "(", expression, ")" ;
+while_stmt         = "while", expression, ":", newline, INDENT,
+                     { invariant_clause }, statement, { statement }, DEDENT ;
+invariant_clause   = "invariant", expression, newline ;
 
-compare_op      = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
-type_name       = "Int" | "Bool" | "String" ;
-qualified_name  = IDENT, { ".", IDENT } ;
+expression         = disjunction ;
+disjunction        = conjunction, { "or", conjunction } ;
+conjunction        = comparison, { "and", comparison } ;
+comparison         = sum, [ compare_op, sum ] ;
+sum                = product, { ("+" | "-"), product } ;
+product            = unary, { ("*" | "//" | "%"), unary } ;
+unary              = atom | "-", unary | "not", unary ;
+atom               = INTEGER | STRING | "true" | "false" | IDENT
+                   | "(", expression, ")" ;
 
-IDENT           = LETTER, { LETTER | DIGIT | "_" } ;
-INTEGER         = DIGIT, { DIGIT } ;
-STRING          = '"', { ? escaped or non-quote character ? }, '"' ;
-LETTER          = "A"…"Z" | "a"…"z" | "_" ;
-DIGIT           = "0"…"9" ;
+compare_op         = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+type_name          = "Int" | "Bool" | "String" ;
+qualified_name     = IDENT, { ".", IDENT } ;
+
+IDENT              = LETTER, { LETTER | DIGIT | "_" } ;
+INTEGER            = "0" | NONZERO_DIGIT, { DIGIT } ;
+STRING             = escaped_double_quoted_string ;
+LETTER             = "A"…"Z" | "a"…"z" | "_" ;
+DIGIT              = "0"…"9" ;
+NONZERO_DIGIT      = "1"…"9" ;
+
+newline            = "_NL" ;
+separator          = newline ;
 ```
 
-## Lexical constraints
+## Parser-level constraints
 
-- Keywords are reserved and lowercase.
-- Identifiers are case-sensitive.
-- Comments begin with `#` and continue to end of line.
-- Tabs are forbidden in indentation.
-- Blank and comment-only lines do not change indentation.
+- A module declaration is required and appears exactly once, first.
+- After the module declaration, imports and function declarations may appear
+  in any order, with optional blank-line separators.
+- Function, `if`, `else`, and `while` bodies must contain at least one
+  statement. Function contract clauses, and loop invariant clauses, may be
+  empty.
+- A function's contract clauses must precede its statements. Loop invariants
+  must precede loop statements.
+- Unary `-` and `not` operators may be nested recursively.
+- Comparisons are non-associative in this grammar: at most one comparison
+  operator may occur at a comparison level.
+- Integer literals are decimal and cannot contain leading zeroes except for
+  the literal `0`.
+- Strings use Lark's `ESCAPED_STRING` token (double-quoted escaped strings).
+- Identifiers are case-sensitive. Keywords are reserved lowercase words.
+- Comments begin with `#` and continue to end of line. Inline whitespace is
+  ignored between tokens; tabs are rejected only when used in indentation.
 - A dedent must match a previous indentation level.
 
 ## Deliberate exclusions
 
-The initial core does not yet define classes, closures, lambdas, exceptions, async, generators, comprehensions, decorators, pattern matching, arbitrary attribute access, or arbitrary Python expressions.
+The initial parser does not define classes, closures, lambdas, exceptions,
+async, generators, comprehensions, decorators, pattern matching, arbitrary
+attribute access, multiline parenthesized expressions, function calls, or
+arbitrary Python expressions.
+
+## Conformance ownership
+
+The executable parser and its positive/negative tests are the final authority
+for implementation behavior. Any syntax change must update this grammar and
+the parser conformance tests in the same change.
