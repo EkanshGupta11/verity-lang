@@ -15,6 +15,7 @@ from lark import Lark, UnexpectedInput
 from lark.indenter import Indenter
 
 from verity.frontend.ast import ASTNode, from_lark
+from verity.frontend.tokens import LexicalToken, token_from_lark
 
 
 class VerityIndenter(Indenter):
@@ -136,12 +137,7 @@ def _parser() -> Lark:
     )
 
 
-def parse_source(source: str, *, filename: str = "<string>"):
-    """Parse Verity source and return a Lark syntax tree.
-
-    Raises:
-        VeritySyntaxError: if the source does not conform to the current grammar.
-    """
+def _reject_indentation_tabs(source: str, filename: str) -> None:
     tab_match = re.search(r"(?m)^[ ]*\t", source)
     if tab_match:
         line = source.count("\n", 0, tab_match.start()) + 1
@@ -154,24 +150,55 @@ def parse_source(source: str, *, filename: str = "<string>"):
             end_line=line,
             end_column=column + 1,
         )
+
+
+def _syntax_error(exc: UnexpectedInput, source: str, filename: str) -> VeritySyntaxError:
+    line = getattr(exc, "line", None)
+    column = getattr(exc, "column", None)
+    context = exc.get_context(source, span=50).strip()
+    location = f"{filename}:{line}:{column}"
+    expected = ", ".join(sorted(getattr(exc, "expected", ()) or ()))
+    detail = f"Unexpected input at {location}"
+    if expected:
+        detail += f"; expected one of: {expected}"
+    if context:
+        detail += f"\n{context}"
+    return VeritySyntaxError(
+        detail,
+        line=line,
+        column=column,
+        end_line=line,
+        end_column=column + 1 if column is not None else None,
+    )
+
+
+def tokenize_source(
+    source: str, *, filename: str = "<string>"
+) -> tuple[LexicalToken, ...]:
+    """Return canonical lexical tokens without requiring syntactic validity.
+
+    The public token model is stable and IDE-neutral. The existing Lark lexer
+    remains the single lexical authority, including keyword boundaries,
+    indentation processing, comments, and escaped-string recognition.
+    """
+    _reject_indentation_tabs(source, filename)
+    try:
+        return tuple(token_from_lark(token) for token in _parser().lex(source))
+    except UnexpectedInput as exc:
+        raise _syntax_error(exc, source, filename) from exc
+
+
+def parse_source(source: str, *, filename: str = "<string>"):
+    """Parse Verity source and return a Lark syntax tree.
+
+    Raises:
+        VeritySyntaxError: if the source does not conform to the current grammar.
+    """
+    _reject_indentation_tabs(source, filename)
     try:
         return _parser().parse(source)
     except UnexpectedInput as exc:
-        context = exc.get_context(source, span=50).strip()
-        location = f"{filename}:{exc.line}:{exc.column}"
-        expected = ", ".join(sorted(getattr(exc, "expected", ()) or ()))
-        detail = f"Unexpected input at {location}"
-        if expected:
-            detail += f"; expected one of: {expected}"
-        if context:
-            detail += f"\n{context}"
-        raise VeritySyntaxError(
-            detail,
-            line=exc.line,
-            column=exc.column,
-            end_line=exc.line,
-            end_column=exc.column + 1,
-        ) from exc
+        raise _syntax_error(exc, source, filename) from exc
 
 
 def parse_ast(source: str, *, filename: str = "<string>") -> ASTNode:
