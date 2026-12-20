@@ -248,3 +248,31 @@ fn main(value: Int) -> Int:
 """
     )
     assert namespace["main"](7) == 2
+
+
+
+def test_manifest_preserves_declared_effects_and_unverified_refinements() -> None:
+    module = lower_ast_v03(
+        parse_ast(
+            """module manifest_metadata
+
+fn emit() -> Int !{IO}:
+    return 1
+
+fn positive(value: Int where value > 0) -> Int where value > 0:
+    requires value > 0
+    ensures result > 0
+    return value
+"""
+        )
+    )
+    generated = generate_python_v03(module)
+    assert generated.manifest["function_effects"] == [
+        {"function_id": 0, "name": "emit", "effects": ["IO"]},
+        {"function_id": 1, "name": "positive", "effects": []},
+    ]
+    obligations = generated.manifest["proof_obligations"]
+    assert obligations
+    assert all(item["status"] == "UNVERIFIED" for item in obligations)
+    assert all(item["kind"] == "refinement" for item in obligations)
+    assert any(item["predicate"] == "value > 0" for item in obligations)
