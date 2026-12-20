@@ -44,7 +44,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Add bounded initializer-based local type inference with explicit annotations retained as a supported boundary and deterministic diagnostics.
 - [ ] Add exhaustive pattern matching over closed sum types.
 - [ ] Specify ownership/borrowing and aliasing rules before implementing resource-sensitive semantics.
-- [ ] Add effect sets to function types and define effect checking.
+- [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [ ] Integrate the type system into semantic analysis, typed IR, and backend fail-closed checks.
 
 **Exit gate:** well-formed types, generic instantiation, refinements, option/result handling, pattern coverage, ownership rules, and effect constraints are enforced before code generation. No unsupported type feature may silently degrade to `Any` or unchecked Python behavior.
