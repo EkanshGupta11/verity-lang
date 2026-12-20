@@ -70,8 +70,13 @@ readiness or a formal soundness proof.
   effects with `!{...}`. Calls propagate their declared effects; undeclared
   effects and unknown/duplicate effect names are diagnosed. Effectful external
   operations and effect-polymorphic functions are not implemented.
-- Refinement predicate parsing, purity checking, and proof checking are not
-  yet implemented.
+- Refinement annotations accept a Boolean predicate over an immutable
+  synthetic `value` binding and captured immutable values. Predicate typing
+  and effect purity are checked; nested refinement arguments are rejected.
+  The analyzer emits use-site obligations for refined local initializers,
+  function arguments, constructor fields, and function returns. Every emitted
+  obligation is explicitly `UNVERIFIED`; no refinement proof discharge is
+  implemented. IR schema 0.2 rejects refined signatures and bindings.
 
 ### IR and Python backend
 
