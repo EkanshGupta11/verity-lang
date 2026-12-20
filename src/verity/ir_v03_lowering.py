@@ -251,8 +251,8 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, matches
-    are rejected by this deliberately narrow integration boundary.
+    types, effects, calls, and matches are rejected by this deliberately narrow
+    integration boundary.
     """
     semantic = analyze_ast(root)
     if semantic.diagnostics:
