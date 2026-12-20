@@ -135,6 +135,8 @@ class OwnershipLedger:
         return moved_id
 
     def borrow(self, owner_id: OwnerId, kind: BorrowKind) -> BorrowId:
+        if not isinstance(kind, BorrowKind):
+            raise OwnershipError("borrow kind must be SHARED or MUTABLE")
         self._owner(owner_id)
         active = self._active_borrows(owner_id)
         if kind is BorrowKind.MUTABLE and active:
@@ -202,6 +204,9 @@ class OwnershipLedger:
             left_owners != right_owners
             or self._borrows != other._borrows
             or self._regions != other._regions
+            or self._next_owner != other._next_owner
+            or self._next_borrow != other._next_borrow
+            or self._next_region != other._next_region
         ):
             raise OwnershipError(
                 f"ownership states diverge at {context}; branch-dependent "
