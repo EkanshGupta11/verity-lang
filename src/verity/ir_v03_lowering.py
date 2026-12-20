@@ -14,6 +14,7 @@ from verity.frontend.ast import (
     AssignmentStatement,
     BinaryExpression,
     BooleanLiteral,
+    CallExpression,
     ComparisonExpression,
     FunctionDeclaration,
     IfStatement,
@@ -36,6 +37,7 @@ from verity.ir_v03_body import (
     IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
+    IRV03Call,
     IRV03Compare,
     IRV03FunctionBody,
     IRV03If,
@@ -64,8 +66,13 @@ class _Local:
 
 
 class _FunctionLowerer:
-    def __init__(self, declaration: FunctionDeclaration) -> None:
+    def __init__(
+        self,
+        declaration: FunctionDeclaration,
+        functions: dict[str, IRFunctionHeaderV03],
+    ) -> None:
         self.declaration = declaration
+        self.functions = functions
         self.scopes: list[dict[str, _Local]] = [{}]
         self.next_symbol = 0
 
@@ -99,6 +106,31 @@ class _FunctionLowerer:
         if isinstance(expression, NameExpression):
             local = self.lookup(expression.name)
             return IRV03Variable(local.symbol, local.type, span), local.type
+        if isinstance(expression, CallExpression):
+            target = self.functions.get(expression.name)
+            if target is None:
+                raise IRV03LoweringError(
+                    f"call to '{expression.name}' is not a supported declared function call"
+                )
+            if target.type_parameters:
+                raise IRV03LoweringError("generic function calls are not yet supported by this lowering slice")
+            arguments = []
+            for argument in expression.arguments:
+                lowered_argument, argument_type = self.expression(argument)
+                arguments.append(lowered_argument)
+                index = len(arguments) - 1
+                if index < len(target.parameter_types) and argument_type != target.parameter_types[index]:
+                    raise IRV03LoweringError(
+                        f"argument {index + 1} to '{expression.name}' has an incompatible type"
+                    )
+            if len(arguments) != len(target.parameter_types):
+                raise IRV03LoweringError(
+                    f"call to '{expression.name}' has the wrong number of arguments"
+                )
+            return IRV03Call(
+                target.function_id, (), tuple(arguments), target.result_type,
+                target.effects, span,
+            ), target.result_type
         if isinstance(expression, UnaryExpression):
             operand, operand_type = self.expression(expression.operand)
             if expression.operator == "-":
@@ -251,7 +283,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, and matches are rejected by this deliberately narrow
+    types, effects, generic calls, and matches are rejected by this deliberately narrow
     integration boundary.
     """
     semantic = analyze_ast(root)
@@ -265,7 +297,8 @@ def lower_ast_v03(root) -> IRV03BodyModule:
         raise IRV03LoweringError("ADT declarations are not yet supported by this IR v0.3 lowering slice")
 
     headers = []
-    bodies = []
+    function_ids: dict[str, FunctionId] = {}
+    declarations_by_name = {item.name: item for item in module.declarations}
     for index, declaration in enumerate(module.declarations):
         if declaration.type_parameters or declaration.effects:
             raise IRV03LoweringError(
@@ -299,7 +332,13 @@ def lower_ast_v03(root) -> IRV03BodyModule:
             function_id, declaration.name, (), tuple(parameter_types),
             result_type, frozenset(), declaration.span,
         ))
-        bodies.append(_FunctionLowerer(declaration).lower(function_id))
+        function_ids[declaration.name] = function_id
+
+    functions_by_name = {item.name: item for item in headers}
+    bodies = [
+        _FunctionLowerer(declaration, functions_by_name).lower(function_ids[declaration.name])
+        for declaration in module.declarations
+    ]
 
     result = IRV03BodyModule(
         IRModuleV03(module.module_path[-1], (), (), tuple(headers)),
