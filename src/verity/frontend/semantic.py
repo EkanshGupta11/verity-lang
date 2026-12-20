@@ -1080,6 +1080,10 @@ class _Analyzer:
                     function.span,
                 )
             )
+        if any(self.owner_borrows.values()):
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1063", "function exits with one or more live borrows", function.span
+            ))
         undeclared_effects = self.observed_effects - set(function.effects)
         if undeclared_effects:
             self.diagnostics.append(
