@@ -56,7 +56,13 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
   structural local types, and declared effects.
 
-**Exit gate:** well-formed types, generic instantiation, refinements, option/result handling, pattern coverage, ownership rules, and effect constraints are enforced before code generation. No unsupported type feature may silently degrade to `Any` or unchecked Python behavior.
+**Exit gate:** well-formed types, generic instantiation, refinement predicate
+well-formedness and explicit proof obligations, Option/Result handling, pattern
+coverage, and effect constraints are enforced before code generation.
+Resource-bearing values remain unsupported until ownership/borrowing enforcement
+exists. The typed IR/backend must either preserve each supported M2 construct
+or reject it explicitly; no unsupported type feature may silently degrade to
+`Any` or unchecked Python behavior.
 
 ## M3 — Python backend
 - [x] Typed core IR and source-preserving IR inspection command.
