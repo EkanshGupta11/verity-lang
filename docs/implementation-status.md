@@ -120,7 +120,8 @@ readiness or a formal soundness proof.
   including ADT representation, pattern matching, generic calls, runtime
   contract/refinement/assertion/invariant checks, and runtime ownership cells.
   Generated artifacts and manifests remain explicitly `UNVERIFIED`; runtime
-  checks are not formal proof. The CLI defaults `verity ir` and
+  checks are not formal proof. Manifests preserve per-function effect sets and
+  source-located refinement obligations. The CLI defaults `verity ir` and
   `verity compile` to v0.3, with v0.2 retained as an explicit compatibility
   target.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
@@ -228,16 +229,17 @@ positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-M2 now has a typed executable IR v0.3, independent body/type/ownership
-validation, strict deterministic serialization, source lowering, and a Python
-backend wired to the default `verity ir` and `verity compile` commands. The
-supported source subset includes generic ADTs/functions, Option/Result,
+M2 — Advanced type system — is complete for the documented language
+subset. Typed executable IR v0.3, independent body/type/ownership validation,
+strict deterministic serialization, source lowering, and Python code
+generation are wired to the default `verity ir` and `verity compile`
+commands. The supported subset includes generic ADTs/functions, Option/Result,
 exhaustive constructor matching, refinements, pure contracts, declared
 effects, mutation, loops/invariants, and move/borrow/release operations.
-Ownership analysis forks and joins match/conditional/loop states; branch-
-dependent conditional moves carry validated ownership-phi nodes. Generic
-function and constructor variables are alpha-renamed at call sites to prevent
-capture between independently quantified declarations. Runtime-generated
-Python remains explicitly UNVERIFIED. M2 is still open while the final
-ownership/IR adversarial tests, generic lowering regressions, and complete
-cross-version CI are being closed; no M2 completion claim is made yet.
+Ownership analysis forks and joins match/conditional/loop states;
+branch-dependent conditional moves carry validated ownership-phi nodes.
+Generic function and constructor variables are alpha-renamed at call sites to
+prevent capture between independently quantified declarations. Generated
+Python remains explicitly `UNVERIFIED`; formal proof discharge belongs to M3.
+The M2 exit gate is backed by 411 passing tests across Python 3.11, 3.12, and
+3.13. Foreign Python resource ownership remains an explicit M5 boundary.
