@@ -4,7 +4,9 @@ import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.ir_lowering import lower_ast
+from verity.verification import smt
 from verity.verification.smt import (
+    SolverUnavailableError,
     verify_function,
     verify_module,
 )
@@ -31,6 +33,11 @@ fn identity(value: Int) -> Int:
         item.status == "VERIFIED"
         for item in report.functions[0].obligations
     )
+    metadata = report.to_data()
+    assert metadata["proof_profile"] == "verity-int-bool-v0.1"
+    assert metadata["solver"] == "Z3"
+    assert metadata["solver_version"]
+    assert metadata["timeout_ms"] == 5_000
 
 
 def test_z3_finds_a_counterexample_for_a_false_postcondition() -> None:
@@ -145,3 +152,28 @@ fn identity(value: Int) -> Int:
     )
     with pytest.raises(ValueError, match="positive integer"):
         verify_function(module, module.functions[0], timeout_ms=0)
+
+
+
+def test_missing_z3_dependency_is_reported_as_unknown(monkeypatch) -> None:
+    module = lower_ast(
+        parse_ast(
+            """module missing_solver
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+        )
+    )
+
+    def unavailable():
+        raise SolverUnavailableError("Z3 missing for test")
+
+    monkeypatch.setattr(smt, "_load_z3", unavailable)
+    report = verify_module(module)
+    assert report.status == "UNKNOWN"
+    assert all(item.status == "UNKNOWN" for item in report.functions)
+    assert all(
+        "Z3 missing for test" in item.unsupported[0]
+        for item in report.functions
+    )
