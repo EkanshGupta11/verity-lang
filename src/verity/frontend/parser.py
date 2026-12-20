@@ -13,6 +13,8 @@ import re
 from lark import Lark, UnexpectedInput
 from lark.indenter import Indenter
 
+from verity.frontend.ast import ASTNode, from_lark
+
 
 class VerityIndenter(Indenter):
     """Indentation processor for Verity's space-indented block syntax."""
@@ -143,6 +145,11 @@ def parse_source(source: str, *, filename: str = "<string>"):
         if context:
             detail += f"\n{context}"
         raise VeritySyntaxError(detail) from exc
+
+
+def parse_ast(source: str, *, filename: str = "<string>") -> ASTNode:
+    """Parse source and return Verity's stable, source-located AST."""
+    return from_lark(parse_source(source, filename=filename))
 
 
 def parse_file(path: str | Path):
