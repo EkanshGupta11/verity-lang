@@ -194,3 +194,54 @@ fn guarded_division(value: Int) -> Bool:
 """
     )
     assert report.status == "VERIFIED"
+
+
+def test_v03_rejects_loop_invariant_that_is_not_established_on_entry() -> None:
+    report = _verify(
+        """module v03_loop_initialization
+
+fn bad_initial_state(value: Int) -> Int:
+    var count: Int = value
+    while count > 0:
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+    )
+    function = report.functions[0]
+    assert function.status == "FAILED"
+    assert any(
+        item.kind == "function_contract" and item.status == "FAILED"
+        for item in function.obligations
+    )
+
+
+def test_v03_proves_branch_sensitive_assignments() -> None:
+    valid = _verify(
+        """module v03_branch_valid
+
+fn choose(value: Int) -> Int:
+    ensures result >= 1
+    var output: Int = 0
+    if value > 0:
+        output = 1
+    else:
+        output = 2
+    return output
+"""
+    )
+    invalid = _verify(
+        """module v03_branch_invalid
+
+fn choose(value: Int) -> Int:
+    ensures result >= 1
+    var output: Int = 0
+    if value > 0:
+        output = 1
+    else:
+        output = 0
+    return output
+"""
+    )
+    assert valid.status == "VERIFIED"
+    assert invalid.status == "FAILED"
