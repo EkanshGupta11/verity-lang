@@ -685,6 +685,21 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                 expression_type(argument, visible)
             return expr.result_type
 
+        def contains_borrow_expression(expression: IRV03Expression) -> bool:
+            if isinstance(expression, IRV03Borrow):
+                return True
+            if isinstance(expression, (IRV03Call, IRV03Constructor)):
+                return any(contains_borrow_expression(item) for item in expression.arguments)
+            if isinstance(expression, IRV03Unary):
+                return contains_borrow_expression(expression.operand)
+            if isinstance(expression, IRV03Binary):
+                return contains_borrow_expression(expression.left) or contains_borrow_expression(expression.right)
+            if isinstance(expression, IRV03Compare):
+                return contains_borrow_expression(expression.left) or contains_borrow_expression(expression.right)
+            if isinstance(expression, IRV03RefinementCheck):
+                return contains_borrow_expression(expression.value) or contains_borrow_expression(expression.predicate)
+            return False
+
         def contains_effectful_call(expression: IRV03Expression) -> bool:
             if isinstance(expression, IRV03Call):
                 return bool(expression.effects) or any(
