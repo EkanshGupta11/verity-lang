@@ -227,3 +227,24 @@ fn choose(flag: Maybe[Int], item: Int) -> Int:
     full = namespace["main"] if "main" in namespace else namespace["choose"]
     assert full(namespace["_VerityADT"](1, (101,)), 29) == 29
     assert full(namespace["_VerityADT"](0, ()), 31) == 31
+
+
+
+def test_generates_executable_python_for_repeated_ignored_pattern_fields() -> None:
+    namespace = _execute(
+        """module ignored_fields
+
+type Pair[T] = Empty | Pair2(left: T, right: T)
+
+fn count(value: Pair[Int]) -> Int:
+    match value:
+        case Pair2(_, _):
+            return 2
+        case Empty:
+            return 0
+
+fn main(value: Int) -> Int:
+    return count(Pair2(value, value))
+"""
+    )
+    assert namespace["main"](7) == 2
