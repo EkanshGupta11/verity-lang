@@ -84,3 +84,29 @@ fn add(value: Int) -> Int:
     assert function.span.start_line == 3
     assert parameter_name.span.start_line == 3
     assert function.span.start_offset < function.span.end_offset
+
+
+
+def test_syntax_error_exposes_structured_source_coordinates() -> None:
+    with pytest.raises(VeritySyntaxError) as captured:
+        parse_source(
+            "module sample\\n\\nfn broken( -> Int:\\n",
+            filename="broken.vpy",
+        )
+
+    error = captured.value
+    assert error.line == 3
+    assert error.column is not None
+    assert error.end_line == error.line
+    assert error.end_column == error.column + 1
+
+
+def test_tab_indentation_error_exposes_structured_source_coordinates() -> None:
+    with pytest.raises(VeritySyntaxError) as captured:
+        parse_source("module sample\\n\\nfn broken() -> Int:\\n\\treturn 1\\n")
+
+    error = captured.value
+    assert error.line == 4
+    assert error.column == 1
+    assert error.end_line == 4
+    assert error.end_column == 2
