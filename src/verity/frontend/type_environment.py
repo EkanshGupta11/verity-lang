@@ -1,5 +1,7 @@
 """Bridge source-level ADT declarations into the structural type environment."""
 
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import verity.frontend.ast
