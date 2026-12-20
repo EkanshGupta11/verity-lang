@@ -14,10 +14,11 @@ from verity.ir_v03 import (
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
-    IRV03Binding,
     IRV03Binary,
-    IRV03Compare,
+    IRV03Binding,
     IRV03BodyModule,
+    IRV03Call,
+    IRV03Compare,
     IRV03Constructor,
     IRV03ConstructorPattern,
     IRV03FunctionBody,
@@ -32,8 +33,7 @@ from verity.ir_v03_body import (
     deserialize_body_module_v03,
     serialize_body_module_v03,
     validate_body_module,
-)
-from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
+)from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
 
 
 # Source spans are intentionally compact and deterministic in IR unit tests.
