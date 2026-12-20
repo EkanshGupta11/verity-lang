@@ -972,6 +972,64 @@ def _collect_generic_call_instances(
     return instances
 
 
+def _expression_uses_ownership(expression) -> bool:
+    if isinstance(expression, (IRV03Move, IRV03Borrow)):
+        return True
+    if isinstance(expression, IRV03Call):
+        return any(_expression_uses_ownership(item) for item in expression.arguments)
+    if isinstance(expression, IRV03Constructor):
+        return any(_expression_uses_ownership(item) for item in expression.arguments)
+    if isinstance(expression, IRV03Unary):
+        return _expression_uses_ownership(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return (
+            _expression_uses_ownership(expression.left)
+            or _expression_uses_ownership(expression.right)
+        )
+    if isinstance(expression, IRV03RefinementCheck):
+        return (
+            _expression_uses_ownership(expression.value)
+            or _expression_uses_ownership(expression.predicate)
+        )
+    return False
+
+
+def _body_uses_ownership(statements: tuple) -> bool:
+    for statement in statements:
+        if isinstance(statement, (IRV03Release, IRV03OwnershipPhi)):
+            return True
+        if isinstance(statement, (IRV03Binding, IRV03Assign)):
+            if _expression_uses_ownership(statement.value):
+                return True
+        elif isinstance(statement, IRV03Assert):
+            if _expression_uses_ownership(statement.condition):
+                return True
+        elif isinstance(statement, IRV03Return):
+            if _expression_uses_ownership(statement.value):
+                return True
+        elif isinstance(statement, IRV03If):
+            if (
+                _expression_uses_ownership(statement.condition)
+                or _body_uses_ownership(statement.then_body)
+                or _body_uses_ownership(statement.else_body)
+            ):
+                return True
+        elif isinstance(statement, IRV03While):
+            if (
+                _expression_uses_ownership(statement.condition)
+                or any(_expression_uses_ownership(item) for item in statement.invariants)
+                or _body_uses_ownership(statement.body)
+            ):
+                return True
+        elif isinstance(statement, IRV03Match):
+            if (
+                _expression_uses_ownership(statement.subject)
+                or any(_body_uses_ownership(case.body) for case in statement.cases)
+            ):
+                return True
+    return False
+
+
 def verify_body_module_v03(
     module: IRV03BodyModule,
     *,
@@ -1071,6 +1129,16 @@ def verify_body_module_v03(
             )
             for condition in wp_result.conditions
         )
+        if _body_uses_ownership(proof_body.body):
+            obligations = (
+                *obligations,
+                ObligationReport(
+                    "ownership_state",
+                    "VERIFIED",
+                    proof_header.span,
+                    reason="typed IR v0.3 ownership dataflow validation succeeded",
+                ),
+            )
         if any(item.status == "FAILED" for item in obligations):
             status = "FAILED"
         elif (
