@@ -35,7 +35,8 @@ type_parameters    = "[", IDENT, { ",", IDENT }, "]" ;
 variant_decl       = IDENT, [ "(", constructor_fields, ")" ] ;
 constructor_fields = constructor_field, { ",", constructor_field } ;
 constructor_field  = IDENT, ":", type_ref ;
-type_ref           = IDENT, [ "[", type_ref, { ",", type_ref }, "]" ] ;
+type_ref           = IDENT, [ "[", type_ref, { ",", type_ref }, "]" ],
+                     [ "where", expression ] ;
 
 effect_clause      = "!", "{", effect_names, "}" ;
 effect_names       = IDENT, { ",", IDENT } ;
