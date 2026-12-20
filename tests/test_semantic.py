@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+from verity.frontend.parser import parse_ast
+from verity.frontend.semantic import analyze_ast
+
+
+def _analyze(source: str):
+    return analyze_ast(parse_ast(source, filename="test.vpy"))
+
+
+def test_accepts_well_typed_function_and_result_contract() -> None:
+    result = _analyze(
+        """module sample
+
+fn increment(value: Int) -> Int:
+    requires value >= 0
+    ensures result > value
+    return value + 1
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_undefined_names() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    return missing + value
+"""
+    )
+    assert any(item.code == "V1001" for item in result.diagnostics)
+
+
+def test_rejects_type_mismatch_and_immutable_assignment() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    let fixed: Int = value
+    fixed = 2
+    let invalid: Bool = 42
+    return fixed
+"""
+    )
+    codes = {item.code for item in result.diagnostics}
+    assert "V1006" in codes
+    assert "V1007" in codes
+
+
+def test_accepts_mutable_assignment() -> None:
+    result = _analyze(
+        """module sample
+
+fn update(value: Int) -> Int:
+    var result: Int = value
+    result = result + 1
+    return result
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_checks_boolean_conditions_and_loop_invariants() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    if value:
+        assert value
+    while value:
+        invariant value
+        value = value - 1
+    return value
+"""
+    )
+    assert sum(item.code == "V1003" for item in result.diagnostics) >= 3
+
+
+def test_requires_both_if_branches_to_return() -> None:
+    accepted = _analyze(
+        """module sample
+
+fn choose(flag: Bool) -> Int:
+    if flag:
+        return 1
+    else:
+        return 2
+"""
+    )
+    rejected = _analyze(
+        """module sample
+
+fn maybe(flag: Bool) -> Int:
+    if flag:
+        return 1
+"""
+    )
+    assert accepted.ok, accepted.diagnostics
+    assert any(item.code == "V1012" for item in rejected.diagnostics)
+
+
+def test_allows_return_following_non_exhaustive_if() -> None:
+    result = _analyze(
+        """module sample
+
+fn choose(flag: Bool) -> Int:
+    if flag:
+        return 1
+    return 2
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_wrong_return_type() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken() -> Int:
+    return true
+"""
+    )
+    assert any(item.code == "V1010" for item in result.diagnostics)
+
+
+def test_rejects_result_in_precondition() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    requires result > value
+    return value
+"""
+    )
+    assert any(item.code == "V1001" for item in result.diagnostics)
