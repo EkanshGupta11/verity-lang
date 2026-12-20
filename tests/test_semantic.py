@@ -1206,3 +1206,30 @@ fn inspect(flag: Bool, resource: Int) -> Int:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_borrow_must_initialize_immutable_let_binding() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    var reference = borrow(resource)
+    return 0
+"""
+    )
+    assert any(item.code == "V1066" for item in result.diagnostics)
+
+
+def test_nested_borrow_expression_cannot_escape_tracking() -> None:
+    result = _analyze(
+        """module ownership
+
+fn identity(value: Int) -> Int:
+    return value
+
+fn inspect(resource: Int) -> Int:
+    let result = identity(borrow(resource))
+    return 0
+"""
+    )
+    assert any(item.code == "V1066" for item in result.diagnostics)
