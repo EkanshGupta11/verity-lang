@@ -10,7 +10,7 @@ from verity.verification.wp_v03 import generate_weakest_preconditions_v03
 
 def _wp(source: str):
     module = lower_ast_v03(parse_ast(source))
-    return module, generate_weakest_preconditions_v03(module, module.bodies[0])
+    return module, generate_weakest_preconditions_v03(module, module.bodies[-1])
 
 
 def test_v03_wp_builds_contract_and_definedness_conditions() -> None:
