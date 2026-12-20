@@ -749,3 +749,43 @@ fn main() -> Option[Int]:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_infers_generic_function_type_from_expected_return_type() -> None:
+    result = _analyze(
+        """module return_context
+
+fn make[T](seed: Int) -> Option[T]:
+    return None()
+
+fn main() -> Option[Int]:
+    return make(0)
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_allows_generic_constructor_in_generic_function_body() -> None:
+    result = _analyze(
+        """module generic_option
+
+fn none[T]() -> Option[T]:
+    return None()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_generic_function_type_variable_without_inference_context() -> None:
+    result = _analyze(
+        """module unresolved_generic
+
+fn make[T](seed: Int) -> Option[T]:
+    return None()
+
+fn main() -> Int:
+    let value = make(0)
+    return 1
+"""
+    )
+    assert any(item.code == "V1034" for item in result.diagnostics)
