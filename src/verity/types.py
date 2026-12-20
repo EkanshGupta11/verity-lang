@@ -7,6 +7,7 @@ It models types; semantic enforcement is implemented by later M2 passes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import TypeAlias
 
 
@@ -55,8 +56,45 @@ TypeExpr: TypeAlias = (
 
 @dataclass(frozen=True, slots=True)
 class TypeConstructorInfo:
+    """Declaration metadata for a named, parameterized type constructor."""
+
     name: str
     arity: int
+    type_parameters: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise TypeAlgebraError("type constructor name cannot be empty")
+        if self.arity < 0:
+            raise TypeAlgebraError("type constructor arity cannot be negative")
+        if self.type_parameters and len(self.type_parameters) != self.arity:
+            raise TypeAlgebraError(
+                "type constructor parameter count must match its arity"
+            )
+        if len(set(self.type_parameters)) != len(self.type_parameters):
+            raise TypeAlgebraError("type constructor parameters must be unique")
+        if any(not _IDENTIFIER.fullmatch(item) for item in self.type_parameters):
+            raise TypeAlgebraError("invalid type parameter name")
+
+
+@dataclass(frozen=True, slots=True)
+class TypeEnvironment:
+    """Immutable validation context for declared constructors and type variables."""
+
+    constructors: tuple[TypeConstructorInfo, ...] = ()
+    type_variables: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        names = [item.name for item in self.constructors]
+        if len(names) != len(set(names)):
+            raise TypeAlgebraError("type constructor names must be unique")
+        if any(not _IDENTIFIER.fullmatch(item) for item in self.type_variables):
+            raise TypeAlgebraError("invalid type variable name")
+
+    def constructor_map(self) -> dict[str, TypeConstructorInfo]:
+        result = dict(BUILTIN_CONSTRUCTORS)
+        result.update((item.name, item) for item in self.constructors)
+        return result
 
 
 INT = PrimitiveType("Int")
@@ -65,9 +103,11 @@ STRING = PrimitiveType("String")
 
 
 BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
-    "Option": TypeConstructorInfo("Option", 1),
-    "Result": TypeConstructorInfo("Result", 2),
+    "Option": TypeConstructorInfo("Option", 1, ("T",)),
+    "Result": TypeConstructorInfo("Result", 2, ("T", "E")),
 }
+
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\\Z")
 
 
 class TypeAlgebraError(ValueError):
@@ -129,6 +169,8 @@ def substitute_type(
 def validate_type(
     value: TypeExpr,
     constructors: dict[str, TypeConstructorInfo] | None = None,
+    *,
+    type_variables: frozenset[str] = frozenset(),
 ) -> None:
     """Validate constructor existence/arity and recursively validate children.
 
@@ -144,8 +186,10 @@ def validate_type(
             raise TypeAlgebraError(f"unknown primitive type '{value.name}'")
         return
     if isinstance(value, TypeVariable):
-        if not value.name:
-            raise TypeAlgebraError("type variable name cannot be empty")
+        if not _IDENTIFIER.fullmatch(value.name):
+            raise TypeAlgebraError("invalid type variable name")
+        if value.name not in type_variables:
+            raise TypeAlgebraError(f"unbound type variable '{value.name}'")
         return
     if isinstance(value, AppliedType):
         info = known.get(value.constructor)
@@ -157,18 +201,18 @@ def validate_type(
                 f"arguments, got {len(value.arguments)}"
             )
         for argument in value.arguments:
-            validate_type(argument, known)
+            validate_type(argument, known, type_variables=type_variables)
         return
     if isinstance(value, RefinementType):
-        validate_type(value.base, known)
+        validate_type(value.base, known, type_variables=type_variables)
         if not value.predicate.strip():
             raise TypeAlgebraError("refinement predicate cannot be empty")
         return
     if isinstance(value, FunctionType):
         for parameter in value.parameters:
-            validate_type(parameter, known)
-        validate_type(value.result, known)
-        if any(not effect for effect in value.effects):
-            raise TypeAlgebraError("effect names cannot be empty")
+            validate_type(parameter, known, type_variables=type_variables)
+        validate_type(value.result, known, type_variables=type_variables)
+        if any(not _IDENTIFIER.fullmatch(effect) for effect in value.effects):
+            raise TypeAlgebraError("effect names must be valid identifiers")
         return
     raise TypeAlgebraError(f"unsupported type expression: {type(value).__name__}")
