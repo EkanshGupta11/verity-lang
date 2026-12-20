@@ -1,0 +1,155 @@
+"""Instantiation of pure v0.3 function contracts at call sites.
+
+This module performs only identity-safe contract substitution. It does not
+claim that a callee is verified: callers must discharge the callee's own
+verification conditions before treating its postconditions as assumptions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from verity.ir import SymbolId
+from verity.ir_v03 import FunctionId
+from verity.ir_v03_body import (
+    IRV03Binary,
+    IRV03BodyModule,
+    IRV03Call,
+    IRV03Compare,
+    IRV03Expression,
+    IRV03Literal,
+    IRV03RefinementCheck,
+    IRV03Unary,
+    IRV03Variable,
+)
+from verity.types import TypeExpr, substitute_type
+
+
+@dataclass(frozen=True, slots=True)
+class InstantiatedCallContractV03:
+    """A pure callee contract with formal identities replaced by call arguments."""
+
+    function_id: FunctionId
+    requires: tuple[IRV03Expression, ...]
+    ensures: tuple[IRV03Expression, ...]
+    result_type: TypeExpr
+
+
+def _substitute_contract_expression(
+    expression: IRV03Expression,
+    replacements: dict[SymbolId, IRV03Expression],
+) -> IRV03Expression:
+    if isinstance(expression, IRV03Variable):
+        return replacements.get(expression.symbol_id, expression)
+    if isinstance(expression, IRV03Literal):
+        return expression
+    if isinstance(expression, IRV03Unary):
+        return IRV03Unary(
+            expression.operator,
+            _substitute_contract_expression(expression.operand, replacements),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Binary):
+        return IRV03Binary(
+            expression.operator,
+            _substitute_contract_expression(expression.left, replacements),
+            _substitute_contract_expression(expression.right, replacements),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Compare):
+        return IRV03Compare(
+            expression.operator,
+            _substitute_contract_expression(expression.left, replacements),
+            _substitute_contract_expression(expression.right, replacements),
+            expression.span,
+        )
+    if isinstance(expression, IRV03RefinementCheck):
+        value = _substitute_contract_expression(expression.value, replacements)
+        predicate_replacements = {
+            symbol: replacement
+            for symbol, replacement in replacements.items()
+            if symbol != expression.value_symbol
+        }
+        predicate = _substitute_contract_expression(
+            expression.predicate, predicate_replacements
+        )
+        return IRV03RefinementCheck(
+            value,
+            predicate,
+            expression.value_symbol,
+            expression.result_type,
+            expression.span,
+        )
+    raise ValueError(
+        "call contract contains an unsupported expression: "
+        + type(expression).__name__
+    )
+
+
+def instantiate_pure_call_contract_v03(
+    module: IRV03BodyModule,
+    call: IRV03Call,
+) -> InstantiatedCallContractV03:
+    """Instantiate a declared pure callee contract using SymbolId substitution.
+
+    The input module must already have passed validate_body_module(). This
+    function rejects effectful calls, unresolved identities, arity mismatches,
+    and unsupported contract expressions. It never verifies the callee body.
+    """
+    header = next(
+        (
+            item
+            for item in module.declarations.functions
+            if item.function_id == call.function_id
+        ),
+        None,
+    )
+    if header is None:
+        raise ValueError("call references an unknown function identity")
+    if header.effects or call.effects:
+        raise ValueError("effectful calls are outside pure modular contract verification")
+    if call.effects != header.effects:
+        raise ValueError("call effect metadata differs from callee declaration")
+    if len(call.arguments) != len(header.parameter_types):
+        raise ValueError("call argument count does not match callee signature")
+    if len(call.type_arguments) != len(header.type_parameters):
+        raise ValueError("call type-argument count does not match callee signature")
+
+    substitutions = dict(zip(header.type_parameters, call.type_arguments))
+    parameter_types = tuple(
+        substitute_type(item, substitutions) for item in header.parameter_types
+    )
+    result_type = substitute_type(header.result_type, substitutions)
+    if call.result_type != result_type:
+        raise ValueError("call result type does not match instantiated callee signature")
+
+    callee_body = next(
+        (
+            item
+            for item in module.bodies
+            if item.function_id == call.function_id
+        ),
+        None,
+    )
+    if callee_body is None:
+        raise ValueError("callee has no executable body")
+    if len(callee_body.parameter_symbols) != len(parameter_types):
+        raise ValueError("callee parameter identity count does not match signature")
+
+    replacements = dict(zip(callee_body.parameter_symbols, call.arguments))
+    if callee_body.result_symbol is not None:
+        replacements[callee_body.result_symbol] = call
+
+    requires = tuple(
+        _substitute_contract_expression(item, replacements)
+        for item in callee_body.requires
+    )
+    ensures = tuple(
+        _substitute_contract_expression(item, replacements)
+        for item in callee_body.ensures
+    )
+    return InstantiatedCallContractV03(
+        call.function_id, requires, ensures, result_type
+    )
