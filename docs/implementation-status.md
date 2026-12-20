@@ -66,8 +66,10 @@ readiness or a formal soundness proof.
   constraint solving or inference across mutually dependent expressions.
 - Structural type unification is available as a parser-independent API,
   including nested applied types, function effect equality, substitution
-  resolution, and an occurs check. It is not yet the semantic analyzer's
-  general inference engine.
+  resolution, and an occurs check. Deterministic strict JSON serialization and
+  deserialization are available for every structural type node. These APIs are
+  not yet the semantic analyzer's general inference engine or a complete IR
+  serialization format.
 - Function declarations may declare `IO`, `State`, `Network`, and `Unsafe`
   effects with `!{...}`. Calls propagate their declared effects; undeclared
   effects and unknown/duplicate effect names are diagnosed. Effectful external
