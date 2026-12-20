@@ -30,7 +30,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-
 def _walk(node: ASTNode):
     yield node
     for child in node.children:
