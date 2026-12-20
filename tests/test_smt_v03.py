@@ -364,24 +364,29 @@ fn caller(value: Int) -> Int:
         assert any("IRV03Call" in item for item in caller.unsupported)
 
 
-def test_v03_keeps_call_in_loop_condition_unknown_until_loop_call_rules_exist() -> None:
+def test_v03_checks_call_preconditions_in_loop_guards() -> None:
     report = _verify(
-        """module v03_call_loop_condition
+        """module v03_loop_guard_call_precondition
 
-fn helper(value: Int) -> Bool:
-    return value > 0
+fn positive(value: Int) -> Bool:
+    requires value > 0
+    return true
 
 fn caller(value: Int) -> Int:
+    requires value >= 0
     var count: Int = value
-    while helper(count):
+    while positive(count):
         invariant count >= 0
         count = count - 1
     return count
 """
     )
     caller = next(item for item in report.functions if item.function == "caller")
-    assert caller.status == "UNKNOWN"
-    assert not caller.complete
+    assert caller.status == "FAILED"
+    assert any(
+        item.kind == "loop_guard_definedness" and item.status == "FAILED"
+        for item in caller.obligations
+    )
 
 
 def test_v03_does_not_trust_a_failed_callee_contract_as_an_axiom() -> None:
