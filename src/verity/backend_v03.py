@@ -29,6 +29,7 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Literal,
     IRV03Match,
+    IRV03RefinementCheck,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -150,6 +151,19 @@ class _Emitter:
             if len(node.arguments) == 1:
                 arguments += ","
             return f"__verity_adt({node.constructor_id.value}, ({arguments}))"
+        if isinstance(node, IRV03RefinementCheck):
+            value = self.expression(node.value, symbols)
+            original = symbols.names.get(node.value_symbol)
+            symbols.names[node.value_symbol] = "__verity_refinement_value"
+            predicate = self.expression(node.predicate, symbols)
+            if original is None:
+                symbols.names.pop(node.value_symbol, None)
+            else:
+                symbols.names[node.value_symbol] = original
+            return (
+                f"__verity_refine({value}, "
+                f"lambda __verity_refinement_value: {predicate})"
+            )
         raise CodegenV03Error(f"unsupported typed IR expression {type(node).__name__}")
 
     def check(self, expression, symbols: _FunctionSymbols, depth: int, message: str, span: SourceSpan) -> None:
