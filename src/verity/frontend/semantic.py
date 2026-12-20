@@ -350,34 +350,31 @@ class _Analyzer:
 
     def _validate_module_namespace(self, module: ModuleUnit) -> None:
         bindings: dict[str, str] = {}
-        for function in module.declarations:
-            previous = bindings.get(function.name)
-            if previous is not None:
-                self.diagnostics.append(
-                    SemanticDiagnostic(
-                        "V1015" if previous == "function" else "V1017",
-                        f"function '{function.name}' is already declared"
-                        if previous == "function"
-                        else f"module-level name '{function.name}' conflicts with an existing {previous}",
-                        function.span,
-                    )
-                )
+        for member in module.members:
+            if isinstance(member, FunctionDeclaration):
+                name = member.name
+                member_kind = "function"
             else:
-                bindings[function.name] = "function"
+                name = member.alias or member.module_path[-1]
+                member_kind = "import"
 
-        for imported in module.imports:
-            name = imported.alias or imported.module_path[-1]
             previous = bindings.get(name)
             if previous is not None:
+                code = (
+                    "V1015"
+                    if member_kind == "function" and previous == "function"
+                    else "V1017"
+                )
+                message = (
+                    f"function '{name}' is already declared"
+                    if code == "V1015"
+                    else f"module-level name '{name}' conflicts with an existing {previous}"
+                )
                 self.diagnostics.append(
-                    SemanticDiagnostic(
-                        "V1017",
-                        f"module-level name '{name}' conflicts with an existing {previous}",
-                        imported.span,
-                    )
+                    SemanticDiagnostic(code, message, member.span)
                 )
             else:
-                bindings[name] = "import"
+                bindings[name] = member_kind
 
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
