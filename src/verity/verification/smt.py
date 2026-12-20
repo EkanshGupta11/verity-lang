@@ -29,9 +29,9 @@ from verity.ir import (
 )
 from verity.ir_v03 import ConstructorId, IRConstructorHeaderV03
 from verity.ir_v03_body import (
-    IRV03Binary,
     IRV03Assert,
     IRV03Assign,
+    IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
     IRV03Borrow,
@@ -42,11 +42,11 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Literal,
     IRV03Match,
+    IRV03Move,
     IRV03OwnershipPhi,
+    IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
-    IRV03Move,
-    IRV03RefinementCheck,
     IRV03Unary,
     IRV03Variable,
     IRV03While,
