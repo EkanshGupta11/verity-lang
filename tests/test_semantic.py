@@ -1336,3 +1336,40 @@ fn guarded(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1040" for item in result.diagnostics)
+
+
+
+def test_match_arms_fork_ownership_state_before_analysis() -> None:
+    result = _analyze(
+        """module match_ownership
+
+type Maybe[T] = Empty | Full(value: T)
+
+fn choose(flag: Maybe[Int], item: Int) -> Int:
+    match flag:
+        case Full(_):
+            let moved = move(item)
+            return moved
+        case Empty:
+            return item
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_match_ownership_join_conservatively_marks_branch_moves() -> None:
+    result = _analyze(
+        """module match_ownership
+
+type Maybe[T] = Empty | Full(value: T)
+
+fn invalid(flag: Maybe[Int], item: Int) -> Int:
+    match flag:
+        case Full(_):
+            let moved = move(item)
+        case Empty:
+            let copied = item
+    return item
+"""
+    )
+    assert any(item.code == "V1050" for item in result.diagnostics)
