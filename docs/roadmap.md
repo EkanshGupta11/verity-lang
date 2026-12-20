@@ -95,7 +95,7 @@ degrades to `Any` or unchecked Python behavior.
 - [x] Introduce deterministic module-local `SymbolId` identities for parameters and declarations; make references and assignments identity-based.
 - [x] Add verifier-side IR validation for schema version, declaration/reference identity, lexical visibility, metadata consistency, mutability, node types, and source spans.
 - [x] Add simultaneous, capture-free expression substitution over SymbolId identities, with shadowing, non-cascading replacement, type-safety, and result-placeholder tests.
-- [ ] Contract expression typing and purity checks enforced by the verifier.
+- [x] Contract expression typing and purity checks enforced independently at the verifier boundary; unsupported/effectful nodes are rejected by default.
 - [x] Initial definedness-aware weakest-precondition generation for returns, assignments, declarations, assertions, conditionals, and invariant-based loops, with source-located VCs.
 - [x] Explicit non-zero obligations for floor division and modulo; unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
 - [ ] Z3 adapter restricted to the explicitly supported theory.
