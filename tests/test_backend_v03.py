@@ -133,3 +133,21 @@ fn borrowed(value: Int) -> Int:
     assert owner.get() == 5
     with pytest.raises(RuntimeError, match="already released"):
         handle.release()
+
+
+
+def test_generated_python_executes_branch_dependent_ownership_moves() -> None:
+    namespace = _execute(
+        """module ownership_phi
+
+fn choose(condition: Bool, left: Int, right: Int) -> Int:
+    var selected: Int = 0
+    if condition:
+        selected = move(left)
+    else:
+        selected = move(right)
+    return selected
+"""
+    )
+    assert namespace["choose"](True, 13, 17) == 13
+    assert namespace["choose"](False, 13, 17) == 17
