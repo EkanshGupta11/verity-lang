@@ -351,11 +351,7 @@ def _has_string_theory(function: IRFunction) -> bool:
     def statements_have_string(nodes: tuple[IRStatement, ...]) -> bool:
         for node in nodes:
             expressions: list[IRExpression] = []
-            if isinstance(node, IRBinding):
-                expressions.append(node.value)
-            elif isinstance(node, IRAssignment):
-                expressions.append(node.value)
-            elif isinstance(node, IRReturn):
+            if isinstance(node, (IRBinding, IRAssignment, IRReturn)):
                 expressions.append(node.value)
             elif isinstance(node, IRAssert):
                 expressions.append(node.condition)
