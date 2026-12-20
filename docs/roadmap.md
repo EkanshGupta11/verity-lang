@@ -43,8 +43,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Add verifier-side IR validation for schema version, declaration/reference identity, lexical visibility, metadata consistency, mutability, node types, and source spans.
 - [x] Add simultaneous, capture-free expression substitution over SymbolId identities, with shadowing, non-cascading replacement, type-safety, and result-placeholder tests.
 - [ ] Contract expression typing and purity checks enforced by the verifier.
-- [ ] Weakest-precondition implementation with source-located obligations.
-- [ ] Definedness obligations for floor division and modulo.
+- [x] Initial definedness-aware weakest-precondition generation for returns, assignments, declarations, assertions, conditionals, and invariant-based loops, with source-located VCs.
+- [x] Explicit non-zero obligations for floor division and modulo; unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
 - [ ] Z3 adapter restricted to the explicitly supported theory.
 - [ ] Counterexample extraction and stable diagnostics.
 - [ ] VERIFIED / FAILED / UNKNOWN / UNVERIFIED reporting.
