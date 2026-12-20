@@ -175,6 +175,18 @@ def _reject_indentation_tabs(source: str, filename: str) -> None:
         )
 
 
+def _ensure_terminal_newline(source: str) -> str:
+    """Supply the final logical newline required by significant-indentation parsing.
+
+    Source files produced by editors and generators do not always end in a
+    line terminator. Normalize that boundary in memory rather than requiring
+    callers to modify their files. Existing LF and CRLF endings are preserved.
+    """
+    if source and not source.endswith("\n"):
+        return source + "\n"
+    return source
+
+
 def _syntax_error(exc: UnexpectedInput, source: str, filename: str) -> VeritySyntaxError:
     line = getattr(exc, "line", None)
     column = getattr(exc, "column", None)
@@ -205,6 +217,7 @@ def tokenize_source(
     indentation processing, comments, and escaped-string recognition.
     """
     _reject_indentation_tabs(source, filename)
+    source = _ensure_terminal_newline(source)
     try:
         return tuple(token_from_lark(token) for token in _parser().lex(source))
     except UnexpectedInput as exc:
@@ -218,6 +231,7 @@ def parse_source(source: str, *, filename: str = "<string>"):
         VeritySyntaxError: if the source does not conform to the current grammar.
     """
     _reject_indentation_tabs(source, filename)
+    source = _ensure_terminal_newline(source)
     try:
         return _parser().parse(source)
     except UnexpectedInput as exc:
