@@ -6,7 +6,9 @@ It models types; semantic enforcement is implemented by later M2 passes.
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypeAlias
 
@@ -401,3 +403,108 @@ def unify_types(
 
     unify(left, right)
     return {name: resolve(value) for name, value in result.items()}
+
+
+def type_to_data(value: TypeExpr) -> dict[str, object]:
+    """Encode a structural type as a deterministic, version-independent data tree."""
+    if isinstance(value, PrimitiveType):
+        return {"kind": "primitive", "name": value.name}
+    if isinstance(value, TypeVariable):
+        return {"kind": "variable", "name": value.name}
+    if isinstance(value, AppliedType):
+        return {
+            "kind": "applied",
+            "constructor": value.constructor,
+            "arguments": [type_to_data(item) for item in value.arguments],
+        }
+    if isinstance(value, RefinementType):
+        return {
+            "kind": "refinement",
+            "base": type_to_data(value.base),
+            "predicate": value.predicate,
+        }
+    if isinstance(value, FunctionType):
+        return {
+            "kind": "function",
+            "parameters": [type_to_data(item) for item in value.parameters],
+            "result": type_to_data(value.result),
+            "effects": sorted(value.effects),
+        }
+    raise TypeError(f"unsupported type expression: {type(value).__name__}")
+
+
+def type_from_data(value: object) -> TypeExpr:
+    """Decode a structural type tree, rejecting malformed or unknown fields."""
+    if not isinstance(value, Mapping) or not isinstance(value.get("kind"), str):
+        raise TypeAlgebraError("type encoding must be an object with a string kind")
+    kind = value["kind"]
+
+    def require_keys(expected: set[str]) -> None:
+        if set(value) != expected:
+            raise TypeAlgebraError(
+                f"invalid fields for '{kind}' type encoding"
+            )
+
+    if kind == "primitive":
+        require_keys({"kind", "name"})
+        name = value["name"]
+        if not isinstance(name, str):
+            raise TypeAlgebraError("primitive type name must be a string")
+        return PrimitiveType(name)
+    if kind == "variable":
+        require_keys({"kind", "name"})
+        name = value["name"]
+        if not isinstance(name, str):
+            raise TypeAlgebraError("type variable name must be a string")
+        return TypeVariable(name)
+    if kind == "applied":
+        require_keys({"kind", "constructor", "arguments"})
+        constructor = value["constructor"]
+        arguments = value["arguments"]
+        if not isinstance(constructor, str) or not isinstance(arguments, list):
+            raise TypeAlgebraError("malformed applied type encoding")
+        return AppliedType(
+            constructor,
+            tuple(type_from_data(item) for item in arguments),
+        )
+    if kind == "refinement":
+        require_keys({"kind", "base", "predicate"})
+        predicate = value["predicate"]
+        if not isinstance(predicate, str):
+            raise TypeAlgebraError("refinement predicate must be a string")
+        return RefinementType(type_from_data(value["base"]), predicate)
+    if kind == "function":
+        require_keys({"kind", "parameters", "result", "effects"})
+        parameters = value["parameters"]
+        effects = value["effects"]
+        if not isinstance(parameters, list) or not isinstance(effects, list):
+            raise TypeAlgebraError("malformed function type encoding")
+        if any(not isinstance(effect, str) for effect in effects):
+            raise TypeAlgebraError("function effects must be strings")
+        if len(set(effects)) != len(effects):
+            raise TypeAlgebraError("function effect encoding contains duplicates")
+        return FunctionType(
+            tuple(type_from_data(item) for item in parameters),
+            type_from_data(value["result"]),
+            frozenset(effects),
+        )
+    raise TypeAlgebraError(f"unknown type encoding kind '{kind}'")
+
+
+def serialize_type(value: TypeExpr) -> str:
+    """Serialize a type to canonical compact JSON suitable for stable artifacts."""
+    return json.dumps(
+        type_to_data(value),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def deserialize_type(payload: str) -> TypeExpr:
+    """Parse canonical or ordinary JSON type data with strict structural checks."""
+    try:
+        value = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        raise TypeAlgebraError("invalid JSON type encoding") from exc
+    return type_from_data(value)
