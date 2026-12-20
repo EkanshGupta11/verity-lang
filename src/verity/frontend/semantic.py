@@ -421,6 +421,7 @@ class _Analyzer:
             return None
         self.pending_borrow = (name, kind)
         return f"Borrow[{self._type_label(binding.type)}]"
+
     def _constructor_call(
         self,
         expression: CallExpression,
@@ -982,7 +983,7 @@ class _Analyzer:
                 else_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
                 else_borrow_names = dict(borrow_names_before)
                 else_released = set(released_before)
-            if then_borrows != else_borrows or then_borrow_names != else_borrow_names or then_released != else_released:
+            if then_borrows != else_borrows or then_borrow_names != else_borrow_names or (then_released & set(borrow_names_before)) != (else_released & set(borrow_names_before)):
                 self.diagnostics.append(SemanticDiagnostic(
                     "V1061",
                     "ownership state differs across conditional branches; branch-dependent borrows/releases are unsupported",
@@ -991,7 +992,7 @@ class _Analyzer:
             self.moved_bindings = then_moved | else_moved
             self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
             self.borrow_bindings = dict(borrow_names_before)
-            self.released_borrows = then_released | else_released
+            self.released_borrows = released_before | (then_released & set(borrow_names_before)) | (else_released & set(borrow_names_before))
             return then_returns and else_returns
         if isinstance(statement, WhileStatement):
             self.expect_at(
@@ -1018,7 +1019,7 @@ class _Analyzer:
             loop_borrow_names = dict(self.borrow_bindings)
             loop_released = set(self.released_borrows)
             self.scopes.pop()
-            if loop_borrows != borrows_before or loop_borrow_names != borrow_names_before or loop_released != released_before:
+            if loop_borrows != borrows_before or loop_borrow_names != borrow_names_before or (loop_released & set(borrow_names_before)) != released_before:
                 self.diagnostics.append(SemanticDiagnostic(
                     "V1062",
                     "ownership state changes across loop iterations; borrow/release flow is unsupported",
@@ -1027,7 +1028,7 @@ class _Analyzer:
             self.moved_bindings = moved_before | loop_moved
             self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
             self.borrow_bindings = dict(borrow_names_before)
-            self.released_borrows = released_before | loop_released
+            self.released_borrows = released_before | (loop_released & set(borrow_names_before))
             return False
         return False
 
