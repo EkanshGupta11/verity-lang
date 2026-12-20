@@ -220,8 +220,8 @@ class AssertStatement:
 @dataclass(frozen=True, slots=True)
 class IfStatement:
     condition: Expression
-    then_body: tuple["Statement", ...]
-    else_body: tuple["Statement", ...]
+    then_body: tuple[Statement, ...]
+    else_body: tuple[Statement, ...]
     span: SourceSpan
 
 
@@ -229,7 +229,7 @@ class IfStatement:
 class WhileStatement:
     condition: Expression
     invariants: tuple[Expression, ...]
-    body: tuple["Statement", ...]
+    body: tuple[Statement, ...]
     span: SourceSpan
 
 
