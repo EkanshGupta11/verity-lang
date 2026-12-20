@@ -31,10 +31,12 @@ Built-in applied types are:
 These are explicit sum types. There is no implicit null value, nullable
 reference conversion, or implicit unwrapping.
 
-The initial implementation provides structural representations, recursive
-substitution, free-variable collection, and constructor-arity validation.
-This is a type-model foundation, not source-level type inference or type
-checking.
+The implementation now provides structural representations, recursive
+substitution, free-variable collection, constructor-arity validation, and a
+structural unifier with an occurs check. Source-level generic declarations,
+calls, ADTs, Option/Result constructors, bounded local inference, and
+exhaustive constructor matching are described in
+[Advanced Static Semantics v0.2](advanced-static-semantics-v0.2.md).
 
 ## Algebraic data types and generics
 
@@ -107,9 +109,12 @@ contracts are pure.
 3. Function-call expressions and generic function signatures.
 4. `Option`/`Result` constructors and explicit handling.
 5. Refinement predicate AST, purity checking, and proof obligations.
-6. Type inference with occurs-checking and ambiguity diagnostics.
-7. Pattern matching and exhaustiveness.
-8. Effects, then ownership/borrowing, before resource-sensitive FFI.
+6. Integrate structural unification into general semantic inference and improve
+   ambiguity diagnostics.
+7. Pattern matching and exhaustiveness (implemented for constructor patterns;
+   nested patterns, guards, and IR lowering remain future work).
+8. Effects (declared-set checking is implemented); ownership/borrowing
+   enforcement remains future work before resource-sensitive FFI.
 
 ## Non-goals for the first M2 increments
 
