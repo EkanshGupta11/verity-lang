@@ -44,8 +44,8 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Return,
     IRV03Unary,
-    IRV03While,
     IRV03Variable,
+    IRV03While,
     validate_body_module,
 )
 from verity.types import BOOL, INT, STRING, TypeExpr
