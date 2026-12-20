@@ -1,6 +1,18 @@
 from __future__ import annotations
 
 from verity.frontend.parser import parse_ast
+from verity.frontend.ast import SourceSpan
+from verity.ir import SymbolId
+from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03_body import (
+    IRV03BodyModule,
+    IRV03Call,
+    IRV03Compare,
+    IRV03FunctionBody,
+    IRV03Return,
+    IRV03Variable,
+)
+from verity.types import INT, TypeVariable
 from verity.ir_v03_lowering import lower_ast_v03
 from verity.verification.smt import verify_body_module_v03
 
@@ -564,3 +576,71 @@ fn unwrap_four(value: Option[Int]) -> Int:
 """
     )
     assert report.status == "VERIFIED", report.to_data()
+
+
+
+def test_v03_verifies_generic_pure_calls_for_concrete_instantiations() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    type_parameter = TypeVariable("T")
+    identity_header = IRFunctionHeaderV03(
+        FunctionId(0),
+        "identity",
+        ("T",),
+        (type_parameter,),
+        type_parameter,
+        frozenset(),
+        span,
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(1), "caller", (), (INT,), INT, frozenset(), span
+    )
+    identity_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), type_parameter, span), span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(1), type_parameter, span),
+                IRV03Variable(SymbolId(0), type_parameter, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(1),
+    )
+    call = IRV03Call(
+        FunctionId(0),
+        (INT,),
+        (IRV03Variable(SymbolId(2), INT, span),),
+        INT,
+        frozenset(),
+        span,
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(2),),
+        (IRV03Return(call, span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(3), INT, span),
+                IRV03Variable(SymbolId(2), INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(3),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "generic_call_test",
+            (),
+            (),
+            (identity_header, caller_header),
+        ),
+        (identity_body, caller_body),
+    )
+
+    report = verify_body_module_v03(module)
+
+    assert report.status == "VERIFIED", report.to_data()
+    assert all(item.status == "VERIFIED" for item in report.functions)
