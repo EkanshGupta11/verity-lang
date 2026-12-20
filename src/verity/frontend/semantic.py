@@ -243,6 +243,9 @@ class _Analyzer:
             self.error("V1014", "a source file must contain exactly one module declaration", root)
         functions: dict[str, ASTNode] = {}
         for child in root.children:
+            if child.kind == "import_decl":
+                self.error("V1016", "imports are parsed but not yet resolved by the analyzer", child)
+                continue
             if child.kind != "function_decl" or not child.children:
                 continue
             name = child.children[0].value or ""
