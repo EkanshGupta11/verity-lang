@@ -749,9 +749,9 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             current_function: object = function,
             body_defined_symbols: set[SymbolId] = defined_symbols,
             moved_state: set[SymbolId] = moved_symbols,
-            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrow_state,
-            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owner_state,
-            released_borrow_state: set[SymbolId] = released_borrow_state,
+            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrows,
+            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owners,
+            released_borrow_state: set[SymbolId] = released_borrows,
         ) -> bool:
             visible = set(inherited)
             terminated = False
