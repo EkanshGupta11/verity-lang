@@ -40,9 +40,14 @@ readiness or a formal soundness proof.
   generic type-variable scope, and type-constructor arity, including recursive
   and mutually recursive ADT references.
 - Source ADT declarations can be converted into a validated structural
-  TypeEnvironment with generic variant constructor signatures. Built-in
-  Option/Result constructors have generic structural signatures; they are not
-  yet available as source expressions or pattern matches.
+  TypeEnvironment with generic variant constructor signatures. ADT variant
+  calls are resolved as constructor expressions, their field arity and types
+  are checked, and generic result types are instantiated from fields or an
+  expected return/local-binding type. Built-in Option/Result constructors are
+  available explicitly as `None()`, `Some(value)`, `Ok(value)`, and
+  `Err(error)`; expected types can supply otherwise-uninferred type arguments.
+  There is no null literal or implicit nullable conversion. Pattern matching
+  and exhaustiveness checking are not implemented.
 - Generic function declarations carry typed type-parameter and structural
   parameter/return references. Semantic analysis validates generic-variable
   scope, reserved/duplicate type parameters, and referenced type-constructor
