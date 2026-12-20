@@ -86,9 +86,6 @@ readiness or a formal soundness proof.
 - A user-facing CLI command that generates and solves verification conditions.
 - Function-call and import resolution, interprocedural typing, and
   definite-assignment analysis.
-- Complete typed AST migration: function declarations, parameters, statements,
-  and module declarations still use transitional generic grammar nodes in
-  downstream passes.
 - Refinement types, algebraic data types, generics, collections, and pattern
   matching.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
@@ -125,8 +122,10 @@ positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-M2 begins with a standalone, structurally typed type representation. The
-initial type algebra is a foundation only: it does not yet imply that generic,
-refinement, algebraic, effect, or ownership rules are enforced by the source
-analyzer. Those capabilities will be enabled incrementally with explicit
-well-formedness rules and tests.
+M2 has an initial standalone structural type algebra with primitive, variable,
+applied, refinement, and function type nodes; explicit Option/Result type
+constructors; recursive type substitution; free-variable collection; and
+constructor/arity validation. Type environments validate declared generic
+variables and constructor metadata. These are type-model APIs only: source-level
+generic declarations, ADTs, refinement proofs, inference, pattern coverage,
+effect checking, and ownership enforcement are not yet implemented.
