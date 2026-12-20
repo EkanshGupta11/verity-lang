@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from verity.frontend.ast import SourceSpan
 from verity.frontend.parser import parse_ast
+from verity.ir import IRModule
 from verity.ir_lowering import lower_ast
 from verity.verification import smt
 from verity.verification.smt import (
@@ -134,7 +136,7 @@ fn spin(value: Int) -> Int:
 
 
 def test_empty_module_is_unknown_not_vacuously_verified() -> None:
-    module = lower_ast(parse_ast("module empty" + chr(10)))
+    module = IRModule("empty", (), SourceSpan(1, 1, 1, 1, 0, 0))
     report = verify_module(module)
     assert report.status == "UNKNOWN"
     assert report.functions == ()
