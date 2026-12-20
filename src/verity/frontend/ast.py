@@ -187,6 +187,7 @@ class ParameterDeclaration:
     name: str
     type_name: str
     span: SourceSpan
+    type_reference: TypeReference | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +253,8 @@ class FunctionDeclaration:
     ensures: tuple[Expression, ...]
     body: tuple[Statement, ...]
     span: SourceSpan
+    type_parameters: tuple[str, ...] = ()
+    return_type_reference: TypeReference | None = None
 
 
 def _name_token(node: ASTNode, context: str) -> str:
@@ -350,26 +353,34 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
             if parameter.kind != "parameter" or len(parameter.children) != 2:
                 raise ValueError("malformed function parameter")
             parameter_name, parameter_type = parameter.children
+            type_reference = _type_reference_from_ast(parameter_type)
             parameters.append(
                 ParameterDeclaration(
                     _name_token(parameter_name, "parameter"),
-                    _type_name(parameter_type),
+                    type_reference.name,
                     parameter.span,
+                    type_reference,
                 )
             )
 
     return_type_node = next(
-        (
-            child for child in node.children
-            if child.kind == "type_name"
-            or child.kind in {"int_type", "bool_type", "string_type"}
-        ),
+        (child for child in node.children if child.kind == "type_ref"),
         None,
     )
     if return_type_node is None:
         raise ValueError("function declaration is missing its return type")
-    return_type = _type_name(return_type_node)
+    return_type_reference = _type_reference_from_ast(return_type_node)
+    return_type = return_type_reference.name
     return_type_index = node.children.index(return_type_node)
+    type_parameters_node = next(
+        (child for child in node.children if child.kind == "type_parameters"),
+        None,
+    )
+    type_parameters = (
+        tuple(_name_token(child, "function type parameter") for child in type_parameters_node.children)
+        if type_parameters_node is not None
+        else ()
+    )
     body_nodes = node.children[return_type_index + 1:]
     requires = tuple(
         expression_from_ast(child.children[0])
@@ -394,6 +405,8 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
         ensures,
         body,
         node.span,
+        type_parameters,
+        return_type_reference,
     )
 
 
