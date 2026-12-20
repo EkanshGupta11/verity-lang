@@ -11,6 +11,7 @@ readiness or a formal soundness proof.
 - Installable Python package and command-line entry point.
 - Indentation-sensitive parser for the documented initial syntax subset.
 - Parser-independent AST nodes with source spans and token lexemes.
+- Structured compilation-unit view exposing qualified module identity, import paths/aliases, source spans, and top-level function declarations.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Syntax errors expose optional structured one-based source coordinates;
   JSON diagnostics convert available ranges to zero-based line/character
