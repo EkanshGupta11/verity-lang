@@ -62,3 +62,10 @@ def test_evidence_reader_returns_unknown_on_size_limit() -> None:
 
     assert result.status == "UNKNOWN"
     assert "byte limit" in (result.reason or "")
+
+
+def test_evidence_reader_rejects_non_standard_json_constants() -> None:
+    result = validate_evidence_envelope('{"schema":"verity-proof-evidence","value":NaN}')
+
+    assert result.status == "REJECTED"
+    assert "non-standard" in (result.reason or "")
