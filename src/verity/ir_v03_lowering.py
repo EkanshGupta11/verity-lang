@@ -526,13 +526,14 @@ def lower_ast_v03(root) -> IRV03BodyModule:
         "Ok": ("Result", (TypeVariable("T"),)),
         "Err": ("Result", (TypeVariable("E"),)),
     }
-    for name, (parent, fields) in builtin_fields.items():
-        header = IRConstructorHeaderV03(
-            ConstructorId(constructor_index), name, parent, fields, module.span
+    for offset, (name, (parent, fields)) in enumerate(builtin_fields.items()):
+        constructors_by_name[name] = IRConstructorHeaderV03(
+            ConstructorId(constructor_index + offset),
+            name,
+            parent,
+            fields,
+            module.span,
         )
-        constructor_index += 1
-        constructor_headers.append(header)
-        constructors_by_name[name] = header
 
     headers = []
     function_ids: dict[str, FunctionId] = {}
