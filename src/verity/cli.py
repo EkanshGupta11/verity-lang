@@ -74,7 +74,7 @@ def main() -> int:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text(generated.code, encoding="utf-8")
                 manifest_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
-                manifest_path.write_text(json.dumps(generated.manifest, indent=2) + "\\n", encoding="utf-8")
+                manifest_path.write_text(json.dumps(generated.manifest, indent=2) + "\n", encoding="utf-8")
                 if args.source_map:
                     map_path = output_path.with_suffix(output_path.suffix + ".map.json")
                     map_path.write_text(source_map_json(generated), encoding="utf-8")
