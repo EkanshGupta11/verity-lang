@@ -181,7 +181,7 @@ class _Emitter:
             arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
             if len(node.arguments) == 1:
                 arguments += ","
-            return f"__verity_adt({node.constructor_id.value}, ({arguments}))"
+            return f"_VerityADT({node.constructor_id.value}, ({arguments}))"
         if isinstance(node, IRV03Move):
             return f"{self.symbol(symbols, node.source_symbol)}.take()"
         if isinstance(node, IRV03Borrow):
@@ -189,15 +189,15 @@ class _Emitter:
         if isinstance(node, IRV03RefinementCheck):
             value = self.expression(node.value, symbols)
             original = symbols.names.get(node.value_symbol)
-            symbols.names[node.value_symbol] = "__verity_refinement_value"
+            symbols.names[node.value_symbol] = "_verity_refinement_value"
             predicate = self.expression(node.predicate, symbols)
             if original is None:
                 symbols.names.pop(node.value_symbol, None)
             else:
                 symbols.names[node.value_symbol] = original
             return (
-                f"__verity_refine({value}, "
-                f"lambda __verity_refinement_value: {predicate})"
+                f"_verity_refine({value}, "
+                f"lambda _verity_refinement_value: {predicate})"
             )
         raise CodegenV03Error(f"unsupported typed IR expression {type(node).__name__}")
 
@@ -219,7 +219,7 @@ class _Emitter:
         for node in nodes:
             if isinstance(node, IRV03Binding):
                 self.emit(
-                    f"{self.symbol(symbols, node.symbol_id)} = __verity_cell({self.expression(node.value, symbols)})",
+                    f"{self.symbol(symbols, node.symbol_id)} = _VerityCell({self.expression(node.value, symbols)})",
                     depth,
                     node.span,
                 )
@@ -240,7 +240,7 @@ class _Emitter:
             elif isinstance(node, IRV03Return):
                 if ensures:
                     self.emit(
-                        f"__verity_result = __verity_cell({self.expression(node.value, symbols)})",
+                        f"__verity_result = _VerityCell({self.expression(node.value, symbols)})",
                         depth,
                         node.span,
                     )
@@ -319,7 +319,7 @@ class _Emitter:
                     if isinstance(case.pattern, IRV03ConstructorPattern):
                         for field_index, (symbol_id, _field_type) in enumerate(case.pattern.binders):
                             self.emit(
-                                f"{self.symbol(symbols, symbol_id)} = __verity_cell({temporary}.fields[{field_index}])",
+                                f"{self.symbol(symbols, symbol_id)} = _VerityCell({temporary}.fields[{field_index}])",
                                 depth + 1,
                                 case.pattern.span,
                             )
@@ -351,7 +351,7 @@ class _Emitter:
         self.emit(f"def {name}({parameters}):", span=header.span)
         for symbol_id, argument_name in zip(body.parameter_symbols, argument_names):
             self.emit(
-                f"{self.symbol(symbols, symbol_id)} = __verity_cell({argument_name})",
+                f"{self.symbol(symbols, symbol_id)} = _VerityCell({argument_name})",
                 1,
                 header.span,
             )
@@ -376,7 +376,7 @@ class _Emitter:
             )
         self.emit("from dataclasses import dataclass as __verity_dataclass")
         self.emit("")
-        self.emit("class __verity_borrow_handle:")
+        self.emit("class _VerityBorrowHandle:")
         self.emit("    def __init__(self, owner, mutable):")
         self.emit("        self.owner = owner")
         self.emit("        self.mutable = mutable")
@@ -387,7 +387,7 @@ class _Emitter:
         self.emit("        self.owner._release(self.mutable)")
         self.emit("        self.live = False")
         self.emit("")
-        self.emit("class __verity_cell:")
+        self.emit("class _VerityCell:")
         self.emit("    def __init__(self, value):")
         self.emit("        self.value = value")
         self.emit("        self.live = True")
@@ -422,7 +422,7 @@ class _Emitter:
         self.emit("            self.mutable = True")
         self.emit("        else:")
         self.emit("            self.shared += 1")
-        self.emit("        return __verity_borrow_handle(self, mutable)")
+        self.emit("        return _VerityBorrowHandle(self, mutable)")
         self.emit("    def _release(self, mutable):")
         self.emit("        if mutable:")
         self.emit("            if not self.mutable:")
@@ -433,14 +433,14 @@ class _Emitter:
         self.emit("                raise RuntimeError('invalid shared borrow release')")
         self.emit("            self.shared -= 1")
         self.emit("")
-        self.emit("def __verity_refine(value, predicate):")
-        self.emit("    cell = __verity_cell(value)")
+        self.emit("def _verity_refine(value, predicate):")
+        self.emit("    cell = _VerityCell(value)")
         self.emit("    if not predicate(cell):")
         self.emit("        raise AssertionError('Verity refinement obligation failed')")
         self.emit("    return cell.get()")
         self.emit("")
         self.emit("@__verity_dataclass(frozen=True, slots=True)")
-        self.emit("class __verity_adt:")
+        self.emit("class _VerityADT:")
         self.emit("    constructor_id: int")
         self.emit("    fields: tuple")
         self.emit("")
