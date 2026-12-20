@@ -83,6 +83,37 @@ class IRV03LoweringError(ValueError):
 
 _PRIMITIVES: dict[str, TypeExpr] = {"Int": INT, "Bool": BOOL, "String": STRING}
 
+def _type_from_reference(reference, variables: frozenset[str]) -> TypeExpr:
+    if reference.name in variables:
+        if reference.arguments:
+            raise IRV03LoweringError(
+                f"type parameter '{reference.name}' cannot take arguments"
+            )
+        result: TypeExpr = TypeVariable(reference.name)
+    elif reference.name in _PRIMITIVES:
+        if reference.arguments:
+            raise IRV03LoweringError(
+                f"primitive type '{reference.name}' cannot take arguments"
+            )
+        result = _PRIMITIVES[reference.name]
+    else:
+        result = AppliedType(
+            reference.name,
+            tuple(_type_from_reference(item, variables) for item in reference.arguments),
+        )
+    if reference.predicate is not None:
+        from verity.frontend.ast import expression_label
+        from verity.types import RefinementType
+
+        result = RefinementType(result, expression_label(reference.predicate))
+    return result
+
+
+def _base_type(value: TypeExpr) -> TypeExpr:
+    from verity.types import RefinementType
+
+    return value.base if isinstance(value, RefinementType) else value
+
 
 @dataclass(frozen=True, slots=True)
 class _Local:
