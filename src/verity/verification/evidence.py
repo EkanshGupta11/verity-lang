@@ -63,7 +63,7 @@ def build_evidence_envelope(
     functions: list[dict[str, Any]] = []
     for header in declaration_data["functions"]:
         if not isinstance(header, dict):
-            raise ValueError("validated IR function header has an unexpected shape")
+            raise TypeError("validated IR function header has an unexpected shape")
         function_id = header["id"]
         body = bodies.get(function_id)
         if body is None:
