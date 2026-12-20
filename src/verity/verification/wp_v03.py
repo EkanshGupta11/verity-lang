@@ -40,6 +40,7 @@ from verity.ir_v03_body import (
     validate_body_module,
 )
 from verity.types import PrimitiveType, RefinementType, TypeExpr
+from verity.verification.call_contracts_v03 import instantiate_pure_call_contract_v03
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -153,6 +154,104 @@ def _substitute_expression(
     raise _UnsupportedV03(
         f"unsupported typed IR v0.3 expression: {type(expression).__name__}"
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _CallEvent:
+    requires: tuple[IRV03Expression, ...]
+    ensures: tuple[IRV03Expression, ...]
+
+
+def _prepare_expression(
+    expression: IRV03Expression,
+    module: IRV03BodyModule,
+    verified_callees: frozenset,
+    next_symbol: list[int],
+    extra_symbols: dict[SymbolId, TypeExpr],
+) -> tuple[IRV03Expression, tuple[_CallEvent, ...]]:
+    """Replace verified pure calls with fresh symbolic results and contracts."""
+    events: list[_CallEvent] = []
+
+    def prepare(node: IRV03Expression) -> IRV03Expression:
+        if isinstance(node, IRV03Call):
+            arguments = tuple(prepare(item) for item in node.arguments)
+            call = IRV03Call(
+                node.function_id, node.type_arguments, arguments,
+                node.result_type, node.effects, node.span,
+            )
+            if node.function_id not in verified_callees:
+                raise _UnsupportedV03(
+                    f"callee function#{node.function_id.value} has not been verified"
+                )
+            result = IRV03Variable(
+                SymbolId(next_symbol[0]), node.result_type, node.span
+            )
+            next_symbol[0] += 1
+            extra_symbols[result.symbol_id] = result.type
+            contract = instantiate_pure_call_contract_v03(
+                module, call, result_expression=result
+            )
+            events.append(_CallEvent(contract.requires, contract.ensures))
+            return result
+        if isinstance(node, IRV03Unary):
+            return IRV03Unary(
+                node.operator, prepare(node.operand), node.result_type, node.span
+            )
+        if isinstance(node, IRV03Binary):
+            return IRV03Binary(
+                node.operator, prepare(node.left), prepare(node.right),
+                node.result_type, node.span,
+            )
+        if isinstance(node, IRV03Compare):
+            return IRV03Compare(
+                node.operator, prepare(node.left), prepare(node.right), node.span
+            )
+        if isinstance(node, IRV03RefinementCheck):
+            return IRV03RefinementCheck(
+                prepare(node.value), prepare(node.predicate), node.value_symbol,
+                node.result_type, node.span,
+            )
+        if isinstance(node, IRV03Constructor):
+            return IRV03Constructor(
+                node.constructor_id, tuple(prepare(item) for item in node.arguments),
+                node.result_type, node.span,
+            )
+        return node
+
+    prepared = prepare(expression)
+    return prepared, tuple(events)
+
+
+def _apply_call_events(
+    events: tuple[_CallEvent, ...],
+    postcondition: V03Formula,
+) -> V03Formula:
+    """Compose call preconditions and postconditions in evaluation order."""
+    current = postcondition
+    for event in reversed(events):
+        requires = _and_v03(
+            [
+                _and_v03(
+                    [_defined(item), V03Predicate(item, item.span)], item.span
+                )
+                for item in event.requires
+            ],
+            event.requires[0].span if event.requires else postcondition.span,
+        )
+        ensures = _and_v03(
+            [
+                _and_v03(
+                    [_defined(item), V03Predicate(item, item.span)], item.span
+                )
+                for item in event.ensures
+            ],
+            event.ensures[0].span if event.ensures else postcondition.span,
+        )
+        current = _and_v03(
+            [requires, _implies_v03(ensures, current, postcondition.span)],
+            postcondition.span,
+        )
+    return current
 
 
 def _defined(expression: IRV03Expression) -> V03Formula:
@@ -314,7 +413,11 @@ def _contains_return(statements: tuple[IRV03Statement, ...]) -> bool:
 def _sequence(
     statements: tuple[IRV03Statement, ...],
     postcondition: V03Formula,
-    result_symbol: SymbolId | None = None,
+    result_symbol: SymbolId | None,
+    module: IRV03BodyModule,
+    verified_callees: frozenset,
+    next_symbol: list[int],
+    extra_symbols: dict[SymbolId, TypeExpr],
 ) -> _Fragment:
     current = postcondition
     conditions: list[V03VerificationCondition] = []
@@ -322,7 +425,10 @@ def _sequence(
     complete = True
     for statement in reversed(statements):
         try:
-            fragment = _statement(statement, current, result_symbol)
+            fragment = _statement(
+                statement, current, result_symbol, module, verified_callees,
+                next_symbol, extra_symbols,
+            )
         except _UnsupportedV03 as exc:
             complete = False
             unsupported.append(str(exc))
@@ -338,69 +444,76 @@ def _sequence(
 def _statement(
     statement: IRV03Statement,
     postcondition: V03Formula,
-    result_symbol: SymbolId | None = None,
+    result_symbol: SymbolId | None,
+    module: IRV03BodyModule,
+    verified_callees: frozenset,
+    next_symbol: list[int],
+    extra_symbols: dict[SymbolId, TypeExpr],
 ) -> _Fragment:
     span = statement.span
     if isinstance(statement, IRV03Binding):
         if isinstance(statement.value, IRV03Borrow):
             # The independent ownership validator checks its lifetime and use.
             return _Fragment(postcondition)
-        rewritten = _substitute_formula(
-            postcondition, {statement.symbol_id: statement.value}
+        value, events = _prepare_expression(
+            statement.value, module, verified_callees, next_symbol, extra_symbols
         )
-        return _Fragment(
-            _and_v03(
-                [_defined(statement.value), _formula_defined(rewritten), rewritten],
-                span,
-            )
+        rewritten = _substitute_formula(postcondition, {statement.symbol_id: value})
+        base = _and_v03(
+            [_defined(value), _formula_defined(rewritten), rewritten], span
         )
+        return _Fragment(_apply_call_events(events, base))
     if isinstance(statement, IRV03Assign):
-        rewritten = _substitute_formula(
-            postcondition, {statement.symbol_id: statement.value}
+        value, events = _prepare_expression(
+            statement.value, module, verified_callees, next_symbol, extra_symbols
         )
-        return _Fragment(
-            _and_v03(
-                [_defined(statement.value), _formula_defined(rewritten), rewritten],
-                span,
-            )
+        rewritten = _substitute_formula(postcondition, {statement.symbol_id: value})
+        base = _and_v03(
+            [_defined(value), _formula_defined(rewritten), rewritten], span
         )
+        return _Fragment(_apply_call_events(events, base))
     if isinstance(statement, IRV03Return):
-        replacements = (
-            {result_symbol: statement.value}
-            if result_symbol is not None
-            else {}
+        value, events = _prepare_expression(
+            statement.value, module, verified_callees, next_symbol, extra_symbols
         )
+        replacements = {result_symbol: value} if result_symbol is not None else {}
         rewritten = _substitute_formula(postcondition, replacements)
-        return _Fragment(
-            _and_v03(
-                [_defined(statement.value), _formula_defined(rewritten), rewritten],
-                span,
-            )
+        base = _and_v03(
+            [_defined(value), _formula_defined(rewritten), rewritten], span
         )
+        return _Fragment(_apply_call_events(events, base))
     if isinstance(statement, IRV03Assert):
-        assertion = V03Predicate(statement.condition, statement.condition.span)
-        return _Fragment(
-            _and_v03(
-                [_defined(statement.condition), assertion, postcondition], span
-            )
+        condition, events = _prepare_expression(
+            statement.condition, module, verified_callees, next_symbol, extra_symbols
         )
+        assertion = V03Predicate(condition, condition.span)
+        base = _and_v03([_defined(condition), assertion, postcondition], span)
+        return _Fragment(_apply_call_events(events, base))
     if isinstance(statement, IRV03If):
-        then_fragment = _sequence(statement.then_body, postcondition, result_symbol)
-        else_fragment = _sequence(statement.else_body, postcondition, result_symbol)
-        condition = V03Predicate(statement.condition, statement.condition.span)
+        condition_expression, events = _prepare_expression(
+            statement.condition, module, verified_callees, next_symbol, extra_symbols
+        )
+        then_fragment = _sequence(
+            statement.then_body, postcondition, result_symbol, module,
+            verified_callees, next_symbol, extra_symbols,
+        )
+        else_fragment = _sequence(
+            statement.else_body, postcondition, result_symbol, module,
+            verified_callees, next_symbol, extra_symbols,
+        )
+        condition = V03Predicate(condition_expression, condition_expression.span)
+        base = _and_v03(
+            [
+                _defined(condition_expression),
+                _implies_v03(condition, then_fragment.precondition, span),
+                _implies_v03(
+                    _not_v03(condition, span), else_fragment.precondition, span
+                ),
+            ],
+            span,
+        )
         return _Fragment(
-            _and_v03(
-                [
-                    _defined(statement.condition),
-                    _implies_v03(condition, then_fragment.precondition, span),
-                    _implies_v03(
-                        _not_v03(condition, span),
-                        else_fragment.precondition,
-                        span,
-                    ),
-                ],
-                span,
-            ),
+            _apply_call_events(events, base),
             (*then_fragment.conditions, *else_fragment.conditions),
             then_fragment.complete and else_fragment.complete,
             (*then_fragment.unsupported, *else_fragment.unsupported),
@@ -429,7 +542,10 @@ def _statement(
         )
         loop_entry = _and_v03([invariant_definedness, invariant], span)
         guard = V03Predicate(statement.condition, statement.condition.span)
-        body_fragment = _sequence(statement.body, loop_entry, result_symbol)
+        body_fragment = _sequence(
+            statement.body, loop_entry, result_symbol, module, verified_callees,
+            next_symbol, extra_symbols,
+        )
         preservation_path = _and_v03([loop_entry, guard], span)
         exit_path = _and_v03(
             [loop_entry, _not_v03(guard, span)], span
@@ -558,6 +674,8 @@ def _primitive_sort(type_expr: TypeExpr) -> PrimitiveType:
 def generate_weakest_preconditions_v03(
     module: IRV03BodyModule,
     body: IRV03FunctionBody,
+    *,
+    verified_callees: frozenset = frozenset(),
 ) -> V03WeakestPreconditionResult:
     """Generate VCs for one validated v0.3 body; unsupported constructs are UNKNOWN."""
     diagnostics = validate_body_module(module)
@@ -644,7 +762,13 @@ def generate_weakest_preconditions_v03(
             [V03Predicate(item, item.span) for item in body.ensures],
             header.span,
         )
-        body_fragment = _sequence(tuple(remaining), postcondition, body.result_symbol)
+        symbol_types = _collect_symbol_types(header, body)
+        next_symbol = [max((item.value for item, _ in symbol_types), default=-1) + 1]
+        extra_symbols: dict[SymbolId, TypeExpr] = {}
+        body_fragment = _sequence(
+            tuple(remaining), postcondition, body.result_symbol, module,
+            verified_callees, next_symbol, extra_symbols,
+        )
     except _UnsupportedV03 as exc:
         complete = False
         unsupported.append(str(exc))
@@ -674,5 +798,8 @@ def generate_weakest_preconditions_v03(
         conditions,
         complete,
         tuple(dict.fromkeys(unsupported)),
-        _collect_symbol_types(header, body),
+        tuple(sorted(
+            (*_collect_symbol_types(header, body), *extra_symbols.items()),
+            key=lambda item: item[0].value,
+        )),
     )
