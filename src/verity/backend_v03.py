@@ -32,6 +32,7 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
@@ -237,6 +238,8 @@ class _Emitter:
                     depth,
                     node.span,
                 )
+            elif isinstance(node, IRV03OwnershipPhi):
+                self.emit("pass", depth, node.span)
             elif isinstance(node, IRV03Return):
                 if ensures:
                     self.emit(
