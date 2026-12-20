@@ -1233,3 +1233,33 @@ fn inspect(resource: Int) -> Int:
 """
     )
     assert any(item.code == "V1066" for item in result.diagnostics)
+
+
+def test_released_borrow_handle_cannot_be_used_again() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    let reference = borrow(resource)
+    let released = release(reference)
+    let invalid = reference
+    return resource
+"""
+    )
+    assert any(item.code == "V1051" for item in result.diagnostics)
+
+
+def test_borrow_can_be_released_in_both_conditional_branches() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(flag: Bool, resource: Int) -> Int:
+    let reference = borrow(resource)
+    if flag:
+        let released = release(reference)
+    else:
+        let released = release(reference)
+    return resource
+"""
+    )
+    assert result.ok, result.diagnostics
