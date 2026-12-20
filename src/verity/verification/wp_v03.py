@@ -23,6 +23,7 @@ from verity.ir_v03_body import (
     IRV03Call,
     IRV03Compare,
     IRV03Constructor,
+    IRV03ConstructorPattern,
     IRV03Expression,
     IRV03FunctionBody,
     IRV03If,
@@ -37,6 +38,7 @@ from verity.ir_v03_body import (
     IRV03Unary,
     IRV03Variable,
     IRV03While,
+    IRV03WildcardPattern,
     validate_body_module,
 )
 from verity.types import PrimitiveType, RefinementType, TypeExpr
@@ -54,8 +56,24 @@ from verity.verification.wp import (
 
 
 @dataclass(frozen=True, slots=True)
+class V03ADTIsConstructor:
+    subject: IRV03Expression
+    constructor_id: object
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class V03ADTField:
+    subject: IRV03Expression
+    constructor_id: object
+    field_index: int
+    type: TypeExpr
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class V03Predicate:
-    expression: IRV03Expression
+    expression: IRV03Expression | V03ADTIsConstructor | V03ADTField
     span: SourceSpan
 
 
@@ -99,6 +117,20 @@ def _substitute_expression(
 ) -> IRV03Expression:
     if isinstance(expression, IRV03Variable):
         return replacements.get(expression.symbol_id, expression)
+    if isinstance(expression, V03ADTIsConstructor):
+        return V03ADTIsConstructor(
+            _substitute_expression(expression.subject, replacements),
+            expression.constructor_id,
+            expression.span,
+        )
+    if isinstance(expression, V03ADTField):
+        return V03ADTField(
+            _substitute_expression(expression.subject, replacements),
+            expression.constructor_id,
+            expression.field_index,
+            expression.type,
+            expression.span,
+        )
     if isinstance(expression, IRV03Literal):
         return expression
     if isinstance(expression, IRV03Move):
@@ -261,6 +293,12 @@ def _apply_call_events(
 def _defined(expression: IRV03Expression) -> V03Formula:
     if isinstance(expression, (IRV03Literal, IRV03Variable, IRV03Move)):
         return BoolConstant(True, expression.span)
+    if isinstance(expression, (V03ADTIsConstructor, V03ADTField)):
+        return _defined(expression.subject)
+    if isinstance(expression, IRV03Constructor):
+        return _and_v03(
+            [_defined(item) for item in expression.arguments], expression.span
+        )
     if isinstance(expression, IRV03Borrow):
         return BoolConstant(True, expression.span)
     if isinstance(expression, IRV03Unary):
@@ -588,10 +626,52 @@ def _statement(
         # validator; these nodes do not change the mathematical value state.
         return _Fragment(postcondition)
     if isinstance(statement, IRV03Match):
+        subject, events = _prepare_expression(
+            statement.subject, module, verified_callees, next_symbol, extra_symbols
+        )
+        branch_formulas: list[V03Formula] = []
+        branch_conditions: list[V03VerificationCondition] = []
+        branch_unsupported: list[str] = []
+        branch_complete = True
+        for case in statement.cases:
+            replacements: dict[SymbolId, IRV03Expression] = {}
+            if isinstance(case.pattern, IRV03ConstructorPattern):
+                for index, (symbol_id, field_type) in enumerate(case.pattern.binders):
+                    replacements[symbol_id] = V03ADTField(
+                        subject, case.pattern.constructor_id, index,
+                        field_type, case.pattern.span,
+                    )
+                guard: V03Formula = V03Predicate(
+                    V03ADTIsConstructor(
+                        subject, case.pattern.constructor_id, case.pattern.span
+                    ),
+                    case.pattern.span,
+                )
+            elif isinstance(case.pattern, IRV03WildcardPattern):
+                guard = BoolConstant(True, case.pattern.span)
+            else:
+                raise _UnsupportedV03(
+                    f"unsupported ADT pattern: {type(case.pattern).__name__}"
+                )
+            case_postcondition = _substitute_formula(postcondition, replacements)
+            case_fragment = _sequence(
+                case.body, case_postcondition, result_symbol, module,
+                verified_callees, next_symbol, extra_symbols,
+            )
+            branch_formulas.append(
+                _implies_v03(guard, case_fragment.precondition, case.span)
+                if not isinstance(case.pattern, IRV03WildcardPattern)
+                else case_fragment.precondition
+            )
+            branch_conditions.extend(case_fragment.conditions)
+            branch_unsupported.extend(case_fragment.unsupported)
+            branch_complete = branch_complete and case_fragment.complete
+        base = _and_v03([_defined(subject), *branch_formulas], span)
         return _Fragment(
-            BoolConstant(True, span),
-            complete=False,
-            unsupported=("ADT match proof rules are not yet implemented",),
+            _apply_call_events(events, base),
+            tuple(branch_conditions),
+            branch_complete,
+            tuple(branch_unsupported),
         )
     raise _UnsupportedV03(
         f"statement proof rule missing for {type(statement).__name__}"
