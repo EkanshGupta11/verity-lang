@@ -248,13 +248,7 @@ class _Emitter:
         ensures: tuple[IRExpression, ...] = (),
     ) -> None:
         for node in nodes:
-            if isinstance(node, IRBinding):
-                self.emit(
-                    f"{self._symbol_name(node.symbol_id)} = {self.expression(node.value)}",
-                    depth,
-                    node.span,
-                )
-            elif isinstance(node, IRAssignment):
+            if isinstance(node, (IRBinding, IRAssignment)):
                 self.emit(
                     f"{self._symbol_name(node.symbol_id)} = {self.expression(node.value)}",
                     depth,
