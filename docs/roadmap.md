@@ -14,7 +14,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 ## M1 — Front-end prototype
 - [x] Lexer with significant indentation and source spans.
 - [x] Parser and source-located AST for the implemented grammar subset.
-- [x] Syntax diagnostics with line and column.
+- [x] Syntax diagnostics with line and column.\n- [x] Editor-neutral JSON diagnostics with stable codes and zero-based source ranges where available.
 - [x] Parser positive/negative test corpus for the implemented subset.
 
 **Exit gate:** all grammar examples parse and invalid examples fail deterministically.
@@ -65,7 +65,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [ ] Independent proof checker.
 - [ ] Translation validation research.
 - [ ] Python FFI with declared contracts.
-- [ ] Language server and editor support.
+- [ ] Language Server Protocol implementation (diagnostics, completion, hover, navigation).\n- [x] Editor-neutral CLI diagnostics and documented IDE-independent commands.\n- [ ] Syntax highlighting, formatter, debugger, and editor integrations.
 
 **Exit gate:** reproducible artifacts and independently checkable evidence for the explicitly supported subset.
 
