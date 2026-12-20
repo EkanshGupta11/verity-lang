@@ -100,6 +100,11 @@ class _Analyzer:
         self.obligations: list[RefinementObligation] = []
         self.pure_context = False
         self.return_type_reference: TypeReference | None = None
+        self.moved_bindings: set[str] = set()
+        self.owner_borrows: dict[str, dict[str, str]] = {}
+        self.borrow_bindings: dict[str, tuple[str, str]] = {}
+        self.released_borrows: set[str] = set()
+        self.pending_borrow: tuple[str, str] | None = None
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -257,6 +262,8 @@ class _Analyzer:
         expression: CallExpression,
         expected_type: VerityType | str | None = None,
     ) -> VerityType | str | None:
+        if expression.name in {"move", "borrow", "borrow_mut", "release"}:
+            return self._ownership_intrinsic(expression)
         function = self.functions.get(expression.name)
         if function is None:
             constructor_type = self._constructor_call(expression, expected_type)
@@ -357,6 +364,57 @@ class _Analyzer:
             )
         return _VALUE_TYPES.get(function.return_type, function.return_type)
 
+    def _ownership_intrinsic(
+        self, expression: CallExpression
+    ) -> VerityType | str | None:
+        """Type and track source-level ownership operations."""
+        if len(expression.arguments) != 1 or not isinstance(expression.arguments[0], NameExpression):
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1053", f"'{expression.name}' requires exactly one binding name", expression.span
+            ))
+            return None
+        name = expression.arguments[0].name
+        if expression.name == "release":
+            record = self.borrow_bindings.pop(name, None)
+            if record is None:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1054", f"'{name}' is not a live borrow", expression.span
+                ))
+                return None
+            owner, _kind = record
+            self.owner_borrows.get(owner, {}).pop(name, None)
+            self.released_borrows.add(name)
+            return "Unit"
+        binding = self._lookup_typed(name, expression.span)
+        if binding is None:
+            return None
+        if name in self.moved_bindings:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1050", f"use of moved binding '{name}'", expression.span
+            ))
+            return None
+        active = self.owner_borrows.setdefault(name, {})
+        if expression.name == "move":
+            if active:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1055", f"cannot move '{name}' while it is borrowed", expression.span
+                ))
+                return None
+            self.moved_bindings.add(name)
+            return binding.type
+        kind = "mutable" if expression.name == "borrow_mut" else "shared"
+        if kind == "mutable" and active:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1056", f"mutable borrow of '{name}' requires exclusive access", expression.span
+            ))
+            return None
+        if kind == "shared" and "mutable" in active.values():
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1057", f"shared borrow of '{name}' conflicts with mutable borrow", expression.span
+            ))
+            return None
+        self.pending_borrow = (name, kind)
+        return f"Borrow[{self._type_label(binding.type)}]"
     def _constructor_call(
         self,
         expression: CallExpression,
@@ -770,6 +828,11 @@ class _Analyzer:
             self._declare_typed(
                 statement.name, declared, statement.mutable, statement.span
             )
+            if self.pending_borrow is not None and isinstance(statement.value, CallExpression):
+                owner, kind = self.pending_borrow
+                self.pending_borrow = None
+                self.borrow_bindings[statement.name] = (owner, kind)
+                self.owner_borrows.setdefault(owner, {})[statement.name] = kind
             return False
         if isinstance(statement, AssignmentStatement):
             binding = self._lookup_typed(statement.name, statement.span)
@@ -874,6 +937,11 @@ class _Analyzer:
 
     def function(self, function: FunctionDeclaration) -> None:
         self.scopes = [{}]
+        self.moved_bindings = set()
+        self.owner_borrows = {}
+        self.borrow_bindings = {}
+        self.released_borrows = set()
+        self.pending_borrow = None
         self.function_type_parameters = frozenset(function.type_parameters)
         self.observed_effects = set()
         self.return_type_reference = function.return_type_reference
