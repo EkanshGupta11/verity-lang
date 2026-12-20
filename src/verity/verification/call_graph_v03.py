@@ -1,6 +1,6 @@
 """Deterministic call-graph analysis for typed IR v0.3.
 
-This module only computes dependencies and recursive components. It does not
+This module computes dependencies and recursive components only. It does not
 prove contracts or authorize a caller to consume a callee's postcondition.
 """
 from __future__ import annotations
@@ -9,7 +9,10 @@ from dataclasses import dataclass
 
 from verity.ir_v03 import FunctionId
 from verity.ir_v03_body import (
+    IRV03Assert,
+    IRV03Assign,
     IRV03Binary,
+    IRV03Binding,
     IRV03BodyModule,
     IRV03Borrow,
     IRV03Call,
@@ -17,12 +20,14 @@ from verity.ir_v03_body import (
     IRV03Constructor,
     IRV03Expression,
     IRV03If,
+    IRV03Literal,
     IRV03Match,
     IRV03Move,
     IRV03RefinementCheck,
+    IRV03Return,
+    IRV03Statement,
     IRV03Unary,
     IRV03While,
-    IRV03Statement,
 )
 
 
@@ -36,14 +41,12 @@ class CallGraphV03:
 
     @property
     def recursive_components(self) -> tuple[tuple[FunctionId, ...], ...]:
+        edges = dict(self.edges)
         return tuple(
             component
             for component in self.strongly_connected_components
             if len(component) > 1
-            or (
-                len(component) == 1
-                and component[0] in dict(self.edges).get(component[0], ())
-            )
+            or (len(component) == 1 and component[0] in edges[component[0]])
         )
 
 
@@ -67,7 +70,7 @@ def _calls_in_expression(expression: IRV03Expression) -> set[FunctionId]:
     elif isinstance(expression, IRV03RefinementCheck):
         found.update(_calls_in_expression(expression.value))
         found.update(_calls_in_expression(expression.predicate))
-    elif isinstance(expression, (IRV03Move, IRV03Borrow)):
+    elif isinstance(expression, (IRV03Literal, IRV03Move, IRV03Borrow)):
         pass
     return found
 
@@ -75,14 +78,11 @@ def _calls_in_expression(expression: IRV03Expression) -> set[FunctionId]:
 def _calls_in_statements(statements: tuple[IRV03Statement, ...]) -> set[FunctionId]:
     found: set[FunctionId] = set()
     for statement in statements:
-        if hasattr(statement, "value"):
-            value = getattr(statement, "value")
-            if isinstance(value, (IRV03LiteralLike,)):
-                pass
-            elif isinstance(value, (IRV03Call, IRV03Constructor, IRV03Unary, IRV03Binary,
-                                    IRV03Compare, IRV03RefinementCheck, IRV03Move, IRV03Borrow)):
-                found.update(_calls_in_expression(value))
-        if isinstance(statement, IRV03If):
+        if isinstance(statement, (IRV03Binding, IRV03Assign, IRV03Return)):
+            found.update(_calls_in_expression(statement.value))
+        elif isinstance(statement, IRV03Assert):
+            found.update(_calls_in_expression(statement.condition))
+        elif isinstance(statement, IRV03If):
             found.update(_calls_in_expression(statement.condition))
             found.update(_calls_in_statements(statement.then_body))
             found.update(_calls_in_statements(statement.else_body))
@@ -95,21 +95,7 @@ def _calls_in_statements(statements: tuple[IRV03Statement, ...]) -> set[Function
             found.update(_calls_in_expression(statement.subject))
             for case in statement.cases:
                 found.update(_calls_in_statements(case.body))
-        elif isinstance(statement, IRV03Call):
-            found.update(_calls_in_expression(statement))
-        elif isinstance(statement, IRV03Constructor):
-            found.update(_calls_in_expression(statement))
-        elif isinstance(statement, IRV03Binary):
-            found.update(_calls_in_expression(statement))
-        elif isinstance(statement, IRV03Compare):
-            found.update(_calls_in_expression(statement))
-        elif isinstance(statement, IRV03Unary):
-            found.update(_calls_in_expression(statement))
     return found
-
-
-# Kept as a private sentinel only to make accidental literal matching explicit.
-from verity.ir_v03_body import IRV03Literal as IRV03LiteralLike
 
 
 def build_call_graph_v03(module: IRV03BodyModule) -> CallGraphV03:
@@ -118,14 +104,13 @@ def build_call_graph_v03(module: IRV03BodyModule) -> CallGraphV03:
     if len(ids) != len(module.declarations.functions):
         raise ValueError("duplicate function identity in call-graph input")
     bodies = {item.function_id: item for item in module.bodies}
-    if set(bodies) != ids:
+    if set(bodies) != ids or len(bodies) != len(module.bodies):
         raise ValueError("call-graph input must contain exactly one body per function")
 
     edges: dict[FunctionId, tuple[FunctionId, ...]] = {}
     for function_id in sorted(ids):
         calls = _calls_in_statements(bodies[function_id].body)
-        unknown = calls - ids
-        if unknown:
+        if calls - ids:
             raise ValueError("call graph contains an unknown function identity")
         edges[function_id] = tuple(sorted(calls))
 
@@ -162,8 +147,6 @@ def build_call_graph_v03(module: IRV03BodyModule) -> CallGraphV03:
         if node not in indices:
             visit(node)
 
-    # DFS over caller -> callee edges, appending after callees yields the
-    # required callee-before-caller order for an acyclic graph.
     order: list[FunctionId] = []
     visited: set[FunctionId] = set()
 
