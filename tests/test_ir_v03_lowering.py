@@ -303,18 +303,21 @@ fn success(value: Int) -> Result[Int, String]:
 def test_lowers_refinement_types_to_explicit_proof_obligations() -> None:
     source = """module refinements
 
-fn positive(value: Int where value > 0) -> Int:
+fn check_local(value: Int) -> Int:
     let checked: Int where value > 0 = value
     return checked
+
+fn check_parameter(value: Int where value > 0) -> Int:
+    return value
 """
     module = lower_ast_v03(parse_ast(source))
     assert validate_body_module(module) == ()
-    parameter_guard = module.bodies[0].body[0]
-    local_binding = module.bodies[0].body[1]
-    assert isinstance(parameter_guard, IRV03Binding)
-    assert isinstance(parameter_guard.value, IRV03RefinementCheck)
+    local_binding = module.bodies[0].body[0]
+    parameter_guard = module.bodies[1].body[0]
     assert isinstance(local_binding, IRV03Binding)
     assert isinstance(local_binding.value, IRV03RefinementCheck)
+    assert isinstance(parameter_guard, IRV03Binding)
+    assert isinstance(parameter_guard.value, IRV03RefinementCheck)
 
 
 def test_lowers_refined_function_return_obligation() -> None:
