@@ -10,6 +10,8 @@ This page distinguishes implemented behavior from design intent.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Name resolution and static type checks for the initial expression and statement subset.
 - Immutable/mutable binding checks and conservative function return-path analysis.
+- Typed, source-located IR for literals, variables, operators, bindings, assignments, control flow, contracts, and functions.
+- Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
 - Syntax diagnostics with filename, line, and column.
 - CLI command: `verity check <file>`.
@@ -21,7 +23,6 @@ This page distinguishes implemented behavior from design intent.
 ## Not implemented
 
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
-- Intermediate representation.
 - Python code generation.
 - Contract purity checking.
 - Verification-condition generation.
@@ -33,4 +34,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate next gate is M3: introduce a typed intermediate representation, improve block/control-flow analysis, and define precise semantics for imports and function calls. The current semantic pass is deliberately limited to the syntax subset and does not establish formal correctness or security.
+The immediate next gate is M3: implement a restricted Python backend for the validated IR, with explicit unsupported-feature errors, source mapping, and differential execution tests. Imports and function calls remain rejected until their semantics are defined.
