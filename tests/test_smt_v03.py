@@ -688,3 +688,64 @@ def test_v03_verifier_reports_validated_ownership_state_checks() -> None:
     ]
     assert len(ownership) == 1
     assert ownership[0].status == "VERIFIED"
+
+
+def test_v03_verifies_scalar_effectful_calls_with_declared_effect_rows() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    io_effects = frozenset({"IO"})
+    helper_header = IRFunctionHeaderV03(
+        FunctionId(0), "io_identity", (), (INT,), INT, io_effects, span
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(1), "io_caller", (), (INT,), INT, io_effects, span
+    )
+    helper_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), INT, span), span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(1), INT, span),
+                IRV03Variable(SymbolId(0), INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(1),
+    )
+    call = IRV03Call(
+        FunctionId(0),
+        (),
+        (IRV03Variable(SymbolId(2), INT, span),),
+        INT,
+        io_effects,
+        span,
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(2),),
+        (IRV03Return(call, span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(3), INT, span),
+                IRV03Variable(SymbolId(2), INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(3),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "effectful_scalar_call",
+            (),
+            (),
+            (helper_header, caller_header),
+        ),
+        (helper_body, caller_body),
+    )
+
+    report = verify_body_module_v03(module)
+
+    assert report.status == "VERIFIED", report.to_data()
+    assert all(item.status == "VERIFIED" for item in report.functions)
