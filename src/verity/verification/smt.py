@@ -868,7 +868,7 @@ def _specialize_generic_function(
     module: IRV03BodyModule,
     function_id,
     type_arguments: tuple[TypeExpr, ...],
-) -> tuple[IRV03BodyModule, object]:
+):
     header = next(
         item for item in module.declarations.functions
         if item.function_id == function_id
@@ -897,18 +897,7 @@ def _specialize_generic_function(
             _specialize_expression(item, substitutions) for item in body.ensures
         ),
     )
-    declarations = replace(
-        module.declarations,
-        functions=tuple(
-            specialized_header if item.function_id == function_id else item
-            for item in module.declarations.functions
-        ),
-    )
-    bodies = tuple(
-        specialized_body if item.function_id == function_id else item
-        for item in module.bodies
-    )
-    return replace(module, declarations=declarations, bodies=bodies), specialized_body
+    return specialized_header, specialized_body
 
 
 def _iter_calls_in_expression(expression):
@@ -1066,6 +1055,7 @@ def verify_body_module_v03(
                 proof_module,
                 proof_body,
                 verified_callees=frozenset(verified_callees),
+                header_override=proof_header,
             )
         except WPGenerationError as exc:
             return VerificationReport(
@@ -1130,7 +1120,7 @@ def verify_body_module_v03(
             specialization_reports: list[VerificationReport] = []
             for type_arguments in instances:
                 try:
-                    specialized_module, specialized_body = _specialize_generic_function(
+                    specialized_header, specialized_body = _specialize_generic_function(
                         module, function_id, type_arguments
                     )
                 except (UnsupportedSMTExpression, ValueError, TypeError) as exc:
@@ -1144,13 +1134,8 @@ def verify_body_module_v03(
                         )
                     )
                     continue
-                specialized_header = next(
-                    item
-                    for item in specialized_module.declarations.functions
-                    if item.function_id == function_id
-                )
                 specialization_report = verify_one(
-                    specialized_module, specialized_body, specialized_header
+                    module, specialized_body, specialized_header
                 )
                 specialization_reports.append(specialization_report)
                 if specialization_report.status == "VERIFIED":
