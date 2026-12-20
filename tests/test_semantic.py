@@ -1150,3 +1150,31 @@ fn inspect(resource: Int) -> Borrow[Int]:
 """
     )
     assert any(item.code == "V1064" for item in result.diagnostics)
+
+
+def test_borrow_handles_cannot_be_aliased() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    let reference = borrow(resource)
+    let alias = reference
+    let released = release(reference)
+    return resource
+"""
+    )
+    assert any(item.code == "V1065" for item in result.diagnostics)
+
+
+def test_moved_mutable_binding_can_be_reinitialized() -> None:
+    result = _analyze(
+        """module ownership
+
+fn replace(resource: Int) -> Int:
+    var current: Int = resource
+    let moved = move(current)
+    current = 42
+    return current
+"""
+    )
+    assert result.ok, result.diagnostics
