@@ -662,6 +662,13 @@ class _Analyzer:
                 )
                 continue
             returns = self.statement(statement)
+            if self.pending_borrow is not None:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1066",
+                    "borrow expressions must directly initialize an immutable let binding",
+                    statement.span,
+                ))
+                self.pending_borrow = None
         return returns
 
     def _match_statement(self, statement: MatchStatement) -> bool:
@@ -860,11 +867,23 @@ class _Analyzer:
                     "V1065", "borrow handles cannot be copied into another binding",
                     statement.value.span,
                 ))
-            if self.pending_borrow is not None and isinstance(statement.value, CallExpression):
-                owner, kind = self.pending_borrow
-                self.pending_borrow = None
-                self.borrow_bindings[statement.name] = (owner, kind)
-                self.owner_borrows.setdefault(owner, {})[statement.name] = kind
+            if self.pending_borrow is not None:
+                if (
+                    not statement.mutable
+                    and isinstance(statement.value, CallExpression)
+                    and statement.value.name in {"borrow", "borrow_mut"}
+                ):
+                    owner, kind = self.pending_borrow
+                    self.pending_borrow = None
+                    self.borrow_bindings[statement.name] = (owner, kind)
+                    self.owner_borrows.setdefault(owner, {})[statement.name] = kind
+                else:
+                    self.diagnostics.append(SemanticDiagnostic(
+                        "V1066",
+                        "borrow expressions must directly initialize an immutable let binding",
+                        statement.value.span,
+                    ))
+                    self.pending_borrow = None
             return False
         if isinstance(statement, AssignmentStatement):
             binding = self._lookup_typed(statement.name, statement.span)
