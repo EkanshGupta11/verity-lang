@@ -497,3 +497,91 @@ fn main(value: Option[Int]) -> Option[Int]:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_types_and_checks_non_generic_adt_constructor_calls() -> None:
+    result = _analyze(
+        """module adt_constructor
+
+type Color = Red | Blue
+
+fn favorite() -> Color:
+    return Red()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_infers_generic_adt_constructor_from_field_arguments() -> None:
+    result = _analyze(
+        """module generic_adt_constructor
+
+type Box[T] = Boxed(value: T)
+
+fn make() -> Box[Int]:
+    let item: Box[Int] = Boxed(42)
+    return item
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_adt_constructor_field_type_mismatch() -> None:
+    result = _analyze(
+        """module bad_adt_constructor
+
+type Box = Boxed(value: Int)
+
+fn make() -> Box:
+    return Boxed(true)
+"""
+    )
+    assert any(item.code == "V1027" for item in result.diagnostics)
+
+
+def test_rejects_adt_constructor_wrong_arity() -> None:
+    result = _analyze(
+        """module adt_constructor_arity
+
+type Pair = PairValue(left: Int, right: Bool)
+
+fn make() -> Pair:
+    return PairValue(1)
+"""
+    )
+    assert any(item.code == "V1028" for item in result.diagnostics)
+
+
+def test_types_option_some_constructor_from_its_value() -> None:
+    result = _analyze(
+        """module option_some
+
+fn make() -> Option[Int]:
+    return Some(42)
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_types_result_err_constructor_from_its_error() -> None:
+    result = _analyze(
+        """module result_err
+
+fn make() -> Result[Int, String]:
+    return Err("failure")
+"""
+    )
+    assert any(item.code == "V1029" for item in result.diagnostics)
+
+
+def test_rejects_uninferrable_nullary_generic_adt_constructor() -> None:
+    result = _analyze(
+        """module empty_generic
+
+type Empty[T] = EmptyValue
+
+fn make() -> Empty[Int]:
+    return EmptyValue()
+"""
+    )
+    assert any(item.code == "V1029" for item in result.diagnostics)
