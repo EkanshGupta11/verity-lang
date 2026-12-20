@@ -104,3 +104,32 @@ fn positive(value: Int where value > 0) -> Int where value > 0:
     assert namespace["positive"](5) == 5
     with pytest.raises(AssertionError, match="refinement"):
         namespace["positive"](0)
+
+
+
+def test_generated_python_enforces_move_borrow_and_release_semantics() -> None:
+    namespace = _execute(
+        """module ownership
+
+fn transfer(value: Int) -> Int:
+    let moved = move(value)
+    return moved
+
+fn borrowed(value: Int) -> Int:
+    let reference = borrow_mut(value)
+    release(reference)
+    return value
+"""
+    )
+    assert namespace["transfer"](19) == 19
+    assert namespace["borrowed"](23) == 23
+    owner = namespace["__verity_cell"](5)
+    handle = owner.borrow(True)
+    with pytest.raises(RuntimeError, match="mutably borrowed"):
+        owner.get()
+    with pytest.raises(RuntimeError, match="move while borrowed"):
+        owner.take()
+    handle.release()
+    assert owner.get() == 5
+    with pytest.raises(RuntimeError, match="already released"):
+        handle.release()
