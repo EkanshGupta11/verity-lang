@@ -1,0 +1,34 @@
+# Verity
+
+**A Python-oriented language for formal verification and security engineering.**
+
+Verity is an experimental programming-language research project. It aims to combine a purpose-built, Python-inspired syntax with static semantics, formal contracts, SMT-backed verification, and explicit interoperability with the Python ecosystem.
+
+> **Status:** early research prototype. No correctness or security guarantees are currently provided. Features described as planned are not implemented until documented otherwise.
+
+## Design direction
+
+- A new indentation-sensitive language with `.vpy` source files.
+- A statically checked core with explicit types and controlled Python FFI boundaries.
+- A typed intermediate representation as the boundary between front-end analysis and verification/code generation.
+- Hoare-style contracts, verification-condition generation, and SMT solving.
+- Security properties expressed as specifications and checked against explicit models.
+- Conservative reporting: `UNKNOWN` is never treated as `VERIFIED`.
+
+## Repository status
+
+The project is being developed in small, testable milestones. The first milestone defines the language's core syntax and semantics before expanding the compiler.
+
+See:
+- [Language specification](docs/specification/README.md)
+- [Architecture](docs/architecture/README.md)
+- [Roadmap](docs/roadmap.md)
+- [Contributing](CONTRIBUTING.md)
+
+## Non-goals for the initial prototype
+
+Verity is not a replacement for Rust, CPython, a general-purpose theorem prover, or a security scanner. It will not claim that arbitrary Python dependencies are verified. Native machine-code generation, full Python compatibility, and automatic proofs of arbitrary programs are out of scope for the initial versions.
+
+## License
+
+The project license is to be selected after reviewing the implementation and dependency licensing.
