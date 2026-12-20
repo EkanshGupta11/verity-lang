@@ -8,6 +8,7 @@ import sys
 from verity import __version__
 from verity.frontend.ast import ASTNode
 from verity.frontend.parser import VeritySyntaxError, parse_ast
+from verity.frontend.semantic import analyze_ast
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,6 +24,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="parse a .vpy file (syntax only; no type checking or proofs yet)",
     )
     check.add_argument("file", help="path to a Verity source file")
+
+    analyze = subparsers.add_parser("analyze", help="run name resolution and static type checks")
+    analyze.add_argument("file", help="path to a Verity source file")
     return parser
 
 
@@ -43,6 +47,16 @@ def main() -> int:
             print(f"verity: error: {exc}", file=sys.stderr)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
+        if args.command == "analyze":
+            result = analyze_ast(tree)
+            for diagnostic in result.diagnostics:
+                print(diagnostic.format(args.file), file=sys.stderr)
+            if not result.ok:
+                print(f"ANALYSIS FAILED: {len(result.diagnostics)} diagnostic(s)")
+                return 1
+            print(f"ANALYSIS OK: {args.file} ({functions} function(s))")
+            print("Note: static checks only; no formal proof or security guarantee.")
+            return 0
         print(f"SYNTAX OK: {args.file} ({functions} function(s))")
         print("Note: syntax parsing only; no type checking, verification, or security guarantees.")
         return 0
