@@ -495,3 +495,48 @@ def test_nested_call_effects_must_match_and_fit_enclosing_function(
     assert expected_code in {
         item.code for item in validate_body_module(module)
     }
+
+
+def test_nested_exhaustive_match_counts_as_returning_control_flow() -> None:
+    from verity.ir_v03_body import IRV03WildcardPattern
+
+    nested_match = IRV03Match(
+        IRV03Variable(SymbolId(0), INT, SPAN),
+        (
+            IRV03MatchCase(
+                IRV03WildcardPattern(SPAN),
+                (IRV03Return(IRV03Literal(7, INT, SPAN), SPAN),),
+                SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    body = (
+        IRV03If(
+            IRV03Literal(True, BOOL, SPAN),
+            (nested_match,),
+            (IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),),
+            SPAN,
+        ),
+    )
+    assert validate_body_module(_module(body)) == ()
+
+
+def test_non_exhaustive_nested_match_does_not_prove_return_coverage() -> None:
+    from verity.ir_v03_body import IRV03ConstructorPattern
+
+    # A constructor pattern over a primitive subject cannot establish exhaustive
+    # coverage, even if its only branch returns.
+    nested_match = IRV03Match(
+        IRV03Variable(SymbolId(0), INT, SPAN),
+        (
+            IRV03MatchCase(
+                IRV03ConstructorPattern(ConstructorId(0), (), SPAN),
+                (IRV03Return(IRV03Literal(7, INT, SPAN), SPAN),),
+                SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    codes = {item.code for item in validate_body_module(_module((nested_match,)))}
+    assert "V3139" in codes
