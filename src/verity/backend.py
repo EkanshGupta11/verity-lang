@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import keyword
-from dataclasses import dataclass
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from verity import __version__
 from verity.frontend.ast import SourceSpan
