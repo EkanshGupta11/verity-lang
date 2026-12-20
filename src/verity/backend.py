@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import keyword
 from dataclasses import dataclass
-from typing import Mapping
+from collections.abc import Mapping
 
 from verity import __version__
 from verity.frontend.ast import SourceSpan
@@ -108,13 +108,7 @@ class _Emitter:
         ensures: tuple[IRExpression, ...] = (),
     ) -> None:
         for node in nodes:
-            if isinstance(node, IRBinding):
-                self.emit(
-                    f"{self._name(node.name)} = {self.expression(node.value)}",
-                    depth,
-                    node.span,
-                )
-            elif isinstance(node, IRAssignment):
+            if isinstance(node, (IRBinding, IRAssignment)):
                 self.emit(
                     f"{self._name(node.name)} = {self.expression(node.value)}",
                     depth,
