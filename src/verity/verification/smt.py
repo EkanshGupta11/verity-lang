@@ -1003,20 +1003,26 @@ def _iter_calls_in_statements(statements: tuple):
 def _collect_generic_call_instances(
     module: IRV03BodyModule,
 ) -> dict[object, set[tuple[TypeExpr, ...]]]:
+    """Find concrete generic instances, including calls inside specialized generics."""
     headers = {item.function_id: item for item in module.declarations.functions}
     instances: dict[object, set[tuple[TypeExpr, ...]]] = {}
-    for body in module.bodies:
-        caller = headers[body.function_id]
-        if caller.type_parameters:
-            continue
+    pending: list[tuple[object, tuple[TypeExpr, ...]]] = []
+
+    def calls_in_body(body) -> list[IRV03Call]:
         expressions = (*body.requires, *body.ensures)
-        calls = [
+        result = [
             call
             for expression in expressions
             for call in _iter_calls_in_expression(expression)
         ]
-        calls.extend(_iter_calls_in_statements(body.body))
-        for call in calls:
+        result.extend(_iter_calls_in_statements(body.body))
+        return result
+
+    for body in module.bodies:
+        caller = headers[body.function_id]
+        if caller.type_parameters:
+            continue
+        for call in calls_in_body(body):
             callee = headers.get(call.function_id)
             if callee is None or not callee.type_parameters:
                 continue
@@ -1024,7 +1030,35 @@ def _collect_generic_call_instances(
                 continue
             if any(_contains_type_variable(item) for item in call.type_arguments):
                 continue
-            instances.setdefault(call.function_id, set()).add(call.type_arguments)
+            key = (call.function_id, call.type_arguments)
+            if call.type_arguments not in instances.setdefault(call.function_id, set()):
+                instances[call.function_id].add(call.type_arguments)
+                pending.append(key)
+
+    visited: set[tuple[object, tuple[TypeExpr, ...]]] = set()
+    while pending and len(visited) < 256:
+        function_id, type_arguments = pending.pop(0)
+        key = (function_id, type_arguments)
+        if key in visited:
+            continue
+        visited.add(key)
+        try:
+            _, specialized_body = _specialize_generic_function(
+                module, function_id, type_arguments
+            )
+        except (UnsupportedSMTExpression, ValueError, TypeError):
+            continue
+        for call in calls_in_body(specialized_body):
+            callee = headers.get(call.function_id)
+            if callee is None or not callee.type_parameters:
+                continue
+            if len(call.type_arguments) != len(callee.type_parameters):
+                continue
+            if any(_contains_type_variable(item) for item in call.type_arguments):
+                continue
+            if call.type_arguments not in instances.setdefault(call.function_id, set()):
+                instances[call.function_id].add(call.type_arguments)
+                pending.append((call.function_id, call.type_arguments))
     return instances
 
 
