@@ -7,6 +7,7 @@ from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
     IRV03Binary,
+    IRV03Borrow,
     IRV03Binding,
     IRV03Call,
     IRV03Compare,
@@ -14,7 +15,9 @@ from verity.ir_v03_body import (
     IRV03ConstructorPattern,
     IRV03If,
     IRV03Match,
+    IRV03Move,
     IRV03RefinementCheck,
+    IRV03Release,
     IRV03Return,
     IRV03Unary,
     IRV03While,
@@ -330,3 +333,41 @@ fn positive(value: Int) -> Int where value > 0:
     assert validate_body_module(module) == ()
     returned = module.bodies[0].body[0].value
     assert isinstance(returned, IRV03RefinementCheck)
+
+
+
+def test_lowers_moves_borrows_and_release_into_ownership_ir() -> None:
+    source = """module ownership
+
+fn transfer(value: Int) -> Int:
+    let moved = move(value)
+    return moved
+
+fn read_after_borrow(value: Int) -> Int:
+    let reference = borrow(value)
+    release(reference)
+    return value
+
+fn write_after_borrow(value: Int) -> Int:
+    let reference = borrow_mut(value)
+    release(reference)
+    return value
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    assert isinstance(module.bodies[0].body[0].value, IRV03Move)
+    assert isinstance(module.bodies[1].body[0].value, IRV03Borrow)
+    assert isinstance(module.bodies[1].body[1], IRV03Release)
+    assert isinstance(module.bodies[2].body[0].value, IRV03Borrow)
+    assert module.bodies[2].body[0].value.mutable
+
+
+def test_rejects_owner_access_while_mutably_borrowed() -> None:
+    source = """module invalid_borrow
+
+fn invalid(value: Int) -> Int:
+    let reference = borrow_mut(value)
+    return value
+"""
+    with pytest.raises(IRV03LoweringError, match="V1052|ownership"):
+        lower_ast_v03(parse_ast(source))
