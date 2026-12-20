@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast as python_ast
 from dataclasses import dataclass
 from enum import Enum
 
@@ -41,7 +40,6 @@ class SemanticResult:
 class _Binding:
     type: VerityType
     mutable: bool
-    span: SourceSpan
 
 
 _TYPE_RULES = {
@@ -73,14 +71,14 @@ class _Analyzer:
         if name in scope:
             self.error("V1002", f"name '{name}' is already declared in this scope", name_node)
             return
-        scope[name] = _Binding(value_type, mutable, name_node.span)
+        scope[name] = _Binding(value_type, mutable)
 
-    def _type_from_node(self, node: ASTNode) -> VerityType | None:
+    def type_from_node(self, node: ASTNode) -> VerityType | None:
         if node.kind == "type_name" and node.children:
             return _TYPE_RULES.get(node.children[0].kind)
         return _TYPE_RULES.get(node.kind)
 
-    def _expect(self, actual: VerityType | None, expected: VerityType, node: ASTNode, context: str) -> None:
+    def expect(self, actual: VerityType | None, expected: VerityType, node: ASTNode, context: str) -> None:
         if actual is not None and actual != expected:
             self.error("V1003", f"{context} requires {expected.value}, got {actual.value}", node)
 
@@ -98,19 +96,19 @@ class _Analyzer:
             return binding.type if binding else None
         if kind in {"add", "subtract", "multiply", "floor_divide", "modulo"}:
             for child in node.children:
-                self._expect(self.expression(child), VerityType.INT, child, "arithmetic")
+                self.expect(self.expression(child), VerityType.INT, child, "arithmetic")
             return VerityType.INT
         if kind == "negate":
             if node.children:
-                self._expect(self.expression(node.children[0]), VerityType.INT, node.children[0], "unary '-'")
+                self.expect(self.expression(node.children[0]), VerityType.INT, node.children[0], "unary '-'")
             return VerityType.INT
         if kind == "logical_not":
             if node.children:
-                self._expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "'not'")
+                self.expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "'not'")
             return VerityType.BOOL
         if kind in {"and_op", "or_op"}:
             for child in node.children:
-                self._expect(self.expression(child), VerityType.BOOL, child, "boolean operator")
+                self.expect(self.expression(child), VerityType.BOOL, child, "boolean operator")
             return VerityType.BOOL
         if kind == "compare":
             if len(node.children) != 3:
@@ -126,71 +124,71 @@ class _Analyzer:
             return VerityType.BOOL
         return None
 
+    def suite(self, statements: tuple[ASTNode, ...] | list[ASTNode]) -> bool:
+        returns = False
+        for statement in statements:
+            if returns:
+                self.error("V1011", "unreachable statement after unconditional return", statement)
+                continue
+            returns = self.statement(statement)
+        return returns
+
     def statement(self, node: ASTNode) -> bool:
-        """Analyze a statement; return whether it always returns."""
         kind = node.kind
-        if kind in {"let_stmt", "var_stmt"}:
-            if len(node.children) >= 3:
-                name_node, type_node, value_node = node.children[:3]
-                declared = self._type_from_node(type_node)
-                actual = self.expression(value_node)
-                if declared is not None and actual is not None and declared != actual:
-                    self.error(
-                        "V1006",
-                        f"cannot bind {actual.value} expression to {declared.value} variable",
-                        value_node,
-                    )
-                if declared is not None:
-                    self.declare(name_node, declared, kind == "var_stmt")
+        if kind in {"let_stmt", "var_stmt"} and len(node.children) >= 3:
+            name_node, type_node, value_node = node.children[:3]
+            declared = self.type_from_node(type_node)
+            actual = self.expression(value_node)
+            if declared is not None and actual is not None and declared != actual:
+                self.error("V1006", f"cannot bind {actual.value} expression to {declared.value} variable", value_node)
+            if declared is not None:
+                self.declare(name_node, declared, kind == "var_stmt")
             return False
-        if kind == "assignment":
-            if len(node.children) >= 2:
-                name_node, value_node = node.children[:2]
-                binding = self.lookup(name_node.value or "", name_node)
-                actual = self.expression(value_node)
-                if binding:
-                    if not binding.mutable:
-                        self.error("V1007", f"cannot assign to immutable binding '{name_node.value}'", name_node)
-                    if actual is not None and actual != binding.type:
-                        self.error(
-                            "V1008",
-                            f"assignment has type {actual.value}; '{name_node.value}' has type {binding.type.value}",
-                            value_node,
-                        )
+        if kind == "assignment" and len(node.children) >= 2:
+            name_node, value_node = node.children[:2]
+            binding = self.lookup(name_node.value or "", name_node)
+            actual = self.expression(value_node)
+            if binding:
+                if not binding.mutable:
+                    self.error("V1007", f"cannot assign to immutable binding '{name_node.value}'", name_node)
+                if actual is not None and actual != binding.type:
+                    self.error("V1008", f"assignment has type {actual.value}; '{name_node.value}' has type {binding.type.value}", value_node)
             return False
         if kind == "return_stmt":
             actual = self.expression(node.children[0]) if node.children else None
             if actual is None:
                 self.error("V1009", "return requires a value in the current language version", node)
             elif self.return_type is not None and actual != self.return_type:
-                self.error(
-                    "V1010",
-                    f"return type is {actual.value}; function declares {self.return_type.value}",
-                    node,
-                )
+                self.error("V1010", f"return type is {actual.value}; function declares {self.return_type.value}", node)
             return True
         if kind == "assert_stmt":
             if node.children:
-                self._expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "assert")
+                self.expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "assert")
             return False
-        if kind == "if_stmt":
-            if not node.children:
+        if kind == "if_stmt" and node.children:
+            condition = node.children[0]
+            self.expect(self.expression(condition), VerityType.BOOL, condition, "if condition")
+            else_node = next((child for child in node.children[1:] if child.kind == "else_clause"), None)
+            then_nodes = tuple(child for child in node.children[1:] if child.kind != "else_clause")
+            self.scopes.append({})
+            then_returns = self.suite(then_nodes)
+            self.scopes.pop()
+            if else_node is None:
                 return False
-            self._expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "if condition")
-            # The parser currently preserves the then/else suites as a flat list.
-            # Return analysis is conservative until else suites have an explicit AST node.
+            self.scopes.append({})
+            else_returns = self.suite(else_node.children)
+            self.scopes.pop()
+            return then_returns and else_returns
+        if kind == "while_stmt" and node.children:
+            condition = node.children[0]
+            self.expect(self.expression(condition), VerityType.BOOL, condition, "while condition")
+            self.scopes.append({})
             for child in node.children[1:]:
-                self.statement(child)
-            return False
-        if kind == "while_stmt":
-            if node.children:
-                self._expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "while condition")
-                for child in node.children[1:]:
-                    if child.kind == "invariant_clause":
-                        if child.children:
-                            self._expect(self.expression(child.children[0]), VerityType.BOOL, child, "loop invariant")
-                    else:
-                        self.statement(child)
+                if child.kind == "invariant_clause" and child.children:
+                    self.expect(self.expression(child.children[0]), VerityType.BOOL, child, "loop invariant")
+                elif child.kind != "invariant_clause":
+                    self.statement(child)
+            self.scopes.pop()
             return False
         return False
 
@@ -199,44 +197,37 @@ class _Analyzer:
             return
         self.scopes = [{}]
         name_node = node.children[0]
-        body_start = 1
         parameters = next((child for child in node.children if child.kind == "parameters"), None)
-        return_type_node = next(
-            (child for child in node.children if child.kind == "type_name"),
-            None,
-        )
-        self.return_type = self._type_from_node(return_type_node) if return_type_node else None
+        return_type_node = next((child for child in node.children if child.kind == "type_name"), None)
+        self.return_type = self.type_from_node(return_type_node) if return_type_node else None
 
         if parameters:
             for parameter in parameters.children:
-                if parameter.kind != "parameter" or len(parameter.children) < 2:
-                    continue
-                parameter_name, parameter_type_node = parameter.children[:2]
-                parameter_type = self._type_from_node(parameter_type_node)
-                if parameter_type:
-                    self.declare(parameter_name, parameter_type, False)
+                if parameter.kind == "parameter" and len(parameter.children) >= 2:
+                    parameter_name, parameter_type_node = parameter.children[:2]
+                    parameter_type = self.type_from_node(parameter_type_node)
+                    if parameter_type:
+                        self.declare(parameter_name, parameter_type, False)
 
-        for index, child in enumerate(node.children):
-            if child.kind == "type_name":
-                body_start = index + 1
-                break
+        body_start = next(
+            (index + 1 for index, child in enumerate(node.children) if child.kind == "type_name"),
+            1,
+        )
+        body_nodes = node.children[body_start:]
+        for clause in (child for child in body_nodes if child.kind == "requires_clause"):
+            if clause.children:
+                self.expect(self.expression(clause.children[0]), VerityType.BOOL, clause, "requires clause")
+        for clause in (child for child in body_nodes if child.kind == "ensures_clause"):
+            if clause.children:
+                self.scopes.append({"result": _Binding(self.return_type or VerityType.INT, False)})
+                self.expect(self.expression(clause.children[0]), VerityType.BOOL, clause, "ensures clause")
+                self.scopes.pop()
 
-        # Contract expressions see parameters and the special result value only
-        # in postconditions. Requires/ensures are checked as Boolean expressions.
-        for child in node.children[body_start:]:
-            if child.kind == "contract_clause" and child.children:
-                self._expect(self.expression(child.children[0]), VerityType.BOOL, child, "contract")
-        body = [
-            child for child in node.children[body_start:]
-            if child.kind != "contract_clause"
-        ]
-        definitely_returns = False
-        for statement in body:
-            if definitely_returns:
-                self.error("V1011", "unreachable statement after unconditional return", statement)
-                continue
-            definitely_returns = self.statement(statement)
-        if not definitely_returns:
+        statements = tuple(
+            child for child in body_nodes
+            if child.kind not in {"requires_clause", "ensures_clause"}
+        )
+        if not self.suite(statements):
             self.error("V1012", f"function '{name_node.value}' may finish without returning a value", node)
         self.scopes = []
         self.return_type = None
@@ -248,9 +239,16 @@ class _Analyzer:
         module_count = sum(child.kind == "module_decl" for child in root.children)
         if module_count != 1:
             self.error("V1014", "a source file must contain exactly one module declaration", root)
+        functions: dict[str, ASTNode] = {}
         for child in root.children:
-            if child.kind == "function_decl":
-                self.function(child)
+            if child.kind != "function_decl" or not child.children:
+                continue
+            name = child.children[0].value or ""
+            if name in functions:
+                self.error("V1015", f"function '{name}' is already declared", child.children[0])
+            else:
+                functions[name] = child
+            self.function(child)
         return SemanticResult(tuple(self.diagnostics))
 
 
