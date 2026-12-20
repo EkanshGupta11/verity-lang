@@ -259,6 +259,9 @@ class _FunctionLowerer:
                 ):
                     instantiated = substitute_type(parameter_type, substitutions)
                     lowered_argument, argument_type = self.expression(argument, instantiated)
+                    lowered_argument, argument_type = self.apply_refinement(
+                        lowered_argument, argument_type, instantiated, argument.span
+                    )
                     try:
                         substitutions = unify_types(
                             parameter_type, argument_type, substitutions
@@ -287,10 +290,11 @@ class _FunctionLowerer:
                     substitutions[name] for name in target.type_parameters
                 )
                 result_type = substitute_type(target.result_type, substitutions)
-                return IRV03Call(
+                call = IRV03Call(
                     target.function_id, type_arguments, tuple(arguments), result_type,
                     target.effects, span,
-                ), result_type
+                )
+                return self.apply_refinement(call, result_type, expected_type, span)
 
             constructor = self.constructors.get(expression.name)
             if constructor is None:
@@ -324,6 +328,9 @@ class _FunctionLowerer:
             ):
                 instantiated = substitute_type(field_type, substitutions)
                 lowered_argument, argument_type = self.expression(argument, instantiated)
+                lowered_argument, argument_type = self.apply_refinement(
+                    lowered_argument, argument_type, instantiated, argument.span
+                )
                 try:
                     substitutions = unify_types(
                         field_type, argument_type, substitutions
@@ -340,9 +347,12 @@ class _FunctionLowerer:
                     f"for constructor '{expression.name}'"
                 )
             result_type = substitute_type(result_template, substitutions)
-            return IRV03Constructor(
+            constructed = IRV03Constructor(
                 constructor.constructor_id, tuple(arguments), result_type, span
-            ), result_type
+            )
+            return self.apply_refinement(
+                constructed, result_type, expected_type, span
+            )
         if isinstance(expression, UnaryExpression):
             operand, operand_type = self.expression(expression.operand)
             if expression.operator == "-":
