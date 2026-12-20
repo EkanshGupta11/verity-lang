@@ -13,7 +13,9 @@ This page distinguishes implemented behavior from design intent.
 - `verity analyze <file>` command with source-located diagnostics.
 - Syntax diagnostics with filename, line, and column.
 - CLI command: `verity check <file>`.
-- Parser conformance tests for basic functions, contracts, bindings, invalid declarations, and tab indentation.
+- Parser and AST tests for functions, contracts, bindings, invalid declarations, tab indentation, and source locations.
+- Semantic tests for name resolution, primitive type rules, mutability, contracts, branch return paths, and diagnostics.
+- CLI tests for successful and failing static analysis.
 - GitHub Actions test workflow configuration.
 
 ## Not implemented
