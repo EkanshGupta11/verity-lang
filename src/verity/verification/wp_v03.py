@@ -320,6 +320,7 @@ def _contains_return(statements: tuple[IRV03Statement, ...]) -> bool:
 def _sequence(
     statements: tuple[IRV03Statement, ...],
     postcondition: V03Formula,
+    result_symbol: SymbolId | None = None,
 ) -> _Fragment:
     current = postcondition
     conditions: list[V03VerificationCondition] = []
@@ -327,7 +328,7 @@ def _sequence(
     complete = True
     for statement in reversed(statements):
         try:
-            fragment = _statement(statement, current)
+            fragment = _statement(statement, current, result_symbol)
         except _UnsupportedV03 as exc:
             complete = False
             unsupported.append(str(exc))
@@ -343,6 +344,7 @@ def _sequence(
 def _statement(
     statement: IRV03Statement,
     postcondition: V03Formula,
+    result_symbol: SymbolId | None = None,
 ) -> _Fragment:
     span = statement.span
     if isinstance(statement, IRV03Binding):
@@ -364,8 +366,8 @@ def _statement(
         )
     if isinstance(statement, IRV03Return):
         replacements = (
-            {statement.result_symbol: statement.value}
-            if getattr(statement, "result_symbol", None) is not None
+            {result_symbol: statement.value}
+            if result_symbol is not None
             else {}
         )
         rewritten = _substitute_formula(postcondition, replacements)
@@ -383,8 +385,8 @@ def _statement(
             )
         )
     if isinstance(statement, IRV03If):
-        then_fragment = _sequence(statement.then_body, postcondition)
-        else_fragment = _sequence(statement.else_body, postcondition)
+        then_fragment = _sequence(statement.then_body, postcondition, result_symbol)
+        else_fragment = _sequence(statement.else_body, postcondition, result_symbol)
         condition = V03Predicate(statement.condition, statement.condition.span)
         return _Fragment(
             _and_v03(
@@ -427,7 +429,7 @@ def _statement(
         )
         loop_entry = _and_v03([invariant_definedness, invariant], span)
         guard = V03Predicate(statement.condition, statement.condition.span)
-        body_fragment = _sequence(statement.body, loop_entry)
+        body_fragment = _sequence(statement.body, loop_entry, result_symbol)
         preservation_path = _and_v03([loop_entry, guard], span)
         exit_path = _and_v03(
             [loop_entry, _not_v03(guard, span)], span
@@ -537,7 +539,7 @@ def _collect_symbol_types(
             elif isinstance(node, IRV03Match):
                 expression(node.subject)
                 for case in node.cases:
-                    for symbol_id, type_expr in case.pattern.binders:
+                    for symbol_id, type_expr in getattr(case.pattern, "binders", ()):
                         symbols[symbol_id] = type_expr
                     statements(case.body)
 
@@ -645,7 +647,7 @@ def generate_weakest_preconditions_v03(
             [V03Predicate(item, item.span) for item in body.ensures],
             header.span,
         )
-        body_fragment = _sequence(tuple(remaining), postcondition)
+        body_fragment = _sequence(tuple(remaining), postcondition, body.result_symbol)
     except _UnsupportedV03 as exc:
         complete = False
         unsupported.append(str(exc))
