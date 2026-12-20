@@ -48,7 +48,7 @@ requires_clause    = "requires", expression, newline ;
 ensures_clause     = "ensures", expression, newline ;
 
 statement          = let_stmt | var_stmt | assignment | return_stmt
-                   | assert_stmt | if_stmt | while_stmt ;
+                   | assert_stmt | if_stmt | while_stmt | match_stmt ;
 
 let_stmt           = "let", IDENT, [ ":", type_ref ], "=", expression, newline ;
 var_stmt           = "var", IDENT, [ ":", type_ref ], "=", expression, newline ;
@@ -64,6 +64,13 @@ else_clause        = "else", ":", newline, INDENT,
 while_stmt         = "while", expression, ":", newline, INDENT,
                      { invariant_clause }, statement, { statement }, DEDENT ;
 invariant_clause   = "invariant", expression, newline ;
+
+match_stmt         = "match", expression, ":", newline, INDENT,
+                     match_case, { match_case }, DEDENT ;
+match_case         = "case", pattern, ":", newline, INDENT,
+                     statement, { statement }, DEDENT ;
+pattern            = IDENT, [ "(", [ pattern_bindings ], ")" ] ;
+pattern_bindings   = IDENT, { ",", IDENT } ;
 
 expression         = disjunction ;
 disjunction        = conjunction, { "or", conjunction } ;
@@ -117,9 +124,9 @@ separator          = newline ;
 ## Deliberate exclusions
 
 The initial parser does not define classes, closures, lambdas, exceptions,
-async, generators, comprehensions, decorators, pattern matching, arbitrary
-attribute access, multiline parenthesized expressions, or arbitrary Python
-expressions.
+async, generators, comprehensions, decorators, nested patterns,
+arbitrary attribute access, multiline parenthesized expressions, or arbitrary
+Python expressions.
 
 ## Conformance ownership
 
