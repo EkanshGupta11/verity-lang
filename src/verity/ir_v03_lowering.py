@@ -1,7 +1,7 @@
 """Fail-closed lowering from the validated source AST into typed IR v0.3.
 
 This first integration slice deliberately supports only primitive signatures,
-literal/name/operator/comparison expressions, local bindings, mutable assignments, returns, and conditionals. It does
+literal/name/operator/comparison expressions, local bindings, mutable assignments, assertions, loops, returns, and conditionals. It does
 not replace the v0.2 compiler. Every source construct outside this exact
 profile is rejected rather than erased or approximated.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from verity.frontend.ast import (
+    AssertStatement,
     AssignmentStatement,
     BinaryExpression,
     BooleanLiteral,
@@ -30,6 +31,7 @@ from verity.frontend.semantic import analyze_ast
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
+    IRV03Assert,
     IRV03Assign,
     IRV03Binary,
     IRV03Binding,
@@ -187,6 +189,11 @@ class _FunctionLowerer:
                         f"assignment to '{statement.name}' has a mismatched type"
                     )
                 lowered.append(IRV03Assign(local.symbol, value, statement.span))
+            elif isinstance(statement, AssertStatement):
+                condition, condition_type = self.expression(statement.condition)
+                if condition_type != BOOL:
+                    raise IRV03LoweringError("assertion condition must have type Bool")
+                lowered.append(IRV03Assert(condition, statement.span))
             elif isinstance(statement, WhileStatement):
                 condition, condition_type = self.expression(statement.condition)
                 if condition_type != BOOL:
@@ -244,7 +251,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, assertions and matches
+    types, effects, calls, matches
     are rejected by this deliberately narrow integration boundary.
     """
     semantic = analyze_ast(root)
