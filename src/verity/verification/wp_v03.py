@@ -243,7 +243,14 @@ def _prepare_expression(
             contract = instantiate_call_contract_v03(
                 module, call, result_expression=result
             )
-            events.append(_CallEvent(arguments, contract.requires, contract.ensures))
+            prepared_requires = tuple(
+                prepare(item) for item in contract.requires
+            )
+            events.append(_CallEvent(arguments, prepared_requires, ()))
+            prepared_ensures = tuple(
+                prepare(item) for item in contract.ensures
+            )
+            events.append(_CallEvent((), (), prepared_ensures))
             return result
         if isinstance(node, IRV03Unary):
             return IRV03Unary(
