@@ -74,6 +74,10 @@ readiness or a formal soundness proof.
   effects with `!{...}`. Calls propagate their declared effects; undeclared
   effects and unknown/duplicate effect names are diagnosed. Effectful external
   operations and effect-polymorphic functions are not implemented.
+- Function `requires` and `ensures` clauses are type-checked as
+  Boolean expressions in a pure semantic context. Effectful calls and ownership
+  operations are rejected in contracts; verifier-side validation remains an
+  independent boundary and must continue to reject malformed or unsupported IR.
 - Refinement annotations accept a Boolean predicate over an immutable
   synthetic `value` binding and captured immutable values. Predicate typing and effect purity are checked; mutable captures and nested
   refinement arguments are rejected.
