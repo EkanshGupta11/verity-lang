@@ -9,8 +9,11 @@ from verity.ir_v03_body import (
     IRV03Binary,
     IRV03Binding,
     IRV03Call,
+    IRV03Constructor,
+    IRV03ConstructorPattern,
     IRV03Compare,
     IRV03If,
+    IRV03Match,
     IRV03Return,
     IRV03Unary,
     IRV03While,
@@ -92,24 +95,46 @@ fn positive(value: Int) -> Int:
         lower_ast_v03(parse_ast(source))
 
 
-def test_rejects_generic_and_adt_modules_fail_closed() -> None:
-    generic = """module generic
+def test_lowers_generic_function_calls_with_explicit_type_arguments() -> None:
+    source = """module generic
 
 fn identity[T](value: T) -> T:
     return value
-"""
-    with pytest.raises(IRV03LoweringError, match="generics or effects"):
-        lower_ast_v03(parse_ast(generic))
 
-    adt = """module maybe
+fn use(value: Int) -> Int:
+    return identity(value)
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    call = module.bodies[1].body[0].value
+    assert isinstance(call, IRV03Call)
+    assert call.type_arguments == (INT,)
+
+
+def test_lowers_generic_adt_constructors_and_exhaustive_matches() -> None:
+    source = """module maybe
 
 type Maybe[T] = Nothing | Just(value: T)
 
-fn identity(value: Int) -> Int:
-    return value
+fn wrap(value: Int) -> Maybe[Int]:
+    return Just(value)
+
+fn unwrap(value: Maybe[Int]) -> Int:
+    match value:
+        case Just(item):
+            return item
+        case Nothing:
+            return 0
 """
-    with pytest.raises(IRV03LoweringError, match="ADT declarations"):
-        lower_ast_v03(parse_ast(adt))
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    constructor = module.bodies[0].body[0].value
+    assert isinstance(constructor, IRV03Constructor)
+    assert constructor.result_type.constructor == "Maybe"
+    match = module.bodies[1].body[0]
+    assert isinstance(match, IRV03Match)
+    assert isinstance(match.cases[0].pattern, IRV03ConstructorPattern)
+    assert len(match.cases[0].pattern.binders) == 1
 
 
 
