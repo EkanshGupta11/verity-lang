@@ -118,9 +118,12 @@ checks are runtime checks, not formal proof evidence.
 
 ## Current development gate
 
-M1 front-end completion takes priority over expanding verification. The
-current typed-expression representation is an incremental migration boundary;
-function declarations, parameters, statements, and module declarations still
-need dedicated typed nodes and downstream migration. Next work should complete
-the typed AST and its conformance corpus while preserving editor-neutral CLI
-behavior. Imports remain parsed and namespace-checked, but unresolved.
+M1 front-end completion takes priority over expanding verification. Module,
+function, parameter, statement, and expression nodes now have typed immutable
+representations, and semantic analysis plus IR lowering consume those
+representations. The generic parser AST remains an internal conversion
+boundary. The canonical tokenizer exposes stable token categories, exact
+lexemes, and source spans without requiring a particular IDE. Module namespace
+collisions are reported in source order. Remaining M1 work is exhaustive
+production-by-production conformance coverage and final acceptance checks.
+Imports remain parsed and namespace-checked, but unresolved.
