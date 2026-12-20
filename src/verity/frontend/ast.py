@@ -513,11 +513,12 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
 
 @dataclass(frozen=True, slots=True)
 class TypeReference:
-    """A source-level named type with recursively nested type arguments."""
+    """A source-level type with nested arguments and an optional refinement."""
 
     name: str
     arguments: tuple[TypeReference, ...]
     span: SourceSpan
+    predicate: Expression | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -556,7 +557,16 @@ def _type_reference_from_ast(node: ASTNode) -> TypeReference:
         if arguments_node is not None
         else ()
     )
-    return TypeReference(name, arguments, node.span)
+    refinement_node = next(
+        (child for child in node.children if child.kind == "refinement_clause"),
+        None,
+    )
+    predicate = (
+        expression_from_ast(refinement_node.children[0])
+        if refinement_node is not None and len(refinement_node.children) == 1
+        else None
+    )
+    return TypeReference(name, arguments, node.span, predicate)
 
 
 def algebraic_type_from_ast(node: ASTNode) -> AlgebraicTypeDeclaration:
