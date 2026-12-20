@@ -1261,6 +1261,15 @@ def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
             "kind": "release", "borrow_symbol": statement.borrow_symbol.value,
             "span": span,
         }
+    if isinstance(statement, IRV03OwnershipPhi):
+        return {
+            "kind": "ownership_phi",
+            "condition": _body_expression_to_data(statement.condition),
+            "then_moved": [item.value for item in statement.then_moved],
+            "else_moved": [item.value for item in statement.else_moved],
+            "merged_moved": [item.value for item in statement.merged_moved],
+            "span": span,
+        }
     if isinstance(statement, IRV03Return):
         return {"kind": "return", "value": _body_expression_to_data(statement.value), "span": span}
     if isinstance(statement, IRV03If):
@@ -1515,6 +1524,24 @@ def _body_statement_from_data(value: object) -> IRV03Statement:
         )
         return IRV03Release(
             SymbolId(_body_int(item["borrow_symbol"], "released borrow symbol")),
+            span,
+        )
+    if kind == "ownership_phi":
+        item = _body_object(
+            value,
+            {"kind", "condition", "then_moved", "else_moved", "merged_moved", "span"},
+            "ownership phi",
+        )
+        def symbol_tuple(key: str) -> tuple[SymbolId, ...]:
+            return tuple(
+                SymbolId(_body_int(child, f"{key} symbol"))
+                for child in _body_array(item[key], key)
+            )
+        return IRV03OwnershipPhi(
+            _body_expression_from_data(item["condition"]),
+            symbol_tuple("then_moved"),
+            symbol_tuple("else_moved"),
+            symbol_tuple("merged_moved"),
             span,
         )
     if kind == "return":
