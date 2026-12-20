@@ -8,8 +8,8 @@ unrepresentable until their validator, verifier, and backend support lands.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 
 from verity.frontend.ast import SourceSpan
 from verity.types import (
