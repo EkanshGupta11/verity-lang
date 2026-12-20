@@ -142,4 +142,4 @@ Changes to syntax, typing, evaluation, contract interpretation, or verification 
 
 ## Implemented subset
 
-The behavior currently checked by the prototype is documented in [Core Static Semantics v0.1](static-semantics-v0.1.md). This is an implementation-level subset, not the complete language semantics.
+The initial core behavior is documented in [Core Static Semantics v0.1](static-semantics-v0.1.md). The current advanced analyzer subset is documented in [Advanced Static Semantics v0.2](advanced-static-semantics-v0.2.md). Both are implementation-level subsets, not the complete language semantics.
