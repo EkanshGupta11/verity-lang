@@ -449,6 +449,11 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3175", "use of a released borrow handle", expr.span
                     ))
+                if expr.symbol_id in borrow_owner_state:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3186", "borrow handles may only be used by release",
+                        expr.span,
+                    ))
                 if any(active_borrow_state.get(expr.symbol_id, {}).values()):
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3176", "owner cannot be accessed while mutably borrowed", expr.span
