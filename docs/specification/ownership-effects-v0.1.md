@@ -87,10 +87,27 @@ property.
 - Until the ownership checker and backend representation are implemented,
   resource-bearing FFI and mutable aggregate APIs remain unsupported.
 
-## 7. Implementation boundary
+## 7. Initial checker implementation boundary
 
-The current M2 implementation includes declared effect-set checking for
+The repository now contains a parser-independent lexical ownership state
+machine in `verity.ownership`. It enforces:
+
+- unique owner identities and use-after-move rejection;
+- moves that invalidate the source and create a new owner identity;
+- rejection of moves while any borrow is live;
+- multiple simultaneous shared borrows;
+- exclusive mutable borrows, with conflicts rejected in both directions;
+- explicit borrow release;
+- lexical region exit only after all borrows created in that region are
+  released; and
+- rejection of moves that target an outer lexical region.
+
+This is an executable checker component with positive and negative tests, but
+it is not yet integrated into source syntax or semantic control-flow analysis.
+In particular, there is no source-level `move`, `&T`, or `&mut T` syntax,
+no path-sensitive branch/loop dataflow, and no resource-bearing source type.
+Do not treat resource-bearing values as supported until those integrations
+and backend/FFI rules are complete.
+
+The current M2 implementation also includes declared effect-set checking for
 module-local calls and immutable value semantics for the supported core.
-The ownership rules above are a normative design constraint, not an
-implemented borrow checker. The roadmap must keep ownership enforcement
-separate from this specification milestone.
