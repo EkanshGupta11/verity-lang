@@ -416,3 +416,84 @@ fn identity(value: Int) -> Int:
 """
     )
     assert not any(item.code in {"V1020", "V1021"} for item in result.diagnostics)
+
+
+def test_instantiates_generic_function_type_from_call_arguments() -> None:
+    result = _analyze(
+        """module generic_calls
+
+fn identity[T](value: T) -> T:
+    return value
+
+fn main() -> Int:
+    return identity(42)
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_instantiates_multiple_generic_parameters_independently() -> None:
+    result = _analyze(
+        """module generic_pair
+
+fn first[A, B](left: A, right: B) -> A:
+    return left
+
+fn main() -> Int:
+    return first(42, true)
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_inconsistent_repeated_generic_type_variable() -> None:
+    result = _analyze(
+        """module generic_mismatch
+
+fn same[T](left: T, right: T) -> T:
+    return left
+
+fn main() -> Int:
+    return same(1, true)
+"""
+    )
+    assert any(item.code == "V1026" for item in result.diagnostics)
+
+
+def test_rejects_wrong_function_call_arity() -> None:
+    result = _analyze(
+        """module call_arity
+
+fn identity[T](value: T) -> T:
+    return value
+
+fn main() -> Int:
+    return identity()
+"""
+    )
+    assert any(item.code == "V1025" for item in result.diagnostics)
+
+
+def test_rejects_unknown_function_call() -> None:
+    result = _analyze(
+        """module unknown_call
+
+fn main() -> Int:
+    return missing(1)
+"""
+    )
+    assert any(item.code == "V1024" for item in result.diagnostics)
+
+
+def test_instantiates_nested_generic_parameter_type() -> None:
+    result = _analyze(
+        """module nested_generic
+
+fn unwrap[T](value: Option[T]) -> T:
+    return value
+
+fn main(value: Option[Int]) -> Int:
+    return unwrap(value)
+"""
+    )
+    assert result.ok, result.diagnostics
