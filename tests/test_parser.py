@@ -513,3 +513,52 @@ def test_tokenizer_reports_invalid_character_coordinates() -> None:
     assert captured.value.column == 1
     assert captured.value.end_line == 2
     assert captured.value.end_column == 2
+
+
+def test_parser_accepts_optional_return_value_and_invariant_free_loop() -> None:
+    source = """module optional_forms
+
+fn partial() -> Int:
+    while true:
+        return
+"""
+    parse_source(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        """module calls
+
+fn invalid(value: Int) -> Int:
+    return helper(value)
+""",
+        """module attributes
+
+fn invalid(value: Int) -> Int:
+    return value.field
+""",
+        """module misplaced_invariant
+
+fn invalid() -> Int:
+    invariant true
+    return 0
+""",
+        """module misplaced_else
+
+fn invalid() -> Int:
+    else:
+        return 0
+    return 1
+""",
+        """module chained_assignment
+
+fn invalid(value: Int) -> Int:
+    value = value = 1
+    return value
+""",
+    ],
+)
+def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
