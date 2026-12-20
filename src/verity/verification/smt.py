@@ -26,6 +26,24 @@ from verity.ir import (
     IRWhile,
     SymbolId,
 )
+from verity.ir_v03_body import (
+    IRV03Binary,
+    IRV03Borrow,
+    IRV03Call,
+    IRV03Compare,
+    IRV03Constructor,
+    IRV03Literal,
+    IRV03Move,
+    IRV03RefinementCheck,
+    IRV03Unary,
+    IRV03Variable,
+    IRV03BodyModule,
+)
+from verity.types import PrimitiveType, RefinementType, TypeExpr
+from verity.verification.wp_v03 import (
+    V03Predicate,
+    generate_weakest_preconditions_v03,
+)
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -50,7 +68,7 @@ class UnsupportedSMTExpression(ValueError):
 @dataclass(frozen=True, slots=True)
 class _Symbol:
     name: str
-    type: VerityType
+    type: VerityType | TypeExpr
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,7 +164,73 @@ def _collect_symbols(function: IRFunction) -> dict[SymbolId, _Symbol]:
     return symbols
 
 
-def _translate_expression(expression: IRExpression, symbols: dict[SymbolId, object], z3, values):
+def _translate_expression(expression: IRExpression | object, symbols: dict[SymbolId, object], z3, values):
+    if isinstance(expression, IRV03Literal):
+        base = expression.type.base if isinstance(expression.type, RefinementType) else expression.type
+        if isinstance(base, PrimitiveType) and base.name == "Int" and type(expression.value) is int:
+            return z3.IntVal(expression.value)
+        if isinstance(base, PrimitiveType) and base.name == "Bool" and type(expression.value) is bool:
+            return z3.BoolVal(expression.value)
+        raise UnsupportedSMTExpression("String and non-primitive v0.3 literals are outside the SMT profile")
+    if isinstance(expression, IRV03Variable):
+        symbol = symbols.get(expression.symbol_id)
+        symbol_type = symbol.type if symbol is not None else expression.type
+        if isinstance(symbol_type, RefinementType):
+            symbol_type = symbol_type.base
+        if not isinstance(symbol_type, PrimitiveType) or symbol_type.name not in {"Int", "Bool"}:
+            raise UnsupportedSMTExpression(
+                f"type {symbol_type!r} is outside the Int/Bool SMT profile"
+            )
+        if expression.symbol_id not in values:
+            name = f"verity_symbol_{expression.symbol_id.value}"
+            values[expression.symbol_id] = (
+                z3.Int(name) if symbol_type.name == "Int" else z3.Bool(name)
+            )
+        return values[expression.symbol_id]
+    if isinstance(expression, IRV03Move):
+        return _translate_expression(
+            IRV03Variable(expression.source_symbol, expression.result_type, expression.span),
+            symbols,
+            z3,
+            values,
+        )
+    if isinstance(expression, IRV03RefinementCheck):
+        return _translate_expression(expression.value, symbols, z3, values)
+    if isinstance(expression, IRV03Unary):
+        operand = _translate_expression(expression.operand, symbols, z3, values)
+        if expression.operator == "-":
+            return -operand
+        if expression.operator == "not":
+            return z3.Not(operand)
+        raise UnsupportedSMTExpression(f"unsupported v0.3 unary operator '{expression.operator}'")
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        left = _translate_expression(expression.left, symbols, z3, values)
+        right = _translate_expression(expression.right, symbols, z3, values)
+        operations = {
+            "+": lambda: left + right,
+            "-": lambda: left - right,
+            "*": lambda: left * right,
+            "//": lambda: left / right,
+            "%": lambda: left % right,
+            "and": lambda: z3.And(left, right),
+            "or": lambda: z3.Or(left, right),
+            "==": lambda: left == right,
+            "!=": lambda: left != right,
+            "<": lambda: left < right,
+            "<=": lambda: left <= right,
+            ">": lambda: left > right,
+            ">=": lambda: left >= right,
+        }
+        operation = operations.get(expression.operator)
+        if operation is None:
+            raise UnsupportedSMTExpression(
+                f"unsupported v0.3 operator '{expression.operator}'"
+            )
+        return operation()
+    if isinstance(expression, (IRV03Borrow, IRV03Call, IRV03Constructor)):
+        raise UnsupportedSMTExpression(
+            f"{type(expression).__name__} is outside the initial v0.3 SMT profile"
+        )
     if isinstance(expression, IRLiteral):
         if expression.type is VerityType.INT and type(expression.value) is int:
             return z3.IntVal(expression.value)
@@ -212,7 +296,7 @@ def _translate_expression(expression: IRExpression, symbols: dict[SymbolId, obje
 def _translate_formula(formula: Formula, symbols: dict[SymbolId, object], z3, values):
     if isinstance(formula, BoolConstant):
         return z3.BoolVal(formula.value)
-    if isinstance(formula, Predicate):
+    if isinstance(formula, (Predicate, V03Predicate)):
         return _translate_expression(formula.expression, symbols, z3, values)
     if isinstance(formula, Negation):
         return z3.Not(_translate_formula(formula.operand, symbols, z3, values))
