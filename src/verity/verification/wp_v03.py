@@ -158,6 +158,7 @@ def _substitute_expression(
 
 @dataclass(frozen=True, slots=True)
 class _CallEvent:
+    arguments: tuple[IRV03Expression, ...]
     requires: tuple[IRV03Expression, ...]
     ensures: tuple[IRV03Expression, ...]
 
@@ -191,7 +192,7 @@ def _prepare_expression(
             contract = instantiate_pure_call_contract_v03(
                 module, call, result_expression=result
             )
-            events.append(_CallEvent(contract.requires, contract.ensures))
+            events.append(_CallEvent(arguments, contract.requires, contract.ensures))
             return result
         if isinstance(node, IRV03Unary):
             return IRV03Unary(
@@ -231,10 +232,13 @@ def _apply_call_events(
     for event in reversed(events):
         requires = _and_v03(
             [
-                _and_v03(
-                    [_defined(item), V03Predicate(item, item.span)], item.span
-                )
-                for item in event.requires
+                *[_defined(item) for item in event.arguments],
+                *[
+                    _and_v03(
+                        [_defined(item), V03Predicate(item, item.span)], item.span
+                    )
+                    for item in event.requires
+                ],
             ],
             event.requires[0].span if event.requires else postcondition.span,
         )
