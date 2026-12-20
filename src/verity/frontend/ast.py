@@ -134,7 +134,7 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
             alias_node = next(
                 (
                     item for item in child.children
-                    if item.kind == "token:NAME" and item.value not in _qualified_name(path_node)
+                    if item.kind == "token:NAME"
                 ),
                 None,
             )
