@@ -13,6 +13,7 @@ from verity.frontend.ast import (
     BinaryExpression,
     BooleanLiteral,
     ComparisonExpression,
+    CallExpression,
     Expression,
     FunctionDeclaration,
     IfStatement,
@@ -77,6 +78,7 @@ class _Analyzer:
         self.diagnostics: list[SemanticDiagnostic] = []
         self.scopes: list[dict[str, _Binding]] = []
         self.return_type: VerityType | str | None = None
+        self.functions: dict[str, FunctionDeclaration] = {}
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -110,6 +112,129 @@ class _Analyzer:
                 )
             )
 
+    @staticmethod
+    def _split_type_label(label: str) -> tuple[str, tuple[str, ...]]:
+        opening = label.find("[")
+        if opening < 0 or not label.endswith("]"):
+            return label, ()
+        name = label[:opening]
+        body = label[opening + 1:-1]
+        depth = 0
+        start = 0
+        parts: list[str] = []
+        for index, character in enumerate(body):
+            if character == "[":
+                depth += 1
+            elif character == "]":
+                depth -= 1
+            elif character == "," and depth == 0:
+                parts.append(body[start:index].strip())
+                start = index + 1
+        parts.append(body[start:].strip())
+        return name, tuple(parts)
+
+    def _match_type_reference(
+        self,
+        reference: TypeReference,
+        actual: VerityType | str,
+        variables: frozenset[str],
+        substitutions: dict[str, VerityType | str],
+    ) -> bool:
+        label = self._type_label(actual)
+        if reference.name in variables:
+            if reference.arguments:
+                return False
+            previous = substitutions.get(reference.name)
+            if previous is None:
+                substitutions[reference.name] = actual
+                return True
+            return self._type_label(previous) == label
+        actual_name, actual_arguments = self._split_type_label(label)
+        if actual_name != reference.name or len(actual_arguments) != len(reference.arguments):
+            return False
+        return all(
+            self._match_type_reference(
+                expected_argument,
+                actual_argument if actual_argument not in _VALUE_TYPES
+                else _VALUE_TYPES[actual_argument],
+                variables,
+                substitutions,
+            )
+            for expected_argument, actual_argument in zip(reference.arguments, actual_arguments)
+        )
+
+    def _instantiate_type_reference(
+        self,
+        reference: TypeReference,
+        substitutions: dict[str, VerityType | str],
+    ) -> VerityType | str:
+        if reference.name in substitutions and not reference.arguments:
+            return substitutions[reference.name]
+        if not reference.arguments:
+            return _VALUE_TYPES.get(reference.name, reference.name)
+        arguments = ", ".join(
+            self._type_label(self._instantiate_type_reference(argument, substitutions))
+            for argument in reference.arguments
+        )
+        return f"{reference.name}[{arguments}]"
+
+    def _call_expression(self, expression: CallExpression) -> VerityType | str | None:
+        function = self.functions.get(expression.name)
+        if function is None:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1024",
+                    f"unknown function '{expression.name}'",
+                    expression.span,
+                )
+            )
+            for argument in expression.arguments:
+                self._typed_expression(argument)
+            return None
+        if len(expression.arguments) != len(function.parameters):
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1025",
+                    f"function '{expression.name}' expects {len(function.parameters)} arguments, "
+                    f"got {len(expression.arguments)}",
+                    expression.span,
+                )
+            )
+        substitutions: dict[str, VerityType | str] = {}
+        variables = frozenset(function.type_parameters)
+        for index, argument in enumerate(expression.arguments):
+            actual = self._typed_expression(argument)
+            if index >= len(function.parameters) or actual is None:
+                continue
+            parameter = function.parameters[index]
+            reference = parameter.type_reference
+            if reference is None:
+                expected = _VALUE_TYPES.get(parameter.type_name, parameter.type_name)
+                compatible = actual == expected
+            else:
+                compatible = self._match_type_reference(
+                    reference, actual, variables, substitutions
+                )
+            if not compatible:
+                expected_label = (
+                    self._reference_label(reference)
+                    if reference is not None
+                    else parameter.type_name
+                )
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1026",
+                        f"argument {index + 1} to '{expression.name}' expects "
+                        f"{expected_label}, got {self._type_label(actual)}",
+                        argument.span,
+                    )
+                )
+        if function.return_type_reference is not None:
+            return self._instantiate_type_reference(
+                function.return_type_reference, substitutions
+            )
+        return _VALUE_TYPES.get(function.return_type, function.return_type)
+
     def _typed_expression(self, expression: Expression) -> VerityType | str | None:
         if isinstance(expression, IntegerLiteral):
             return VerityType.INT
@@ -117,6 +242,8 @@ class _Analyzer:
             return VerityType.STRING
         if isinstance(expression, BooleanLiteral):
             return VerityType.BOOL
+        if isinstance(expression, CallExpression):
+            return self._call_expression(expression)
         if isinstance(expression, NameExpression):
             for scope in reversed(self.scopes):
                 binding = scope.get(expression.name)
@@ -547,6 +674,7 @@ class _Analyzer:
         module = module_from_ast(root)
         self._validate_module_namespace(module)
         self._validate_type_declarations(module)
+        self.functions = {function.name: function for function in module.declarations}
         self._validate_function_signatures(module)
         for imported in module.imports:
             self.diagnostics.append(
