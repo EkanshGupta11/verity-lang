@@ -235,6 +235,60 @@ class _Analyzer:
         self.scopes = []
         self.return_type = None
 
+    @staticmethod
+    def _import_binding(import_node: ASTNode) -> tuple[str, ASTNode] | None:
+        path_node = next(
+            (child for child in import_node.children if child.kind == "qualified_name"),
+            None,
+        )
+        if path_node is None:
+            return None
+        path_parts = [
+            child for child in path_node.children
+            if child.kind == "token:NAME" and child.value is not None
+        ]
+        if not path_parts:
+            return None
+        alias_node = next(
+            (child for child in import_node.children if child.kind == "token:NAME"),
+            None,
+        )
+        if alias_node is not None:
+            return alias_node.value or "", alias_node
+        final_part = path_parts[-1]
+        return final_part.value or "", final_part
+
+    def _validate_module_namespace(self, root: ASTNode) -> None:
+        bindings: dict[str, tuple[str, ASTNode]] = {}
+        for child in root.children:
+            if child.kind == "function_decl" and child.children:
+                name_node = child.children[0]
+                name = name_node.value or ""
+                kind = "function"
+                binding_node = name_node
+            elif child.kind == "import_decl":
+                imported = self._import_binding(child)
+                if imported is None:
+                    continue
+                name, binding_node = imported
+                kind = "import"
+            else:
+                continue
+
+            previous = bindings.get(name)
+            if previous is not None:
+                previous_kind, _ = previous
+                if kind == "function" and previous_kind == "function":
+                    self.error("V1015", f"function '{name}' is already declared", binding_node)
+                else:
+                    self.error(
+                        "V1017",
+                        f"module-level name '{name}' conflicts with an existing {previous_kind}",
+                        binding_node,
+                    )
+            else:
+                bindings[name] = (kind, binding_node)
+
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
             self.error("V1013", "expected a module as the compilation unit", root)
@@ -242,19 +296,13 @@ class _Analyzer:
         module_count = sum(child.kind == "module_decl" for child in root.children)
         if module_count != 1:
             self.error("V1014", "a source file must contain exactly one module declaration", root)
-        functions: dict[str, ASTNode] = {}
+        self._validate_module_namespace(root)
         for child in root.children:
             if child.kind == "import_decl":
                 self.error("V1016", "imports are parsed but not yet resolved by the analyzer", child)
                 continue
-            if child.kind != "function_decl" or not child.children:
-                continue
-            name = child.children[0].value or ""
-            if name in functions:
-                self.error("V1015", f"function '{name}' is already declared", child.children[0])
-            else:
-                functions[name] = child
-            self.function(child)
+            if child.kind == "function_decl" and child.children:
+                self.function(child)
         return SemanticResult(tuple(self.diagnostics))
 
 
