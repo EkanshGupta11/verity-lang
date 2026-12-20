@@ -16,8 +16,9 @@ from verity.ir_v03 import IRFunctionHeaderV03
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
-    IRV03Binding,
     IRV03Binary,
+    IRV03Binding,
+    IRV03BodyModule,
     IRV03Borrow,
     IRV03Call,
     IRV03Compare,
@@ -32,21 +33,12 @@ from verity.ir_v03_body import (
     IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
+    IRV03Statement,
     IRV03Unary,
     IRV03Variable,
     IRV03While,
-    IRV03Statement,
-    IRV03BodyModule,
     validate_body_module,
-)
-from verity.types import (
-    AppliedType,
-    FunctionType,
-    PrimitiveType,
-    RefinementType,
-    TypeExpr,
-    TypeVariable,
-)
+)from verity.types import PrimitiveType, RefinementType, TypeExpr
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
