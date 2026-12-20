@@ -56,6 +56,7 @@ from verity.verification.wp_v03 import (
     generate_weakest_preconditions_v03,
 )
 
+
 class SolverUnavailableError(RuntimeError):
     """Raised when the optional Z3 dependency is not installed."""
 
