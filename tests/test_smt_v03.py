@@ -19,7 +19,7 @@ fn identity(value: Int) -> Int:
     return value
 """
     )
-    assert report.status == "VERIFIED"
+    assert report.status == "VERIFIED", report.to_data()
     assert report.functions[0].status == "VERIFIED"
 
 
@@ -127,7 +127,7 @@ fn unwrap(value: Maybe[Int]) -> Int:
 """
     )
     assert call.status == "VERIFIED"
-    assert match.status == "UNKNOWN"
+    assert match.status == "VERIFIED"
 
 
 def test_v03_z3_keeps_string_theory_unknown() -> None:
