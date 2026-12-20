@@ -243,13 +243,17 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
             symbol_types[symbol] = parameter_type
 
         def expression_type(
-            expr: IRV03Expression, visible: set[SymbolId]
+            expr: IRV03Expression,
+            visible: set[SymbolId],
+            body_symbol_types: dict[SymbolId, TypeExpr] = symbol_types,
+            body_type_variables: frozenset[str] = quantified,
+            current_function: object = function,
         ) -> TypeExpr | None:
             declared_type = (
                 expr.type if isinstance(expr, (IRV03Literal, IRV03Variable))
                 else expr.result_type
             )
-            if not validate_structural_type(declared_type, quantified, expr.span):
+            if not validate_structural_type(declared_type, body_type_variables, expr.span):
                 return None
 
             if isinstance(expr, IRV03Literal):
@@ -276,7 +280,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                         )
                     )
                     return None
-                actual = symbol_types.get(expr.symbol_id)
+                actual = body_symbol_types.get(expr.symbol_id)
                 if actual is None:
                     diagnostics.append(
                         IRV03BodyDiagnostic(
@@ -310,14 +314,14 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             "V3111", "call effect metadata differs from target declaration", expr.span
                         )
                     )
-                if not expr.effects.issubset(function.effects):
+                if not expr.effects.issubset(current_function.effects):
                     diagnostics.append(
                         IRV03BodyDiagnostic(
                             "V3112", "call effects exceed enclosing function effects", expr.span
                         )
                     )
                 for type_argument in expr.type_arguments:
-                    validate_structural_type(type_argument, quantified, expr.span)
+                    validate_structural_type(type_argument, body_type_variables, expr.span)
                 substitutions = dict(zip(target.type_parameters, expr.type_arguments))
                 instantiated_parameters = tuple(
                     substitute_type(item, substitutions) for item in target.parameter_types
@@ -383,11 +387,14 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
         def check_statements(
             statements: tuple[IRV03Statement, ...],
             inherited: set[SymbolId],
+            body_symbol_types: dict[SymbolId, TypeExpr] = symbol_types,
+            body_type_variables: frozenset[str] = quantified,
+            current_function: object = function,
         ) -> None:
             visible = set(inherited)
             for statement in statements:
                 if isinstance(statement, IRV03Binding):
-                    validate_structural_type(statement.type, quantified, statement.span)
+                    validate_structural_type(statement.type, body_type_variables, statement.span)
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3132", statement.type, actual, statement.span)
@@ -399,11 +406,11 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                         )
                     else:
                         visible.add(statement.symbol_id)
-                        symbol_types[statement.symbol_id] = statement.type
+                        body_symbol_types[statement.symbol_id] = statement.type
                 elif isinstance(statement, IRV03Return):
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
-                        report_type_error("V3133", function.result_type, actual, statement.span)
+                        report_type_error("V3133", current_function.result_type, actual, statement.span)
                 elif isinstance(statement, IRV03If):
                     condition_type = expression_type(statement.condition, visible)
                     if condition_type is not None:
@@ -478,7 +485,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                     pattern.binders, constructor.field_types
                                 ):
                                     expected_binder = substitute_type(field_type, substitutions)
-                                    validate_structural_type(binder_type, quantified, pattern.span)
+                                    validate_structural_type(binder_type, body_type_variables, pattern.span)
                                     report_type_error(
                                         "V3135", expected_binder, binder_type, pattern.span
                                     )
@@ -491,7 +498,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                         )
                                     else:
                                         local_scope.add(symbol_id)
-                                        symbol_types[symbol_id] = expected_binder
+                                        body_symbol_types[symbol_id] = expected_binder
                         check_statements(case.body, local_scope)
                     if expected_tags and not wildcard_seen and seen != expected_tags:
                         diagnostics.append(
