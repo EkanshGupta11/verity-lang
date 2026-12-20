@@ -64,6 +64,15 @@ Inspect the validated typed intermediate representation:
 verity ir examples/arithmetic.vpy
 ```
 
+Compile the supported subset to Python, including a manifest and source map:
+
+```bash
+verity compile examples/arithmetic.vpy -o build/arithmetic.py --source-map
+python build/arithmetic.py
+```
+
+The Python backend emits runtime checks for contracts and loop invariants. These checks are not formal proofs; the generated manifest marks the output `UNVERIFIED`.
+
 The analyzer currently checks the supported primitive types, expression operators,
 bindings, assignments, Boolean conditions, contracts, and conservative return paths.
 It does not yet type-check function calls or imports, generate executable code,
