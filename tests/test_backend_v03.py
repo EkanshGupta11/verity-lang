@@ -51,7 +51,7 @@ fn main(value: Int) -> Int:
 """
     )
     assert namespace["main"](7) == 7
-    assert namespace["unwrap"](namespace["__verity_adt"](1, ())) == 0
+    assert namespace["unwrap"](namespace["__verity_adt"](0, ())) == 0
 
 
 def test_generates_contract_and_loop_runtime_checks() -> None:
