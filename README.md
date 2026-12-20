@@ -10,8 +10,8 @@ Verity is an experimental programming-language research project. It aims to comb
 
 - A new indentation-sensitive language with `.vpy` source files.
 - A statically checked core with explicit types and controlled Python FFI boundaries.
-- A typed intermediate representation as the boundary between front-end analysis and verification/code generation (IR v0.2 with deterministic module-local symbol identities now implemented).
-- Hoare-style contracts, verification-condition generation, and SMT solving.
+- A typed intermediate representation as the boundary between front-end analysis and verification/code generation (typed executable IR v0.3 is the default compiler path; v0.2 remains the initial verifier proof profile).
+- Hoare-style contracts, verification-condition generation, and restricted Z3 solving for the documented Int/Bool proof profile.
 - Security properties expressed as specifications and checked against explicit models.
 - Conservative reporting: `UNKNOWN` is never treated as `VERIFIED`.
 
@@ -21,14 +21,14 @@ The project is being developed in small, testable milestones. The first mileston
 
 ## Current prototype
 
-Install the development package and use the syntax or static-analysis command below. See [implementation status](docs/implementation-status.md) for the exact implemented subset.
+Install the development package and use the syntax or static-analysis command below. See [implementation status](docs/implementation-status.md) for the exact implemented subset and current verification boundary.
 
 See:
 - [Language specification](docs/specification/README.md)
 - [Core static semantics v0.1](docs/specification/static-semantics-v0.1.md)
 - [Advanced static semantics v0.2](docs/specification/advanced-static-semantics-v0.2.md)
 - [Ownership, borrowing, and effects model](docs/specification/ownership-effects-v0.1.md)
-- [Verification model v0.1 (design only)](docs/specification/verification-model-v0.1.md)
+- [Verification model v0.1 (restricted Z3 implementation)](docs/specification/verification-model-v0.1.md)
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
 - [Roadmap](docs/roadmap.md)
@@ -51,6 +51,12 @@ Install the development version:
 python -m pip install -e ".[dev]"
 ```
 
+Install the optional Z3 solver integration to use `verity verify`:
+
+```bash
+python -m pip install -e ".[dev,verification]"
+```
+
 Parse a source file without running semantic checks:
 
 ```bash
@@ -63,11 +69,23 @@ Run the current name-resolution and static type checks:
 verity analyze examples/arithmetic.vpy
 ```
 
-Inspect the validated typed intermediate representation:
+Inspect the validated typed intermediate representation (v0.3 by default):
 
 ```bash
 verity ir examples/arithmetic.vpy
 ```
+
+Run the restricted formal verifier:
+
+```bash
+verity verify examples/arithmetic.vpy
+```
+
+The initial proof profile supports only the explicitly modelled Int/Bool IR
+fragment. `VERIFIED` means all generated obligations were discharged;
+`FAILED` includes a solver counterexample; `UNKNOWN` means the theory or
+control flow is unsupported, the solver timed out, or no Z3 installation is
+available. The verifier does not prove generated Python equivalent to Verity.
 
 Compile the supported subset to Python, including a manifest and source map:
 
@@ -78,21 +96,24 @@ python -c "import runpy; ns = runpy.run_path('build/arithmetic.py'); print(ns['n
 
 The Python backend emits runtime checks for contracts and loop invariants. These checks are not formal proofs; the generated manifest marks the output `UNVERIFIED`.
 
-The analyzer now also checks module-local generic function calls, ADT and
-Option/Result constructors, initializer-based local inference, declared effect
-propagation, and exhaustive constructor-pattern matches over closed sum types.
-Refinement predicates are checked for Boolean typing and purity; their use-site
-proof obligations are reported as `UNVERIFIED`, not proved. Imports remain
-unresolved.
+The analyzer and typed IR v0.3 compiler support module-local generic
+functions, generic ADTs, Option/Result constructors, initializer-based local
+inference, declared effect propagation, exhaustive constructor-pattern
+matching, refinements, contracts, loops/invariants, and the supported
+move/borrow/release operations. Refinement obligations remain explicitly
+`UNVERIFIED` until discharged by the formal verifier. Imports and constructs
+outside the documented typed IR subset remain unsupported and fail closed.
 
-The advanced M2 example demonstrates these checks:
+The advanced M2 example demonstrates the implemented type-system subset:
 
 ```bash
 verity analyze examples/advanced_types.vpy
+verity ir examples/advanced_types.vpy
+verity compile examples/advanced_types.vpy -o build/advanced_types.py --source-map
 ```
 
-It should report one unverified refinement obligation. The example is
-intentionally rejected by `verity compile` because IR schema 0.2 cannot yet
-represent ADTs, generic calls, effects, refinements, or match control flow.
-Unsupported constructs fail closed rather than being erased during lowering.
-Passing analysis is not a formal verification or security result.
+The generated Python manifest remains `UNVERIFIED`. The initial `verity
+verify` command uses the restricted v0.2 Int/Bool proof profile, so advanced
+M2 constructs may receive `UNKNOWN` until the M3 verifier is integrated with
+typed IR v0.3. Passing static analysis or runtime checks is not a formal
+verification or security result.
