@@ -1,6 +1,4 @@
-from __future__ import annotations
-
-import pytest
+from __future__ import annotations  # noqa: I001
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
