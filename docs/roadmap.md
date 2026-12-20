@@ -94,34 +94,112 @@ or reject it explicitly; no unsupported type feature may silently degrade to
 
 **Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
 
-## M4 — Python backend
-- [x] Typed core IR and source-preserving IR inspection command.
-- [x] Restricted Python code generation for supported IR.
-- [x] Source maps and build manifest.
-- [ ] Differential tests against reference examples (initial runtime tests exist; broader corpus remains).
-- [ ] Explicit unsupported-feature errors.
+## M4 — Security verification engine
 
-**Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
+**Priority: Critical for Verity's identity**
 
-## M5 — Security semantics
-- [ ] Explicit trust-boundary types.
-- [ ] Taint propagation model.
-- [ ] Sanitizer and sink specifications.
-- [ ] Resource lifecycle analysis.
-- [ ] Filesystem and parameterized-SQL models.
+- [ ] Explicit trust-boundary types, including Untrusted[T] and trusted values.
+- [ ] Taint sources, propagation rules, and path-sensitive taint state.
+- [ ] Information-flow labels and non-interference policy checks.
+- [ ] Declarative sanitizer and sink specifications with verified sanitizer contracts.
+- [ ] Filesystem path-safety model and traversal-resistant APIs.
+- [ ] Parameterized SQL interfaces; reject unsafe query construction.
+- [ ] Resource lifecycle analysis integrated with ownership and effects.
+- [ ] Secret-value tracking and controlled declassification.
+- [ ] Permission and access-control property model.
+- [ ] Security regression corpus with positive and negative cases.
 
-**Exit gate:** each supported security property has a documented threat model, semantics, and conformance tests.
+**Exit gate:** every supported security property has explicit language semantics, a threat model, diagnostics, and adversarial regression tests. An annotation alone is not evidence of enforcement.
 
-## M6 — Assurance and ecosystem
-- [ ] Proof artifact format.
-- [ ] Independent proof checker.
-- [ ] Translation validation research.
-- [ ] Python FFI with declared contracts.
-- [ ] Language Server Protocol implementation (diagnostics, completion, hover, navigation).
-- [x] Editor-neutral CLI diagnostics and documented IDE-independent commands.
-- [ ] Syntax highlighting, formatter, debugger, and editor integrations.
+## M5 — Python interoperability
 
-**Exit gate:** reproducible artifacts and independently checkable evidence for the explicitly supported subset.
+**Priority: Very High**
+
+- [ ] Python module imports and dependency declarations.
+- [ ] Calls to Python functions through typed foreign-function interfaces.
+- [ ] External function contracts with explicit assumptions and guarantees.
+- [ ] Python object interoperability with runtime boundary checks.
+- [ ] Dependency specifications and reproducible external interface metadata.
+- [ ] Distinguish verified Verity code, trusted Python interfaces, and unverified external dependencies.
+- [ ] Prevent arbitrary Python code from being represented as verified.
+
+**Exit gate:** Python dependencies are usable through explicit typed boundaries, and external code never inherits Verity verification status without justified contracts and assumptions.
+
+## M6 — Compiler and execution system
+
+**Priority: Very High**
+
+- [ ] Complete code generation for the supported language and typed IR.
+- [ ] Reliable source maps, runtime error reporting, and .vpy-mapped stack traces.
+- [ ] Dependency resolution and build graph.
+- [ ] Content-addressed build caching and incremental compilation.
+- [ ] Reproducible builds and deterministic compiler artifacts.
+- [ ] Semantics-preserving compiler optimization.
+- [ ] Translation validation between Verity IR and generated Python.
+- [ ] Differential runtime tests against reference semantics.
+- [ ] Explicit unsupported-feature errors; no silent lowering or semantic erasure.
+
+**Exit gate:** supported programs execute with documented semantics, reproducible artifacts, source-level diagnostics, and evidence that generated Python preserves the validated IR behavior.
+
+## M7 — IDE and developer experience
+
+**Priority: Very High**
+
+- [ ] Standalone Language Server Protocol implementation.
+- [ ] Diagnostics, completion, hover documentation, go-to-definition, and find-references.
+- [ ] Verification diagnostics and proof-status integration.
+- [ ] Formatter and syntax-highlighting grammar, including TextMate grammar.
+- [ ] Refactoring support.
+- [ ] Debugger and build/test integration.
+- [ ] Editor-neutral protocol and CLI tests.
+
+**Exit gate:** the same language services work in any LSP-compatible editor; no editor-specific extension is required for core functionality.
+
+## M8 — Testing and quality assurance
+
+**Priority: Critical**
+
+- [ ] Parser and language-specification conformance corpus.
+- [ ] Type-system and malformed-IR tests.
+- [ ] Compiler and backend differential tests.
+- [ ] Verification soundness, SMT regression, and counterexample tests.
+- [ ] Security-analysis adversarial corpus.
+- [ ] Property-based testing and grammar-aware fuzzing.
+- [ ] Cross-platform testing and compatibility matrix.
+- [ ] Performance benchmarks and regression thresholds.
+- [ ] Explicit must-pass and must-fail program suites.
+
+**Exit gate:** CI continuously demonstrates that invalid programs are not incorrectly accepted, supported behavior is stable, and all security/verifier claims are backed by regression evidence.
+
+## M9 — Standard library and package ecosystem
+
+**Priority: High**
+
+- [ ] Standard collections and iteration interfaces.
+- [ ] File and filesystem APIs with path-safety properties.
+- [ ] Networking and serialization interfaces.
+- [ ] Cryptography interfaces with explicit trust and side-effect contracts.
+- [ ] Database interfaces with parameterized query APIs.
+- [ ] Testing framework, logging, and structured error handling.
+- [ ] Package manager, dependency resolution, and lockfiles.
+- [ ] Documentation generation.
+- [ ] Security properties and verification assumptions documented for sensitive APIs.
+
+**Exit gate:** core libraries have stable typed interfaces, documented security properties, and reproducible dependency management.
+
+## M10 — Documentation and release engineering
+
+**Priority: High**
+
+- [ ] Stable language and formal-semantics specifications.
+- [ ] Standard-library and compiler documentation.
+- [ ] Installation instructions and cross-platform packages.
+- [ ] Tutorial series and maintained example projects.
+- [ ] Migration, compatibility, and language-versioning policies.
+- [ ] Alpha, beta, and stable release criteria with release test gates.
+- [ ] Security disclosure and vulnerability-response process.
+
+**Exit gate:** users can install, learn, upgrade, and report vulnerabilities through documented and repeatable processes.
 
 ## Engineering rules
 
