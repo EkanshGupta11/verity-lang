@@ -41,6 +41,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
     IRV03While,
     IRV03WildcardPattern,
+    body_module_v03_to_data,
     validate_body_module,
 )
 
@@ -127,6 +128,35 @@ def _symbols(body: IRV03FunctionBody) -> _FunctionSymbols:
         expression_symbols(clause)
     visit(body.body)
     return _FunctionSymbols({symbol: f"__verity_symbol_{symbol.value}" for symbol in found})
+
+
+def _proof_metadata(module: IRV03BodyModule) -> list[dict[str, object]]:
+    """Preserve refinement obligations in generated, explicitly unverified artifacts."""
+    data = body_module_v03_to_data(module)
+    obligations: list[dict[str, object]] = []
+
+    def visit(value: object, function_id: int) -> None:
+        if isinstance(value, dict):
+            if value.get("kind") == "refinement_check":
+                result_type = value.get("result_type")
+                predicate = result_type.get("predicate") if isinstance(result_type, dict) else None
+                obligations.append({
+                    "function_id": function_id,
+                    "kind": "refinement",
+                    "predicate": predicate,
+                    "value": value.get("value"),
+                    "status": "UNVERIFIED",
+                    "span": value.get("span"),
+                })
+            for child in value.values():
+                visit(child, function_id)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child, function_id)
+
+    for body in data["bodies"]:
+        visit(body, body["function_id"])
+    return obligations
 
 
 class _Emitter:
@@ -459,6 +489,15 @@ class _Emitter:
             "target": "python",
             "verification_status": "UNVERIFIED",
             "backend": "typed-ir-v0.3",
+            "function_effects": [
+                {
+                    "function_id": item.function_id.value,
+                    "name": item.name,
+                    "effects": sorted(item.effects),
+                }
+                for item in self.module.declarations.functions
+            ],
+            "proof_obligations": _proof_metadata(self.module),
         }
         return GeneratedPython(code, tuple(self.source_map), manifest)
 
