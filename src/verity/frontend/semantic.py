@@ -26,6 +26,7 @@ from verity.frontend.ast import (
     Statement,
     StringLiteral,
     TypeReference,
+    VariantConstructor,
     UnaryExpression,
     WhileStatement,
     module_from_ast,
@@ -79,6 +80,9 @@ class _Analyzer:
         self.scopes: list[dict[str, _Binding]] = []
         self.return_type: VerityType | str | None = None
         self.functions: dict[str, FunctionDeclaration] = {}
+        self.constructors: dict[str, tuple[AlgebraicTypeDeclaration, VariantConstructor]] = {}
+        self.type_arities: dict[str, int] = {"Option": 1, "Result": 2}
+        self.function_type_parameters: frozenset[str] = frozenset()
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -180,6 +184,9 @@ class _Analyzer:
     def _call_expression(self, expression: CallExpression) -> VerityType | str | None:
         function = self.functions.get(expression.name)
         if function is None:
+            constructor_type = self._constructor_call(expression)
+            if constructor_type is not None:
+                return constructor_type
             self.diagnostics.append(
                 SemanticDiagnostic(
                     "V1024",
@@ -233,6 +240,78 @@ class _Analyzer:
                 function.return_type_reference, substitutions
             )
         return _VALUE_TYPES.get(function.return_type, function.return_type)
+
+    def _constructor_call(self, expression: CallExpression) -> VerityType | str | None:
+        builtin_specs = {
+            "None": ("Option", ("T",), ()),
+            "Some": ("Option", ("T",), ("T",)),
+            "Ok": ("Result", ("T", "E"), ("T",)),
+            "Err": ("Result", ("T", "E"), ("E",)),
+        }
+        declaration_variant = self.constructors.get(expression.name)
+        if declaration_variant is not None:
+            declaration, variant = declaration_variant
+            parent_name = declaration.name
+            type_parameters = declaration.type_parameters
+            fields = variant.fields
+            field_types = tuple(field.type for field in fields)
+        elif expression.name in builtin_specs:
+            parent_name, type_parameters, builtin_fields = builtin_specs[expression.name]
+            field_types = tuple(
+                TypeReference(name, (), expression.span) for name in builtin_fields
+            )
+        else:
+            return None
+
+        if len(expression.arguments) != len(field_types):
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1028",
+                    f"constructor '{expression.name}' expects {len(field_types)} arguments, "
+                    f"got {len(expression.arguments)}",
+                    expression.span,
+                )
+            )
+
+        substitutions: dict[str, VerityType | str] = {}
+        variables = frozenset(type_parameters)
+        for index, argument in enumerate(expression.arguments):
+            actual = self._typed_expression(argument)
+            if index >= len(field_types) or actual is None:
+                continue
+            expected_reference = field_types[index]
+            if not self._match_type_reference(
+                expected_reference, actual, variables, substitutions
+            ):
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1027",
+                        f"argument {index + 1} to constructor '{expression.name}' "
+                        f"expects {self._reference_label(expected_reference)}, "
+                        f"got {self._type_label(actual)}",
+                        argument.span,
+                    )
+                )
+
+        missing = sorted(set(type_parameters) - set(substitutions))
+        if missing:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1029",
+                    f"cannot infer type parameter(s) {', '.join(missing)} "
+                    f"for constructor '{expression.name}'",
+                    expression.span,
+                )
+            )
+        result_reference = TypeReference(
+            parent_name,
+            tuple(
+                TypeReference(parameter, (), expression.span)
+                for parameter in type_parameters
+            ),
+            expression.span,
+        )
+        return self._instantiate_type_reference(result_reference, substitutions)
 
     def _typed_expression(self, expression: Expression) -> VerityType | str | None:
         if isinstance(expression, IntegerLiteral):
@@ -352,13 +431,22 @@ class _Analyzer:
 
     def statement(self, statement: Statement) -> bool:
         if isinstance(statement, LetStatement):
-            declared = _VALUE_TYPES[statement.type_name]
+            reference = statement.type_reference
+            if reference is not None:
+                self._validate_type_reference(
+                    reference, self.function_type_parameters, self.type_arities
+                )
+                declared: VerityType | str = self._reference_label(reference)
+                declared = _VALUE_TYPES.get(declared, declared)
+            else:
+                declared = _VALUE_TYPES[statement.type_name]
             actual = self._typed_expression(statement.value)
             if actual is not None and declared != actual:
                 self.diagnostics.append(
                     SemanticDiagnostic(
                         "V1006",
-                        f"cannot bind {self._type_label(actual)} expression to {declared.value} variable",
+                        f"cannot bind {self._type_label(actual)} expression to "
+                        f"{self._type_label(declared)} variable",
                         statement.value.span,
                     )
                 )
@@ -454,6 +542,7 @@ class _Analyzer:
 
     def function(self, function: FunctionDeclaration) -> None:
         self.scopes = [{}]
+        self.function_type_parameters = frozenset(function.type_parameters)
         self.return_type = (
             _VALUE_TYPES[function.return_type]
             if function.return_type in _VALUE_TYPES
@@ -502,9 +591,15 @@ class _Analyzer:
             )
         self.scopes = []
         self.return_type = None
+        self.function_type_parameters = frozenset()
 
     def _validate_module_namespace(self, module: ModuleUnit) -> None:
-        value_bindings: dict[str, str] = {}
+        value_bindings: dict[str, str] = {
+            "None": "built-in constructor",
+            "Some": "built-in constructor",
+            "Ok": "built-in constructor",
+            "Err": "built-in constructor",
+        }
         type_bindings: set[str] = {"Int", "Bool", "String", "Option", "Result"}
 
         def add_value(name: str, member_kind: str, span: SourceSpan) -> None:
@@ -674,6 +769,16 @@ class _Analyzer:
         self._validate_module_namespace(module)
         self._validate_type_declarations(module)
         self.functions = {function.name: function for function in module.declarations}
+        self.constructors = {
+            variant.name: (declaration, variant)
+            for declaration in module.type_declarations
+            for variant in declaration.variants
+        }
+        self.type_arities = {"Option": 1, "Result": 2}
+        self.type_arities.update(
+            (declaration.name, len(declaration.type_parameters))
+            for declaration in module.type_declarations
+        )
         self._validate_function_signatures(module)
         for imported in module.imports:
             self.diagnostics.append(
