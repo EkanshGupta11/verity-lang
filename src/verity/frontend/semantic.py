@@ -200,7 +200,7 @@ class _Analyzer:
         self.scopes = [{}]
         name_node = node.children[0]
         parameters = next((child for child in node.children if child.kind == "parameters"), None)
-        return_type_node = next((child for child in node.children if child.kind == "type_name"), None)
+        return_type_node = next((child for child in node.children if child.kind == "type_name" or child.kind in _TYPE_RULES), None)
         self.return_type = self.type_from_node(return_type_node) if return_type_node else None
 
         if parameters:
@@ -212,7 +212,7 @@ class _Analyzer:
                         self.declare(parameter_name, parameter_type, False)
 
         body_start = next(
-            (index + 1 for index, child in enumerate(node.children) if child.kind == "type_name"),
+            (index + 1 for index, child in enumerate(node.children) if child.kind == "type_name" or child.kind in _TYPE_RULES),
             1,
         )
         body_nodes = node.children[body_start:]
