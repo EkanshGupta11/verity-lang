@@ -163,7 +163,7 @@ fn identity(value: Int) -> Int:
     assert artifact["schema"] == "verity-proof-evidence"
     assert artifact["functions"][0]["proof_object"] is None
     assert validation.status == "UNKNOWN"
-    assert "independent proof checking is not implemented" in validation.reason
+    assert "independent mathematical proof checking is not implemented" in validation.reason
 
 
 def test_verify_cli_refuses_to_overwrite_source_with_evidence(
