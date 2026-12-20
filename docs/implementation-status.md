@@ -14,6 +14,7 @@ readiness or a formal soundness proof.
 - Structured compilation-unit view exposing qualified module identity, import paths/aliases, source spans, and top-level function declarations.
 - Deterministic module namespace checks for duplicate functions, import aliases, and import/function collisions.
 - Typed immutable expression nodes for integer/string/Boolean literals, names, unary/binary operators, and comparisons, with source spans; conversion from the parser's transitional generic nodes fails explicitly for unsupported shapes.
+- Primitive expression type checking consumes the typed expression representation; statement/declaration analysis remains on transitional grammar nodes.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Syntax errors expose optional structured one-based source coordinates;
   JSON diagnostics convert available ranges to zero-based line/character
