@@ -87,6 +87,11 @@ readiness or a formal soundness proof.
   inconsistent symbol metadata, immutable assignment targets, and unsupported
   IR schema versions.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
+  IR schema 0.2 also explicitly rejects generic function declarations, function
+  and constructor calls, ADT declarations, non-primitive signatures/local
+  annotations, and declared effects rather than silently erasing them.
+  Initializer-inferred primitive locals are lowered when their type is
+  recoverable from the supported core expression subset.
 - `verity ir <file>` for deterministic typed-IR inspection.
 - `verity compile <file> -o <path>` for Python output, build manifest, and
   optional source map.
