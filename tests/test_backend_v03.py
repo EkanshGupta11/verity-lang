@@ -184,6 +184,9 @@ def test_generates_executable_python_for_option_and_result() -> None:
 fn maybe(value: Int) -> Option[Int]:
     return Some(value)
 
+fn absent() -> Option[Int]:
+    return None()
+
 fn unwrap(value: Option[Int]) -> Int:
     match value:
         case Some(item):
@@ -194,6 +197,9 @@ fn unwrap(value: Option[Int]) -> Int:
 fn success(value: Int) -> Result[Int, String]:
     return Ok(value)
 
+fn failure() -> Result[Int, String]:
+    return Err("failure")
+
 fn result_value(value: Result[Int, String]) -> Int:
     match value:
         case Ok(item):
@@ -203,9 +209,17 @@ fn result_value(value: Result[Int, String]) -> Int:
 
 fn main(value: Int) -> Int:
     return unwrap(maybe(result_value(success(value))))
+
+fn main_absent() -> Int:
+    return unwrap(absent())
+
+fn main_failure() -> Int:
+    return result_value(failure())
 """
     )
     assert namespace["main"](37) == 37
+    assert namespace["main_absent"]() == 0
+    assert namespace["main_failure"]() == 0
 
 
 
