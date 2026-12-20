@@ -27,6 +27,7 @@ from verity.ir_v03_body import (
     IRV03MatchCase,
     IRV03Return,
     IRV03Unary,
+    IRV03While,
     IRV03Variable,
     deserialize_body_module_v03,
     serialize_body_module_v03,
@@ -664,3 +665,52 @@ def test_rejects_assignment_value_type_mismatch() -> None:
         IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
     ))
     assert "V3152" in {item.code for item in validate_body_module(module)}
+
+
+
+def test_validates_loop_condition_invariants_and_round_trips() -> None:
+    from verity.ir_v03_body import deserialize_body_module_v03, serialize_body_module_v03
+
+    loop = IRV03While(
+        IRV03Compare(
+            ">", IRV03Variable(SymbolId(1), INT, SPAN),
+            IRV03Literal(0, INT, SPAN), SPAN,
+        ),
+        (IRV03Compare(
+            ">=", IRV03Variable(SymbolId(1), INT, SPAN),
+            IRV03Literal(0, INT, SPAN), SPAN,
+        ),),
+        (IRV03Assign(
+            SymbolId(1),
+            IRV03Binary(
+                "-", IRV03Variable(SymbolId(1), INT, SPAN),
+                IRV03Literal(1, INT, SPAN), INT, SPAN,
+            ), SPAN,
+        ),),
+        SPAN,
+    )
+    module = _module((
+        IRV03Binding(
+            SymbolId(1), INT, True,
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),
+        loop,
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    ))
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+
+def test_rejects_non_boolean_loop_condition_and_invariant() -> None:
+    loop = IRV03While(
+        IRV03Literal(1, INT, SPAN),
+        (IRV03Literal(0, INT, SPAN),),
+        (),
+        SPAN,
+    )
+    module = _module((
+        loop,
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    codes = {item.code for item in validate_body_module(module)}
+    assert {"V3153", "V3154"} <= codes
