@@ -485,12 +485,12 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     report_type_error(
                         "V3162", expr.result_type.base, actual_value, expr.value.span
                     )
-                if expr.value_symbol in body_defined_symbols:
+                if expr.value_symbol in defined_symbols:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3163", "refinement value symbol identity is reused", expr.span
                     ))
                 else:
-                    body_defined_symbols.add(expr.value_symbol)
+                    defined_symbols.add(expr.value_symbol)
                     body_symbol_types[expr.value_symbol] = expr.result_type.base
                     body_symbol_mutability[expr.value_symbol] = False
                 predicate_scope = set(visible)
@@ -931,6 +931,15 @@ def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
             "arguments": [_body_expression_to_data(item) for item in expr.arguments],
             "result_type": type_to_data(expr.result_type), **common,
         }
+    if isinstance(expr, IRV03RefinementCheck):
+        return {
+            "kind": "refinement_check",
+            "value": _body_expression_to_data(expr.value),
+            "predicate": _body_expression_to_data(expr.predicate),
+            "value_symbol": expr.value_symbol.value,
+            "result_type": type_to_data(expr.result_type),
+            **common,
+        }
     raise TypeError(f"unsupported IR v0.3 expression: {type(expr).__name__}")
 
 
@@ -1124,6 +1133,22 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
             ConstructorId(_body_int(item["constructor_id"], "constructor identity")),
             tuple(_body_expression_from_data(arg) for arg in _body_array(item["arguments"], "constructor arguments")),
             type_from_data(item["result_type"]), span,
+        )
+    if kind == "refinement_check":
+        item = _body_object(
+            value,
+            {"kind", "value", "predicate", "value_symbol", "result_type", "span"},
+            "refinement check",
+        )
+        result_type = type_from_data(item["result_type"])
+        if not isinstance(result_type, RefinementType):
+            raise ValueError("refinement check result type must be a refinement")
+        return IRV03RefinementCheck(
+            _body_expression_from_data(item["value"]),
+            _body_expression_from_data(item["predicate"]),
+            SymbolId(_body_int(item["value_symbol"], "refinement value symbol")),
+            result_type,
+            span,
         )
     raise ValueError(f"unknown IR v0.3 expression kind '{kind}'")
 
