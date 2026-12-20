@@ -1,12 +1,13 @@
 # Verification Model v0.1 — Specification and Partial Implementation
 
-This document defines the first proof fragment for Verity. Structural IR
+This document defines Verity's initial proof fragment. Structural IR
 validation, identity-based expression substitution, definedness-aware
 weakest-precondition generation, a restricted Z3 adapter, counterexample
 extraction, and function-level `VERIFIED` / `FAILED` / `UNKNOWN` reporting
-are implemented for the Int/Bool IR v0.2 subset. Proof certificates and
-independent proof checking are not implemented; generated Python continues to
-be marked `UNVERIFIED`.
+are implemented for the restricted Int/Bool typed executable IR v0.3 profile.
+The legacy v0.2 proof path remains a compatibility profile. Proof certificates
+and independent proof checking are not implemented; generated Python
+continues to be marked `UNVERIFIED`.
 
 The design is deliberately smaller than general-purpose program verification.
 Unsupported theories and incomplete WP fragments remain `UNKNOWN`, never
@@ -64,9 +65,11 @@ Contract and invariant formulas are not assumed total merely because they type
 check. Their definedness is included in the corresponding proof obligations.
 
 Floor division and modulo use mathematical floor semantics, matching Python's
-integer `//` and `%` behavior for negative operands. Division by zero is an
-exceptional execution, not an arbitrary mathematical value. The verifier must
-prove its absence for the supported proof claim.
+integer `//` and `%` behavior for negative operands. The SMT adapter must
+encode this explicitly because SMT integer division/remainder conventions do
+not in general match Python's negative-operand behavior. Division by zero is
+an exceptional execution, not an arbitrary mathematical value. The verifier
+must prove its absence for the supported proof claim.
 
 ## 3. Function contracts
 
@@ -189,7 +192,7 @@ These obligations establish partial correctness, not loop termination.
 
 ## 6. Binding identity is a prerequisite
 
-IR schema v0.2 now assigns a `SymbolId` to each parameter and local
+Typed executable IR v0.3 assigns a `SymbolId` to each parameter and local
 declaration. Every variable reference and assignment carries that identity;
 source spelling is retained for diagnostics and readable IR output. IDs are
 deterministically allocated in source traversal order and are unique within a
@@ -200,7 +203,7 @@ The postcondition pseudo-variable `result` is represented by a distinct
 `IRResult` node rather than a source-name lookup. This prevents it from
 aliasing a parameter or local that happens to have the same spelling.
 
-The v0.2 representation is the prerequisite for capture-free substitution
+The v0.3 representation is the prerequisite for capture-free substitution
 over binding identities. Before WP generation, the verifier must still
 validate the symbol table, ensure every reference resolves to the declared
 identity, and preserve lexical scope and source locations. The IR revision
@@ -214,9 +217,10 @@ be reported as `VERIFIED`.
 
 ## 7. Solver profile and verdicts
 
-The future SMT adapter should support only the explicitly encoded `Int` and
-`Bool` fragment. No solver adapter is currently implemented. It must not silently coerce unsupported strings or future
-types into uninterpreted values.
+The implemented v0.3 SMT adapter supports only explicitly encoded `Int` and
+`Bool` expressions and formulas. It does not silently coerce unsupported
+strings, ADTs, calls, effects, or ownership state into uninterpreted values.
+Unsupported constructs and theories make the function `UNKNOWN`.
 
 Each obligation is a proof query: ask whether its negation is satisfiable.
 
@@ -226,6 +230,12 @@ Each obligation is a proof query: ask whether its negation is satisfiable.
 - `unknown`, timeout, resource exhaustion, or solver error: report
   `UNKNOWN`;
 - unsupported syntax, type, or theory: report `UNKNOWN` with a diagnostic.
+
+The adapter encodes Python floor-division and modulo semantics over SMT
+integers, including negative operands. It treats solver division as a total
+SMT operation only inside a VC that separately proves the source divisor is
+nonzero; this prevents the solver's zero-divisor convention from becoming a
+source-language guarantee.
 
 Reports include source spans, counterexamples, the proof-profile identifier,
 Z3 version, and configured timeout. A missing optional Z3 installation also
