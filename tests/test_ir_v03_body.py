@@ -1,6 +1,8 @@
 # ruff: noqa: I001
 from __future__ import annotations
 
+import pytest
+
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import (
@@ -21,6 +23,8 @@ from verity.ir_v03_body import (
     IRV03MatchCase,
     IRV03Return,
     IRV03Variable,
+    deserialize_body_module_v03,
+    serialize_body_module_v03,
     validate_body_module,
 )
 from verity.types import INT, STRING, AppliedType, TypeConstructorInfo
@@ -246,3 +250,39 @@ def test_rejects_match_cases_after_wildcard() -> None:
         _module((match,), AppliedType("Maybe", (INT,)))
     )}
     assert "V3137" in codes
+
+def test_body_module_serialization_is_deterministic_and_round_trips() -> None:
+    module = _module((
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    ))
+    first = serialize_body_module_v03(module)
+    second = serialize_body_module_v03(module)
+    assert first == second
+    assert deserialize_body_module_v03(first) == module
+
+
+def test_body_module_deserializer_rejects_unknown_root_fields() -> None:
+    import json
+
+    module = _module((
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    ))
+    encoded = json.loads(serialize_body_module_v03(module))
+    encoded["unchecked"] = True
+    with pytest.raises(ValueError, match="malformed IR v0.3 body module"):
+        deserialize_body_module_v03(json.dumps(encoded))
+
+
+def test_body_module_deserializer_rejects_duplicate_json_keys() -> None:
+    payload = (
+        '{"schema_version":"0.3-body","schema_version":"0.3-body",'
+        '"declarations":{},"bodies":[]}'
+    )
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        deserialize_body_module_v03(payload)
+
+
+def test_body_module_serializer_refuses_invalid_expression_types() -> None:
+    module = _module((IRV03Return(IRV03Literal(True, INT, SPAN), SPAN),))
+    with pytest.raises(ValueError, match="cannot serialize invalid IR v0.3 body"):
+        serialize_body_module_v03(module)
