@@ -706,7 +706,9 @@ class _FunctionLowerer:
                     parameter.span,
                 )
                 alias = self.symbol()
-                self.scopes[0][parameter.name] = _Local(alias, checked_type, False)
+                # Keep source-level parameter references bound to the declared
+                # parameter identity. The prefix binding performs the runtime
+                # refinement check without changing contract/name resolution.
                 parameter_prefix.append(
                     IRV03Binding(alias, checked_type, False, checked, parameter.span)
                 )
