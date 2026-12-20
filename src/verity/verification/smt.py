@@ -8,6 +8,7 @@ theory, solver unknown, timeout, and adapter errors never become proofs.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
@@ -39,7 +40,7 @@ from verity.ir_v03_body import (
     IRV03Unary,
     IRV03Variable,
 )
-from verity.types import PrimitiveType, RefinementType, TypeExpr
+from verity.types import AppliedType, PrimitiveType, RefinementType, TypeConstructorInfo, TypeExpr, substitute_type
 from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.wp import (
     BoolConstant,
@@ -53,6 +54,8 @@ from verity.verification.wp import (
     generate_weakest_preconditions,
 )
 from verity.verification.wp_v03 import (
+    V03ADTField,
+    V03ADTIsConstructor,
     V03Predicate,
     generate_weakest_preconditions_v03,
 )
@@ -70,6 +73,102 @@ class UnsupportedSMTExpression(ValueError):
 class _Symbol:
     name: str
     type: VerityType | TypeExpr
+
+
+@dataclass(frozen=True, slots=True)
+class _ADTConstructorOps:
+    constructor: object
+    recognizer: object
+    accessors: tuple[object, ...]
+
+
+class _ADTContext:
+    """Z3 datatype encoding for finite, non-recursive monomorphic ADT instances."""
+
+    def __init__(self, module: IRV03BodyModule, z3) -> None:
+        self._z3 = z3
+        self._types = {
+            item.name: item for item in module.declarations.type_constructors
+        }
+        self._constructors = module.declarations.data_constructors
+        self._sorts: dict[AppliedType, object] = {}
+        self._operations: dict[tuple[AppliedType, object], _ADTConstructorOps] = {}
+        self._active: set[AppliedType] = set()
+
+    def sort_for(self, type_expr: TypeExpr):
+        if isinstance(type_expr, RefinementType):
+            return self.sort_for(type_expr.base)
+        if isinstance(type_expr, PrimitiveType):
+            if type_expr.name == "Int":
+                return self._z3.IntSort()
+            if type_expr.name == "Bool":
+                return self._z3.BoolSort()
+            raise UnsupportedSMTExpression(
+                f"ADT field type {type_expr.name!r} is outside the Int/Bool profile"
+            )
+        if not isinstance(type_expr, AppliedType):
+            raise UnsupportedSMTExpression(
+                f"unsupported ADT field type {type_expr!r}"
+            )
+        if type_expr in self._sorts:
+            return self._sorts[type_expr]
+        info = self._types.get(type_expr.constructor)
+        if info is None or len(type_expr.arguments) != info.arity:
+            raise UnsupportedSMTExpression(
+                f"unknown or ill-applied ADT type {type_expr!r}"
+            )
+        if type_expr in self._active:
+            raise UnsupportedSMTExpression(
+                f"recursive ADT type {type_expr.constructor!r} is outside the initial proof profile"
+            )
+        headers = tuple(
+            item for item in self._constructors
+            if item.parent_type == type_expr.constructor
+        )
+        if not headers:
+            raise UnsupportedSMTExpression(
+                f"ADT {type_expr.constructor!r} has no declared constructors"
+            )
+        self._active.add(type_expr)
+        substitutions = dict(zip(info.type_parameters, type_expr.arguments))
+        instantiated_fields = tuple(
+            tuple(substitute_type(field, substitutions) for field in header.field_types)
+            for header in headers
+        )
+        digest = hashlib.sha256(repr(type_expr).encode("utf-8")).hexdigest()[:12]
+        datatype = self._z3.Datatype(f"verity_adt_{type_expr.constructor}_{digest}")
+        for header, fields in zip(headers, instantiated_fields):
+            field_sorts = [
+                (f"field_{index}", self.sort_for(field))
+                for index, field in enumerate(fields)
+            ]
+            datatype.declare(
+                f"verity_ctor_{header.constructor_id.value}_{digest}",
+                *field_sorts,
+            )
+        sort = datatype.create()
+        self._sorts[type_expr] = sort
+        for index, (header, fields) in enumerate(zip(headers, instantiated_fields)):
+            self._operations[(type_expr, header.constructor_id)] = _ADTConstructorOps(
+                sort.constructor(index),
+                sort.recognizer(index),
+                tuple(sort.accessor(index, field_index) for field_index in range(len(fields))),
+            )
+        self._active.remove(type_expr)
+        return sort
+
+    def operations(self, type_expr: TypeExpr, constructor_id):
+        if not isinstance(type_expr, AppliedType):
+            raise UnsupportedSMTExpression(
+                f"constructor subject is not an applied ADT type: {type_expr!r}"
+            )
+        self.sort_for(type_expr)
+        result = self._operations.get((type_expr, constructor_id))
+        if result is None:
+            raise UnsupportedSMTExpression(
+                f"constructor identity {constructor_id.value} does not belong to {type_expr!r}"
+            )
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,7 +287,13 @@ def _python_modulo(left, right, z3):
     return left - quotient * right
 
 
-def _translate_expression(expression: IRExpression | object, symbols: dict[SymbolId, object], z3, values):
+def _translate_expression(
+    expression: IRExpression | object,
+    symbols: dict[SymbolId, object],
+    z3,
+    values,
+    adt_context: _ADTContext | None = None,
+):
     if isinstance(expression, IRV03Literal):
         base = expression.type.base if isinstance(expression.type, RefinementType) else expression.type
         if isinstance(base, PrimitiveType) and base.name == "Int" and type(expression.value) is int:
@@ -201,35 +306,75 @@ def _translate_expression(expression: IRExpression | object, symbols: dict[Symbo
         symbol_type = symbol.type if symbol is not None else expression.type
         if isinstance(symbol_type, RefinementType):
             symbol_type = symbol_type.base
-        if not isinstance(symbol_type, PrimitiveType) or symbol_type.name not in {"Int", "Bool"}:
-            raise UnsupportedSMTExpression(
-                f"type {symbol_type!r} is outside the Int/Bool SMT profile"
-            )
-        if expression.symbol_id not in values:
-            name = f"verity_symbol_{expression.symbol_id.value}"
-            values[expression.symbol_id] = (
-                z3.Int(name) if symbol_type.name == "Int" else z3.Bool(name)
-            )
-        return values[expression.symbol_id]
+        if isinstance(symbol_type, PrimitiveType) and symbol_type.name in {"Int", "Bool"}:
+            if expression.symbol_id not in values:
+                name = f"verity_symbol_{expression.symbol_id.value}"
+                values[expression.symbol_id] = (
+                    z3.Int(name) if symbol_type.name == "Int" else z3.Bool(name)
+                )
+            return values[expression.symbol_id]
+        if isinstance(symbol_type, AppliedType) and adt_context is not None:
+            if expression.symbol_id not in values:
+                values[expression.symbol_id] = z3.Const(
+                    f"verity_symbol_{expression.symbol_id.value}",
+                    adt_context.sort_for(symbol_type),
+                )
+            return values[expression.symbol_id]
+        raise UnsupportedSMTExpression(
+            f"type {symbol_type!r} is outside the Int/Bool/declared-ADT SMT profile"
+        )
     if isinstance(expression, IRV03Move):
         return _translate_expression(
             IRV03Variable(expression.source_symbol, expression.result_type, expression.span),
             symbols,
             z3,
             values,
+            adt_context,
         )
     if isinstance(expression, IRV03RefinementCheck):
-        return _translate_expression(expression.value, symbols, z3, values)
+        return _translate_expression(expression.value, symbols, z3, values, adt_context)
+    if isinstance(expression, V03ADTIsConstructor):
+        if adt_context is None:
+            raise UnsupportedSMTExpression("ADT matching has no datatype context")
+        subject = _translate_expression(
+            expression.subject, symbols, z3, values, adt_context
+        )
+        return adt_context.operations(
+            expression.subject_type, expression.constructor_id
+        ).recognizer(subject)
+    if isinstance(expression, V03ADTField):
+        if adt_context is None:
+            raise UnsupportedSMTExpression("ADT field access has no datatype context")
+        subject = _translate_expression(
+            expression.subject, symbols, z3, values, adt_context
+        )
+        operations = adt_context.operations(
+            expression.subject_type, expression.constructor_id
+        )
+        if expression.field_index >= len(operations.accessors):
+            raise UnsupportedSMTExpression("ADT pattern field index is out of range")
+        return operations.accessors[expression.field_index](subject)
+    if isinstance(expression, IRV03Constructor):
+        if adt_context is None:
+            raise UnsupportedSMTExpression("ADT constructor has no datatype context")
+        operations = adt_context.operations(
+            expression.result_type, expression.constructor_id
+        )
+        arguments = [
+            _translate_expression(item, symbols, z3, values, adt_context)
+            for item in expression.arguments
+        ]
+        return operations.constructor(*arguments)
     if isinstance(expression, IRV03Unary):
-        operand = _translate_expression(expression.operand, symbols, z3, values)
+        operand = _translate_expression(expression.operand, symbols, z3, values, adt_context)
         if expression.operator == "-":
             return -operand
         if expression.operator == "not":
             return z3.Not(operand)
         raise UnsupportedSMTExpression(f"unsupported v0.3 unary operator '{expression.operator}'")
     if isinstance(expression, (IRV03Binary, IRV03Compare)):
-        left = _translate_expression(expression.left, symbols, z3, values)
-        right = _translate_expression(expression.right, symbols, z3, values)
+        left = _translate_expression(expression.left, symbols, z3, values, adt_context)
+        right = _translate_expression(expression.right, symbols, z3, values, adt_context)
         operations = {
             "+": lambda: left + right,
             "-": lambda: left - right,
@@ -251,7 +396,7 @@ def _translate_expression(expression: IRExpression | object, symbols: dict[Symbo
                 f"unsupported v0.3 operator '{expression.operator}'"
             )
         return operation()
-    if isinstance(expression, (IRV03Borrow, IRV03Call, IRV03Constructor)):
+    if isinstance(expression, (IRV03Borrow, IRV03Call)):
         raise UnsupportedSMTExpression(
             f"{type(expression).__name__} is outside the initial v0.3 SMT profile"
         )
