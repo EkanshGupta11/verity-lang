@@ -562,3 +562,45 @@ fn invalid(value: Int) -> Int:
 def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        """module late_contract
+
+fn invalid() -> Int:
+    assert true
+    requires true
+    return 0
+""",
+        """module late_invariant
+
+fn invalid() -> Int:
+    while true:
+        return 0
+        invariant true
+    return 1
+""",
+        """module empty_else
+
+fn invalid(flag: Bool) -> Int:
+    if flag:
+        return 1
+    else:
+    return 0
+""",
+        """module multiline_expression
+
+fn invalid() -> Int:
+    return (
+        1
+    )
+""",
+    ],
+)
+def test_parser_rejects_clause_order_empty_else_and_multiline_expression(
+    source: str,
+) -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
