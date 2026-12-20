@@ -48,7 +48,11 @@ Every expression has a definedness predicate `D(e)`:
 
 - literals and resolved variables are defined;
 - unary and ordinary binary operators require their operands to be defined;
+- Boolean formulas require all of their component expressions to be defined;
 - `a // b` and `a % b` additionally require `b != 0`.
+
+Contract and invariant formulas are not assumed total merely because they type
+check. Their definedness is included in the corresponding proof obligations.
 
 Floor division and modulo use mathematical floor semantics, matching Python's
 integer `//` and `%` behavior for negative operands. Division by zero is an
@@ -67,14 +71,17 @@ The special identifier `result` in an `ensures` clause denotes the value
 returned by that particular normal return. It is not a mutable program
 variable. It is unavailable in `requires`.
 
-The function-level proof obligation is:
+The function-level obligations are:
 
 ```text
-P  =>  wp(function_body, Q)
+true  =>  D(P)
+P     =>  wp(function_body, Q)
 ```
 
-where `wp` is the weakest-precondition transformer defined below. A function
-with multiple return sites must establish the postcondition at every site.
+The first obligation ensures that the caller can evaluate the precondition
+itself for every input state. The second proves the body under that
+precondition. A function with multiple return sites must establish the
+postcondition at every site. If a function has no postconditions, `Q = true`.
 
 ## 4. Weakest-precondition rules
 
@@ -85,7 +92,7 @@ Substitution is over resolved binding identities, not source spelling.
 ### Return
 
 ```text
-wp(return e, Q) = D(e) AND Q[result := e]
+wp(return e, Q) = D(e) AND D(Q[result := e]) AND Q[result := e]
 ```
 
 ### Assignment
@@ -146,16 +153,16 @@ while c:
 
 the verifier generates these obligations:
 
-1. **Initiation:** the pre-loop state establishes the invariant.
-   `P_loop => I`
+1. **Initiation:** the pre-loop state establishes a well-defined invariant.
+   `P_loop => D(I) AND I`
 2. **Guard definedness:** evaluating the loop condition is defined whenever
-   the invariant holds. `I => D(c)`
+   the invariant holds. `D(I) AND I => D(c)`
 3. **Preservation:** one body execution from an invariant state with a true
-   guard re-establishes the invariant.
-   `I AND c => wp(body, I)`
+   guard re-establishes a well-defined invariant.
+   `D(I) AND I AND c => wp(body, D(I) AND I)`
 4. **Exit:** an invariant state with a false guard establishes the
    continuation's required condition.
-   `I AND not c => Q`
+   `D(I) AND I AND not c => Q`
 
 For multiple invariant clauses, `I` is their conjunction. Nested loops add
 their own obligations under the path conditions established by the enclosing
