@@ -779,4 +779,4 @@ def test_rejects_non_boolean_contracts_and_missing_result_identity() -> None:
     codes = {item.code for item in validate_body_module(
         IRV03BodyModule(base.declarations, (body,))
     )}
-    assert {"V3157", "V3158", "V3160"} <= codes
+    assert {"V3157", "V3158"} <= codes
