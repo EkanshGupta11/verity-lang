@@ -42,6 +42,14 @@ def _eval_expression(node, environment: Mapping[SymbolId, int | bool], result=No
         return -value if node.operator == "-" else not value
     if isinstance(node, IRBinary):
         left = _eval_expression(node.left, environment, result)
+        if node.operator == "and":
+            return bool(left) and bool(
+                _eval_expression(node.right, environment, result)
+            )
+        if node.operator == "or":
+            return bool(left) or bool(
+                _eval_expression(node.right, environment, result)
+            )
         right = _eval_expression(node.right, environment, result)
         operations = {
             "+": lambda: left + right,
@@ -171,3 +179,23 @@ fn select(flag: Bool, value: Int) -> Int:
         for value in range(-2, 4)
     )
     _check_against_execution(source, inputs)
+
+
+
+def test_wp_matches_short_circuit_definedness_for_and_and_or() -> None:
+    and_source = """module short_circuit_and
+
+fn guarded(flag: Bool) -> Bool:
+    requires not flag
+    ensures result == false
+    return flag and (1 // 0 == 0)
+"""
+    or_source = """module short_circuit_or
+
+fn guarded(flag: Bool) -> Bool:
+    requires flag
+    ensures result == true
+    return flag or (1 // 0 == 0)
+"""
+    _check_against_execution(and_source, ((False,), (True,)))
+    _check_against_execution(or_source, ((False,), (True,)))
