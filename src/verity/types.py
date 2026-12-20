@@ -85,11 +85,27 @@ class TypeConstructorInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class DataConstructorField:
+    name: str
+    type: TypeExpr
+
+
+@dataclass(frozen=True, slots=True)
+class DataConstructorInfo:
+    """A named ADT variant and the types of its positional/named fields."""
+
+    name: str
+    parent_type: str
+    fields: tuple[DataConstructorField, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class TypeEnvironment:
     """Immutable validation context for declared constructors and type variables."""
 
     constructors: tuple[TypeConstructorInfo, ...] = ()
     type_variables: frozenset[str] = frozenset()
+    data_constructors: tuple[DataConstructorInfo, ...] = ()
 
     def __post_init__(self) -> None:
         names = [item.name for item in self.constructors]
@@ -97,11 +113,51 @@ class TypeEnvironment:
             raise TypeAlgebraError("type constructor names must be unique")
         if any(not _IDENTIFIER.fullmatch(item) for item in self.type_variables):
             raise TypeAlgebraError("invalid type variable name")
+        if any(item.name in BUILTIN_CONSTRUCTORS for item in self.constructors):
+            raise TypeAlgebraError("built-in type constructors cannot be redeclared")
+        variant_names = [item.name for item in self.data_constructors]
+        if len(variant_names) != len(set(variant_names)):
+            raise TypeAlgebraError("data constructor names must be unique")
 
     def constructor_map(self) -> dict[str, TypeConstructorInfo]:
         result = dict(BUILTIN_CONSTRUCTORS)
         result.update((item.name, item) for item in self.constructors)
         return result
+
+    def validate(self) -> None:
+        """Validate all declared ADT fields against the complete type environment."""
+        known = self.constructor_map()
+        for variant in self.data_constructors:
+            parent = known.get(variant.parent_type)
+            if parent is None:
+                raise TypeAlgebraError(
+                    f"unknown parent type '{variant.parent_type}' for constructor '{variant.name}'"
+                )
+            if len({field.name for field in variant.fields}) != len(variant.fields):
+                raise TypeAlgebraError(
+                    f"constructor '{variant.name}' has duplicate field names"
+                )
+            for field in variant.fields:
+                validate_type(
+                    field.type,
+                    known,
+                    type_variables=frozenset(parent.type_parameters),
+                )
+
+    def constructor_signature(self, name: str) -> FunctionType:
+        """Return a generic constructor function type, preserving ADT variables."""
+        variant = next(
+            (item for item in self.data_constructors if item.name == name), None
+        )
+        if variant is None:
+            raise TypeAlgebraError(f"unknown data constructor '{name}'")
+        parent = self.constructor_map().get(variant.parent_type)
+        if parent is None:
+            raise TypeAlgebraError(f"unknown parent type '{variant.parent_type}'")
+        result = AppliedType(
+            parent.name, tuple(TypeVariable(item) for item in parent.type_parameters)
+        )
+        return FunctionType(tuple(field.type for field in variant.fields), result)
 
 
 INT = PrimitiveType("Int")
