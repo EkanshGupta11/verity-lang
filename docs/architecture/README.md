@@ -59,7 +59,11 @@ The IR is the semantic boundary between front-end language constructs and later 
 
 IR nodes must preserve source locations. The IR must not silently erase contracts before verification has consumed them.
 
-## 4. Verification subsystem
+## 4. Current typed IR
+
+The initial IR is defined in `src/verity/ir.py` and lowered by `src/verity/ir_lowering.py`. It represents primitive literals and variables, typed unary/binary operations, local bindings, assignments, assertions, returns, conditionals, loops, contracts, parameters, and functions. Each node preserves a source span. Lowering first runs static analysis and refuses programs with diagnostics. Imports and function calls are intentionally unsupported at this stage.
+
+## 5. Verification subsystem
 
 The verifier lowers supported IR paths into verification conditions. The initial formal foundation is Hoare-style reasoning and weakest-precondition calculation for a deliberately small expression and statement subset.
 
@@ -71,11 +75,11 @@ The solver adapter must distinguish:
 
 Solver errors and unsupported constructs must never be interpreted as successful proofs.
 
-## 5. Security analysis
+## 6. Security analysis
 
 Security analysis is a separate pass over typed IR and explicit boundary specifications. It may include taint propagation, effect checking, resource-state analysis, and domain-specific contracts. Each analysis must define its source labels, propagation rules, sinks, sanitizers, and assumptions.
 
-## 6. Back end
+## 7. Back end
 
 The first backend emits Python source and source maps. The backend must reject unsupported IR rather than emit placeholders or silently weaken semantics. Generated artifacts should include:
 - generated Python;
@@ -85,16 +89,16 @@ The first backend emits Python source and source maps. The backend must reject u
 - dependency and external-interface manifest;
 - verification report, when requested.
 
-## 7. Trusted computing base
+## 8. Trusted computing base
 
 The initial TCB includes the parser, type checker, IR lowering, VC generator, solver integration, code generator, CPython, and trusted interface specifications. A small independent proof checker and translation validation are long-term goals, not current guarantees.
 
-## 8. Package boundaries
+## 9. Package boundaries
 
 Suggested implementation packages:
 - `verity.frontend`: lexer, parser, AST, diagnostics;
 - `verity.semantics`: symbols, types, type checker;
-- `verity.ir`: typed IR and lowering;
+- `verity.ir` and `verity.ir_lowering`: typed IR and lowering;
 - `verity.verify`: VC generation, solver adapter, reports;
 - `verity.backend`: Python code generation;
 - `verity.cli`: command-line interface.
