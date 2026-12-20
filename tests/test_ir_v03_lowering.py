@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir_v03_body import IRV03Binding, IRV03Binary, IRV03If, IRV03Return, IRV03Unary, validate_body_module
+from verity.ir_v03_body import IRV03Binding, IRV03Binary, IRV03Compare, IRV03If, IRV03Return, IRV03Unary, validate_body_module
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.types import INT
 
@@ -98,3 +98,17 @@ fn identity(value: Int) -> Int:
 """
     with pytest.raises(IRV03LoweringError, match="ADT declarations"):
         lower_ast_v03(parse_ast(adt))
+
+
+
+def test_lowers_comparisons_for_conditions_and_results() -> None:
+    source = """module comparisons
+
+fn is_positive(value: Int) -> Bool:
+    return value > 0
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    expression = module.bodies[0].body[0].value
+    assert isinstance(expression, IRV03Compare)
+    assert expression.operator == ">"
