@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
 from verity.ir import (
