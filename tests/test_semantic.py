@@ -631,3 +631,42 @@ fn make() -> Result[Int, String]:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_infers_local_binding_type_from_initializer() -> None:
+    result = _analyze(
+        """module local_inference
+
+fn identity[T](value: T) -> T:
+    return value
+
+fn main() -> Int:
+    let answer = identity(42)
+    return answer
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_infers_structural_local_binding_type_from_constructor() -> None:
+    result = _analyze(
+        """module inferred_option
+
+fn main() -> Option[Int]:
+    let answer = Some(42)
+    return answer
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_local_binding_when_initializer_type_cannot_be_inferred() -> None:
+    result = _analyze(
+        """module failed_inference
+
+fn main() -> Int:
+    let answer = absent
+    return 1
+"""
+    )
+    assert any(item.code == "V1001" for item in result.diagnostics)
