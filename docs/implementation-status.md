@@ -34,11 +34,15 @@ readiness or a formal soundness proof.
 - Built-in `Option[T]` and `Result[T, E]` constructor metadata.
 - Generic constructor arity and metadata validation, declared type-variable
   validation, free-variable collection, and recursive simultaneous substitution.
-- Generic ADT source declarations now have typed AST nodes for type parameters,
+- Generic ADT source declarations have typed AST nodes for type parameters,
   variants, named fields, and nested type references. Semantic analysis checks
   duplicate type/constructor/field names, reserved names, unknown type names,
   generic type-variable scope, and type-constructor arity, including recursive
   and mutually recursive ADT references.
+- Source ADT declarations can be converted into a validated structural
+  TypeEnvironment with generic variant constructor signatures. Built-in
+  Option/Result constructors have generic structural signatures; they are not
+  yet available as source expressions or pattern matches.
 - Generic function signatures, constructor-call expressions, and refinement
   proof checking are not yet implemented.
 
