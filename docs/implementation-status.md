@@ -114,12 +114,15 @@ readiness or a formal soundness proof.
   verification, or generate executable Python.
   Executable-body nodes now have strict deterministic JSON serialization and
   deserialization, including duplicate-key rejection and full post-decode
-  invariant validation. A separate source-to-v0.3 lowering entry point now
+  invariant validation. Typed unary, arithmetic/Boolean binary, and primitive
+  comparison expression nodes are validated recursively and round-trip through
+  the strict body serializer. A separate source-to-v0.3 lowering entry point
   integrates semantic validation and lowers a deliberately narrow primitive
-  subset (primitive signatures, literal/name expressions, local bindings,
-  returns, and conditionals) into validated body IR. It rejects operators,
-  calls, contracts, effects, ADTs, generics, refinements, mutation, loops,
-  assertions, and matches until those constructs are represented faithfully.
+  subset (primitive signatures, literals, names, unary/binary operators,
+  comparisons, local bindings, returns, and conditionals) into validated body
+  IR. It rejects calls, contracts, effects, ADTs, generics, refinements,
+  mutation, loops, assertions, and matches until those constructs are
+  represented faithfully.
   The v0.2 executable IR remains the production lowering path; v0.3 is not yet
   connected to the CLI or Python backend.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
