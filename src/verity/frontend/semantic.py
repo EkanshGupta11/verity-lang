@@ -29,9 +29,9 @@ from verity.frontend.ast import (
     StringLiteral,
     TypeReference,
     UnaryExpression,
-    WildcardPattern,
     VariantConstructor,
     WhileStatement,
+    WildcardPattern,
     module_from_ast,
 )
 
