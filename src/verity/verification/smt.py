@@ -51,6 +51,7 @@ from verity.verification.wp import (
     WPGenerationError,
     generate_weakest_preconditions,
 )
+from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.wp_v03 import (
     V03Predicate,
     generate_weakest_preconditions_v03,
@@ -533,22 +534,59 @@ def verify_body_module_v03(
             "UNKNOWN", reports, timeout_ms=timeout_ms, ir_version="0.3"
         )
 
-    reports: list[VerificationReport] = []
-    for body in module.bodies:
-        header = next(
-            (
-                item
-                for item in module.declarations.functions
-                if item.function_id == body.function_id
-            ),
-            None,
+    try:
+        graph = build_call_graph_v03(module)
+    except ValueError as exc:
+        reports = tuple(
+            VerificationReport(
+                next(
+                    (
+                        header.name
+                        for header in module.declarations.functions
+                        if header.function_id == body.function_id
+                    ),
+                    f"function#{body.function_id.value}",
+                ),
+                "UNKNOWN",
+                False,
+                (),
+                (f"invalid call graph: {exc}",),
+            )
+            for body in module.bodies
         )
-        name = header.name if header is not None else f"function#{body.function_id.value}"
+        return ModuleVerificationReport(
+            "UNKNOWN", reports, solver_version, timeout_ms, "0.3"
+        )
+
+    recursive_ids = {
+        function_id
+        for component in graph.recursive_components
+        for function_id in component
+    }
+    bodies = {item.function_id: item for item in module.bodies}
+    headers = {item.function_id: item for item in module.declarations.functions}
+    reports_by_id: dict[object, VerificationReport] = {}
+    verified_callees = set()
+
+    for function_id in graph.verification_order:
+        body = bodies[function_id]
+        header = headers[function_id]
+        if function_id in recursive_ids:
+            reports_by_id[function_id] = VerificationReport(
+                header.name,
+                "UNKNOWN",
+                False,
+                (),
+                ("recursive call component requires a separate induction rule",),
+            )
+            continue
         try:
-            wp_result = generate_weakest_preconditions_v03(module, body)
+            wp_result = generate_weakest_preconditions_v03(
+                module, body, verified_callees=frozenset(verified_callees)
+            )
         except WPGenerationError as exc:
-            reports.append(
-                VerificationReport(name, "UNKNOWN", False, (), (str(exc),))
+            reports_by_id[function_id] = VerificationReport(
+                header.name, "UNKNOWN", False, (), (str(exc),)
             )
             continue
         symbols = {
@@ -569,15 +607,21 @@ def verify_body_module_v03(
             status = "UNKNOWN"
         else:
             status = "VERIFIED"
-        reports.append(
-            VerificationReport(
-                name,
-                status,
-                wp_result.complete,
-                obligations,
-                tuple(dict.fromkeys(unsupported)),
-            )
+        report = VerificationReport(
+            header.name,
+            status,
+            wp_result.complete,
+            obligations,
+            tuple(dict.fromkeys(unsupported)),
         )
+        reports_by_id[function_id] = report
+        if status == "VERIFIED":
+            verified_callees.add(function_id)
+
+    reports = [
+        reports_by_id[body.function_id]
+        for body in module.bodies
+    ]
     if any(item.status == "FAILED" for item in reports):
         status = "FAILED"
     elif any(item.status == "UNKNOWN" for item in reports):
