@@ -83,3 +83,46 @@ def type_environment_from_module(module: verity.frontend.ast.ModuleUnit) -> veri
 def type_environment_from_ast(root: verity.frontend.ast.ASTNode) -> verity.types.TypeEnvironment:
     """Build a validated type environment from a parser-independent AST."""
     return type_environment_from_module(verity.frontend.ast.module_from_ast(root))
+
+
+def function_types_from_module(
+    module: verity.frontend.ast.ModuleUnit,
+) -> dict[str, verity.types.FunctionType]:
+    """Build validated structural function types for every module declaration.
+
+    Function-local type variables remain universally quantified by name in the
+    returned signatures. Effect annotations are preserved in FunctionType.
+    """
+    environment = type_environment_from_module(module)
+    constructors = environment.constructor_map()
+    signatures: dict[str, verity.types.FunctionType] = {}
+    for declaration in module.declarations:
+        variables = frozenset(declaration.type_parameters)
+        parameter_types = tuple(
+            _convert_reference(parameter.type_reference, variables)
+            for parameter in declaration.parameters
+            if parameter.type_reference is not None
+        )
+        if len(parameter_types) != len(declaration.parameters):
+            raise ValueError(
+                f"function '{declaration.name}' has a parameter without a type reference"
+            )
+        if declaration.return_type_reference is None:
+            raise ValueError(
+                f"function '{declaration.name}' has no return type reference"
+            )
+        result_type = _convert_reference(
+            declaration.return_type_reference, variables
+        )
+        signature = verity.types.FunctionType(
+            parameter_types,
+            result_type,
+            frozenset(declaration.effects),
+        )
+        verity.types.validate_type(
+            signature,
+            constructors,
+            type_variables=variables,
+        )
+        signatures[declaration.name] = signature
+    return signatures
