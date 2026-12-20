@@ -58,6 +58,7 @@ from verity.ir_v03_body import (
     IRV03MatchCase,
     IRV03Borrow,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
@@ -195,6 +196,7 @@ class _FunctionLowerer:
         )
         self.scopes: list[dict[str, _Local]] = [{}]
         self.next_symbol = 0
+        self.moved_symbols: set[SymbolId] = set()
 
     def symbol(self) -> SymbolId:
         result = SymbolId(self.next_symbol)
@@ -267,6 +269,7 @@ class _FunctionLowerer:
                     )
                 owner = self.lookup(expression.arguments[0].name)
                 if expression.name == "move":
+                    self.moved_symbols.add(owner.symbol)
                     return IRV03Move(owner.symbol, owner.type, span), owner.type
                 mutable = expression.name == "borrow_mut"
                 borrow_type = AppliedType("Borrow", (owner.type,))
@@ -484,6 +487,7 @@ class _FunctionLowerer:
                         f"assignment to '{statement.name}' has a mismatched type"
                     )
                 lowered.append(IRV03Assign(local.symbol, value, statement.span))
+                self.moved_symbols.discard(local.symbol)
             elif isinstance(statement, ExpressionStatement):
                 expression = statement.expression
                 if not (
@@ -589,13 +593,28 @@ class _FunctionLowerer:
                 condition, condition_type = self.expression(statement.condition)
                 if condition_type != BOOL:
                     raise IRV03LoweringError("conditional expression must have type Bool")
+                moved_before = set(self.moved_symbols)
                 self.scopes.append({})
                 then_body = self.statements(statement.then_body)
                 self.scopes.pop()
+                then_moved = set(self.moved_symbols)
+                self.moved_symbols.clear()
+                self.moved_symbols.update(moved_before)
                 self.scopes.append({})
                 else_body = self.statements(statement.else_body)
                 self.scopes.pop()
+                else_moved = set(self.moved_symbols)
+                self.moved_symbols.clear()
+                self.moved_symbols.update(then_moved | else_moved)
                 lowered.append(IRV03If(condition, then_body, else_body, statement.span))
+                if then_moved != else_moved:
+                    lowered.append(IRV03OwnershipPhi(
+                        condition,
+                        tuple(sorted(then_moved, key=lambda item: item.value)),
+                        tuple(sorted(else_moved, key=lambda item: item.value)),
+                        tuple(sorted(then_moved | else_moved, key=lambda item: item.value)),
+                        statement.span,
+                    ))
             else:
                 raise IRV03LoweringError(
                     f"statement '{type(statement).__name__}' is not yet representable in IR v0.3"
