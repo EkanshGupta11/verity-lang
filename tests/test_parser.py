@@ -90,7 +90,7 @@ fn add(value: Int) -> Int:
 def test_syntax_error_exposes_structured_source_coordinates() -> None:
     with pytest.raises(VeritySyntaxError) as captured:
         parse_source(
-            "module sample\\n\\nfn broken( -> Int:\\n",
+            "module sample\n\nfn broken( -> Int:\n",
             filename="broken.vpy",
         )
 
@@ -103,7 +103,7 @@ def test_syntax_error_exposes_structured_source_coordinates() -> None:
 
 def test_tab_indentation_error_exposes_structured_source_coordinates() -> None:
     with pytest.raises(VeritySyntaxError) as captured:
-        parse_source("module sample\\n\\nfn broken() -> Int:\\n\\treturn 1\\n")
+        parse_source("module sample\n\nfn broken() -> Int:\n\treturn 1\n")
 
     error = captured.value
     assert error.line == 4
