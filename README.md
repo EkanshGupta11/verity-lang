@@ -43,3 +43,29 @@ Verity is not a replacement for Rust, CPython, a general-purpose theorem prover,
 ## License
 
 The project license is to be selected after reviewing the implementation and dependency licensing.
+
+## Current prototype commands
+
+Install the development version:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+Parse a source file without running semantic checks:
+
+```bash
+verity check examples/arithmetic.vpy
+```
+
+Run the current name-resolution and static type checks:
+
+```bash
+verity analyze examples/arithmetic.vpy
+```
+
+The analyzer currently checks the supported primitive types, expression operators,
+bindings, assignments, Boolean conditions, contracts, and conservative return paths.
+It does not yet type-check function calls or imports, generate executable code,
+prove contracts, or establish security properties. Passing analysis is not a formal
+verification result.
