@@ -30,9 +30,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="parse a .vpy file (syntax only; no type checking or proofs yet)",
     )
     check.add_argument("file", help="path to a Verity source file")
+    check.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
 
     analyze = subparsers.add_parser("analyze", help="run name resolution and static type checks")
     analyze.add_argument("file", help="path to a Verity source file")
+    analyze.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
 
     ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
     ir.add_argument("file", help="path to a Verity source file")
@@ -50,6 +52,54 @@ def _walk(node: ASTNode):
         yield from _walk(child)
 
 
+def _emit_diagnostics(diagnostics, *, filename: str, output_format: str, tool: str) -> None:
+    if output_format == "json":
+        payload = {
+            "schema_version": "1.0",
+            "tool": tool,
+            "source": filename,
+            "diagnostics": [
+                {
+                    "code": diagnostic.code,
+                    "severity": "error",
+                    "message": diagnostic.message,
+                    "range": {
+                        "start": {
+                            "line": diagnostic.span.start_line - 1,
+                            "character": diagnostic.span.start_column - 1,
+                        },
+                        "end": {
+                            "line": diagnostic.span.end_line - 1,
+                            "character": diagnostic.span.end_column - 1,
+                        },
+                    },
+                }
+                for diagnostic in diagnostics
+            ],
+        }
+        print(json.dumps(payload, ensure_ascii=False))
+        return
+    for diagnostic in diagnostics:
+        print(diagnostic.format(filename), file=sys.stderr)
+
+
+def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> None:
+    if output_format == "json":
+        print(json.dumps({
+            "schema_version": "1.0",
+            "tool": "verity",
+            "source": filename,
+            "diagnostics": [{
+                "code": "V0001",
+                "severity": "error",
+                "message": str(exc),
+                "range": None,
+            }],
+        }, ensure_ascii=False))
+    else:
+        print(f"verity: error: {exc}", file=sys.stderr)
+
+
 def main() -> int:
     args = build_parser().parse_args()
     if args.command in {"check", "analyze", "ir", "compile"}:
@@ -58,7 +108,8 @@ def main() -> int:
                 source_text = source_file.read()
             tree = parse_ast(source_text, filename=args.file)
         except (OSError, UnicodeError, VeritySyntaxError) as exc:
-            print(f"verity: error: {exc}", file=sys.stderr)
+            output_format = getattr(args, "diagnostics_format", "text")
+            _emit_parse_error(exc, filename=args.file, output_format=output_format)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
         if args.command in {"ir", "compile"}:
@@ -100,8 +151,12 @@ def main() -> int:
             return 0
         if args.command == "analyze":
             result = analyze_ast(tree)
-            for diagnostic in result.diagnostics:
-                print(diagnostic.format(args.file), file=sys.stderr)
+            _emit_diagnostics(
+                result.diagnostics,
+                filename=args.file,
+                output_format=args.diagnostics_format,
+                tool="verity analyze",
+            )
             if not result.ok:
                 print(f"ANALYSIS FAILED: {len(result.diagnostics)} diagnostic(s)")
                 return 1
