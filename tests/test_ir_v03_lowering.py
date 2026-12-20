@@ -4,6 +4,7 @@ import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.ir_v03_body import (
+    IRV03Assign,
     IRV03Binary,
     IRV03Binding,
     IRV03Compare,
@@ -120,3 +121,44 @@ fn is_positive(value: Int) -> Bool:
     expression = module.bodies[0].body[0].value
     assert isinstance(expression, IRV03Compare)
     assert expression.operator == ">"
+
+
+
+def test_lowers_mutable_assignment_to_original_symbol_identity() -> None:
+    source = """module mutation
+
+fn increment(value: Int) -> Int:
+    var current: Int = value
+    current = current + 1
+    return current
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    binding, assignment, result = module.bodies[0].body
+    assert isinstance(binding, IRV03Binding) and binding.mutable
+    assert isinstance(assignment, IRV03Assign)
+    assert assignment.symbol_id == binding.symbol_id
+    assert isinstance(result, IRV03Return)
+
+
+def test_rejects_assignment_to_immutable_binding_during_semantic_analysis() -> None:
+    source = """module immutable
+
+fn invalid(value: Int) -> Int:
+    let current: Int = value
+    current = 2
+    return current
+"""
+    with pytest.raises(IRV03LoweringError, match="V1007"):
+        lower_ast_v03(parse_ast(source))
+
+
+def test_rejects_assignment_to_parameter() -> None:
+    source = """module parameter
+
+fn invalid(value: Int) -> Int:
+    value = 2
+    return value
+"""
+    with pytest.raises(IRV03LoweringError, match="V1007"):
+        lower_ast_v03(parse_ast(source))
