@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from verity import types
-
 from verity.frontend import ast
 
 
