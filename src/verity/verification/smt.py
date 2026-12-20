@@ -462,22 +462,28 @@ def _translate_expression(
     )
 
 
-def _translate_formula(formula: Formula, symbols: dict[SymbolId, object], z3, values):
+def _translate_formula(
+    formula: Formula,
+    symbols: dict[SymbolId, object],
+    z3,
+    values,
+    adt_context: _ADTContext | None = None,
+):
     if isinstance(formula, BoolConstant):
         return z3.BoolVal(formula.value)
     if isinstance(formula, (Predicate, V03Predicate)):
-        return _translate_expression(formula.expression, symbols, z3, values)
+        return _translate_expression(formula.expression, symbols, z3, values, adt_context)
     if isinstance(formula, Negation):
-        return z3.Not(_translate_formula(formula.operand, symbols, z3, values))
+        return z3.Not(_translate_formula(formula.operand, symbols, z3, values, adt_context))
     if isinstance(formula, Conjunction):
         return z3.And(*(
-            _translate_formula(item, symbols, z3, values)
+            _translate_formula(item, symbols, z3, values, adt_context)
             for item in formula.terms
         ))
     if isinstance(formula, Implication):
         return z3.Implies(
-            _translate_formula(formula.antecedent, symbols, z3, values),
-            _translate_formula(formula.consequent, symbols, z3, values),
+            _translate_formula(formula.antecedent, symbols, z3, values, adt_context),
+            _translate_formula(formula.consequent, symbols, z3, values, adt_context),
         )
     raise UnsupportedSMTExpression(
         f"unsupported formula node '{type(formula).__name__}'"
@@ -505,10 +511,13 @@ def _solve_condition(
     symbols: dict[SymbolId, _Symbol],
     z3,
     timeout_ms: int,
+    adt_context: _ADTContext | None = None,
 ) -> ObligationReport:
     values = {}
     try:
-        formula = _translate_formula(condition.formula, symbols, z3, values)
+        formula = _translate_formula(
+            condition.formula, symbols, z3, values, adt_context
+        )
         solver = z3.Solver()
         solver.set(timeout=timeout_ms, random_seed=0)
         solver.add(z3.Not(formula))
@@ -712,6 +721,7 @@ def verify_body_module_v03(
     headers = {item.function_id: item for item in module.declarations.functions}
     reports_by_id: dict[object, VerificationReport] = {}
     verified_callees = set()
+    adt_context = _ADTContext(module, z3)
 
     for function_id in graph.verification_order:
         body = bodies[function_id]
@@ -739,7 +749,9 @@ def verify_body_module_v03(
             for symbol_id, type_expr in wp_result.symbol_types
         }
         obligations = tuple(
-            _solve_condition(condition, symbols, z3, timeout_ms)
+            _solve_condition(
+                condition, symbols, z3, timeout_ms, adt_context=adt_context
+            )
             for condition in wp_result.conditions
         )
         unsupported = list(wp_result.unsupported)
