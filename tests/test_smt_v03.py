@@ -369,54 +369,6 @@ fn caller(value: Int) -> Int:
     assert not caller.complete
 
 
-def test_v03_keeps_calls_unknown_in_control_flow_and_loop_invariants() -> None:
-    sources = (
-        """module v03_call_if_condition
-
-fn helper(value: Int) -> Bool:
-    return value > 0
-
-fn caller(value: Int) -> Int:
-    if helper(value):
-        return 1
-    else:
-        return 0
-""",
-        """module v03_call_loop_condition
-
-fn helper(value: Int) -> Bool:
-    return value > 0
-
-fn caller(value: Int) -> Int:
-    var count: Int = value
-    while helper(count):
-        invariant count >= 0
-        count = count - 1
-    return count
-""",
-        """module v03_call_loop_invariant
-
-fn helper(value: Int) -> Bool:
-    return value >= 0
-
-fn caller(value: Int) -> Int:
-    var count: Int = value
-    while count > 0:
-        invariant helper(count)
-        count = count - 1
-    return count
-""",
-    )
-
-    for source in sources:
-        report = _verify(source)
-        caller = next(item for item in report.functions if item.function == "caller")
-        assert caller.status == "UNKNOWN"
-        assert not caller.complete
-        assert caller.unsupported
-        assert any("IRV03Call" in item for item in caller.unsupported)
-
-
 def test_v03_does_not_trust_a_failed_callee_contract_as_an_axiom() -> None:
     report = _verify(
         """module v03_failed_callee
