@@ -126,6 +126,14 @@ class IRV03If:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03While:
+    condition: IRV03Expression
+    invariants: tuple[IRV03Expression, ...]
+    body: tuple[IRV03Statement, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03ConstructorPattern:
     constructor_id: ConstructorId
     binders: tuple[tuple[SymbolId, TypeExpr], ...]
@@ -155,7 +163,7 @@ class IRV03Match:
 
 
 IRV03Statement: TypeAlias = (
-    IRV03Binding | IRV03Assign | IRV03Return | IRV03If | IRV03Match
+    IRV03Binding | IRV03Assign | IRV03Return | IRV03If | IRV03While | IRV03Match
 )
 
 
@@ -551,6 +559,17 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     else_returns = check_statements(statement.else_body, set(visible))
                     if then_returns and else_returns:
                         terminated = True
+                elif isinstance(statement, IRV03While):
+                    condition_type = expression_type(statement.condition, visible)
+                    if condition_type is not None:
+                        report_type_error("V3153", PrimitiveType("Bool"), condition_type, statement.condition.span)
+                    for invariant in statement.invariants:
+                        invariant_type = expression_type(invariant, visible)
+                        if invariant_type is not None:
+                            report_type_error("V3154", PrimitiveType("Bool"), invariant_type, invariant.span)
+                    # A loop may execute zero times; its body cannot establish
+                    # definite return for the enclosing function.
+                    check_statements(statement.body, set(visible))
                 elif isinstance(statement, IRV03Match):
                     subject_type = expression_type(statement.subject, visible)
                     seen: set[ConstructorId] = set()
@@ -803,6 +822,13 @@ def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
             "else_body": [_body_statement_to_data(item) for item in statement.else_body],
             "span": span,
         }
+    if isinstance(statement, IRV03While):
+        return {
+            "kind": "while", "condition": _body_expression_to_data(statement.condition),
+            "invariants": [_body_expression_to_data(item) for item in statement.invariants],
+            "body": [_body_statement_to_data(item) for item in statement.body],
+            "span": span,
+        }
     if isinstance(statement, IRV03Match):
         return {
             "kind": "match", "subject": _body_expression_to_data(statement.subject),
@@ -999,6 +1025,14 @@ def _body_statement_from_data(value: object) -> IRV03Statement:
             _body_expression_from_data(item["condition"]),
             tuple(_body_statement_from_data(child) for child in _body_array(item["then_body"], "then body")),
             tuple(_body_statement_from_data(child) for child in _body_array(item["else_body"], "else body")),
+            span,
+        )
+    if kind == "while":
+        item = _body_object(value, {"kind", "condition", "invariants", "body", "span"}, "while statement")
+        return IRV03While(
+            _body_expression_from_data(item["condition"]),
+            tuple(_body_expression_from_data(child) for child in _body_array(item["invariants"], "loop invariants")),
+            tuple(_body_statement_from_data(child) for child in _body_array(item["body"], "loop body")),
             span,
         )
     if kind == "match":
