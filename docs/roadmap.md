@@ -58,27 +58,36 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   machine: unique owners, moves, shared/exclusive borrows, release, and
   non-escaping lexical regions.
 - [x] Add conservative ownership-state forks and exact branch-join/loop
-  back-edge checks; divergent ownership states are rejected until ownership
-  phi nodes are designed.
+  back-edge checks; conditional moves use explicit validated ownership-phi
+  nodes, while borrow states must join exactly.
 - [x] Add source-level `move(name)`, `borrow(name)`, `borrow_mut(name)`, and
   `release(name)` intrinsic checking, including conservative branch/loop
   lifetime rules and rejection of borrow aliasing/escape.
-- [ ] Add ownership-aware executable IR, backend/FFI resource semantics, and
-  ownership-phi support for branch-dependent moves.
+- [x] Add ownership-aware executable IR and Python backend semantics for the
+  supported Verity value model, including moves, borrows, releases, and
+  ownership-phi support for branch-dependent conditional moves. Foreign
+  resource transfer and FFI ownership contracts are M5 interoperability work.
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
   advanced constructs at the IR boundary rather than silently erasing them.
-- [x] Add an additive typed executable-body IR v0.3 prototype with identity-based variables, calls, constructors, bindings, returns, conditionals, ADT match patterns, and an independent structural validator. Full type compatibility, generic substitution, lowering, verifier integration, and backend support remain pending.\n- [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
-  structural local types, refinements, matches, and declared effects; see the
-  [IR v0.3 migration design](architecture/typed-ir-v0.3-design.md).
+- [x] Add typed executable-body IR v0.3 with identity-based variables, calls,
+  constructors, bindings, assignments, returns, conditionals, loops,
+  assertions, contracts, refinements, ownership operations, and ADT match
+  patterns. The independent validator checks structural types, generic
+  instantiation, effects, purity, control flow, and ownership dataflow.
+- [x] Extend typed IR and the Python backend to represent ADTs, generic calls,
+  structural local types, refinements, matches, declared effects, and runtime
+  ownership checks; see the [IR v0.3 migration design](architecture/typed-ir-v0.3-design.md).
 
 **Exit gate:** well-formed types, generic instantiation, refinement predicate
 well-formedness and explicit proof obligations, Option/Result handling, pattern
 coverage, and effect constraints are enforced before code generation.
-Resource-bearing values remain unsupported until ownership-aware executable IR,
-backend/FFI semantics, and complete ownership flow handling exist. The typed IR/backend must either preserve each supported M2 construct
-or reject it explicitly; no unsupported type feature may silently degrade to
-`Any` or unchecked Python behavior.
+Ownership semantics for the supported Verity value model are preserved by the
+source checker, typed IR validator, and Python backend. Foreign resource
+ownership and FFI transfer remain outside M2 and are gated by M5. The typed
+IR/backend must either preserve each supported M2 construct or reject it
+explicitly; no unsupported type feature may silently degrade to `Any` or
+unchecked Python behavior.
 
 ## M3 — Complete formal verification engine
 - [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
