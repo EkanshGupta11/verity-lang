@@ -260,3 +260,12 @@ def test_builtin_option_and_result_constructor_signatures(name, expected) -> Non
 def test_type_environment_requires_named_generic_parameters() -> None:
     with pytest.raises(TypeAlgebraError, match="parameter count must match"):
         TypeEnvironment(constructors=(TypeConstructorInfo("Pair", 2),))
+
+
+
+def test_adt_environment_rejects_builtin_sum_constructor_shadowing() -> None:
+    with pytest.raises(TypeAlgebraError, match="cannot be redeclared"):
+        TypeEnvironment(
+            constructors=(TypeConstructorInfo("Maybe", 0, ()),),
+            data_constructors=(DataConstructorInfo("Some", "Maybe"),),
+        )
