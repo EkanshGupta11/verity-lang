@@ -27,6 +27,7 @@ from verity.ir import (
     IRWhile,
     SymbolId,
 )
+from verity.ir_v03 import ConstructorId, IRConstructorHeaderV03
 from verity.ir_v03_body import (
     IRV03Binary,
     IRV03BodyModule,
@@ -42,9 +43,11 @@ from verity.ir_v03_body import (
 )
 from verity.types import (
     AppliedType,
+    BUILTIN_CONSTRUCTORS,
     PrimitiveType,
     RefinementType,
     TypeExpr,
+    TypeVariable,
     substitute_type,
 )
 from verity.verification.call_graph_v03 import build_call_graph_v03
@@ -93,10 +96,36 @@ class _ADTContext:
 
     def __init__(self, module: IRV03BodyModule, z3) -> None:
         self._z3 = z3
-        self._types = {
-            item.name: item for item in module.declarations.type_constructors
+        self._types = dict(BUILTIN_CONSTRUCTORS)
+        self._types.update(
+            (item.name, item) for item in module.declarations.type_constructors
+        )
+        self._constructors = list(module.declarations.data_constructors)
+        next_constructor_id = max(
+            (item.constructor_id.value for item in self._constructors),
+            default=-1,
+        ) + 1
+        builtin_fields = {
+            "None": ("Option", ()),
+            "Some": ("Option", (TypeVariable("T"),)),
+            "Ok": ("Result", (TypeVariable("T"),)),
+            "Err": ("Result", (TypeVariable("E"),)),
         }
-        self._constructors = module.declarations.data_constructors
+        fallback_span = (
+            module.declarations.functions[0].span
+            if module.declarations.functions
+            else SourceSpan(1, 1, 1, 1, 0, 0)
+        )
+        for offset, (name, (parent_type, fields)) in enumerate(builtin_fields.items()):
+            self._constructors.append(
+                IRConstructorHeaderV03(
+                    ConstructorId(next_constructor_id + offset),
+                    name,
+                    parent_type,
+                    fields,
+                    fallback_span,
+                )
+            )
         self._sorts: dict[AppliedType, object] = {}
         self._operations: dict[tuple[AppliedType, object], _ADTConstructorOps] = {}
         self._active: set[AppliedType] = set()
