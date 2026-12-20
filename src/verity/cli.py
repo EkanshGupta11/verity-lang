@@ -20,6 +20,7 @@ from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.verification.smt import (
     SolverUnavailableError,
+    verify_body_module_v03,
     verify_module,
 )
 
@@ -55,9 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify = subparsers.add_parser(
         "verify",
-        help="verify the restricted Int/Bool proof profile using Z3",
+        help="verify the supported Int/Bool proof profile using Z3",
     )
     verify.add_argument("file", help="path to a Verity source file")
+    verify.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
     verify.add_argument("--timeout-ms", type=int, default=5_000)
     verify.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
     return parser
@@ -172,9 +174,20 @@ def main() -> int:
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
         if args.command == "verify":
             try:
-                module = lower_ast(tree, filename=args.file)
-                report = verify_module(module, timeout_ms=args.timeout_ms)
-            except (IRLoweringError, SolverUnavailableError, ValueError) as exc:
+                if args.ir_version == "0.3":
+                    module = lower_ast_v03(tree)
+                    report = verify_body_module_v03(
+                        module, timeout_ms=args.timeout_ms
+                    )
+                else:
+                    module = lower_ast(tree, filename=args.file)
+                    report = verify_module(module, timeout_ms=args.timeout_ms)
+            except (
+                IRLoweringError,
+                IRV03LoweringError,
+                SolverUnavailableError,
+                ValueError,
+            ) as exc:
                 payload = {
                     "status": "UNKNOWN",
                     "functions": [],
