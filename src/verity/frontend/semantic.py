@@ -167,6 +167,15 @@ class _Analyzer:
             for expected_argument, actual_argument in zip(reference.arguments, actual_arguments)
         )
 
+    @staticmethod
+    def _reference_variables(reference: TypeReference) -> frozenset[str]:
+        return frozenset({reference.name}).union(
+            *(
+                _Analyzer._reference_variables(argument)
+                for argument in reference.arguments
+            )
+        )
+
     def _instantiate_type_reference(
         self,
         reference: TypeReference,
@@ -214,11 +223,21 @@ class _Analyzer:
         substitutions: dict[str, VerityType | str] = {}
         variables = frozenset(function.type_parameters)
         for index, argument in enumerate(expression.arguments):
-            actual = self._typed_expression(argument)
-            if index >= len(function.parameters) or actual is None:
+            if index >= len(function.parameters):
+                self._typed_expression(argument)
                 continue
             parameter = function.parameters[index]
             reference = parameter.type_reference
+            expected_argument: VerityType | str | None = None
+            if reference is not None:
+                required_variables = self._reference_variables(reference) & variables
+                if required_variables <= substitutions.keys():
+                    expected_argument = self._instantiate_type_reference(
+                        reference, substitutions
+                    )
+            actual = self._typed_expression(argument, expected_argument)
+            if actual is None:
+                continue
             if reference is None:
                 expected = _VALUE_TYPES.get(parameter.type_name, parameter.type_name)
                 compatible = actual == expected
