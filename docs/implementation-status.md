@@ -15,7 +15,7 @@ This page distinguishes implemented behavior from design intent.
 - Python code generation keyed by symbol identity, preserving lexical shadowing in generated code.
 - Generated Python includes runtime contract, assertion, and loop-invariant checks; manifests remain explicitly `UNVERIFIED`.
 - Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
-- Verifier-side IR validation that independently checks schema version, unique module identities, visible references, lexical scope, declaration metadata, mutability, expression/statement types, postcondition-result placement, and source spans.
+- Verifier-side IR validation that independently checks schema version, unique module identities, visible references, lexical scope, declaration metadata, mutability, expression/statement types, postcondition-result placement, source spans, unreachable statements, and guaranteed return paths.
 - Simultaneous capture-free expression substitution keyed by SymbolId, with a separate postcondition-result substitution channel and strict replacement type checks.
 - Initial definedness-aware weakest-precondition generator for returns, assignments, initialized declarations, assertions, conditionals, and loops with invariants.
 - Source-located verification conditions for function contracts, precondition definedness, loop-guard definedness, invariant preservation, and loop exit.
