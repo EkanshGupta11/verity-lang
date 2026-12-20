@@ -40,6 +40,31 @@ See:
 - [Editor-independent tooling](docs/tooling/editor-support.md)
 - [Contributing](CONTRIBUTING.md)
 
+## Hello, world
+
+A minimal Verity program is executable today:
+
+```verity
+module hello_world
+
+fn hello() -> String:
+    return "Hello, world!"
+```
+
+Save this as `hello_world.vpy`, then run:
+
+```bash
+verity analyze hello_world.vpy
+verity compile hello_world.vpy -o build/hello_world.py
+python -c "import runpy; print(runpy.run_path('build/hello_world.py')['hello']())"
+```
+
+This prints `Hello, world!`. The example is also kept in
+[`examples/hello_world.vpy`](examples/hello_world.vpy) and exercised by CI.
+The current language does not yet provide a built-in `print` function or a
+standard library; output is performed by the Python host in this example.
+Generated Python is executable but remains marked `UNVERIFIED`.
+
 ## Non-goals for the initial prototype
 
 Verity is not a replacement for Rust, CPython, a general-purpose theorem prover, or a security scanner. It will not claim that arbitrary Python dependencies are verified. Native machine-code generation, full Python compatibility, and automatic proofs of arbitrary programs are out of scope for the initial versions. They remain longer-term research directions with separate acceptance gates, not current capabilities.
