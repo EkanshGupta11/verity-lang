@@ -290,3 +290,18 @@ def test_backend_rejects_symbol_identity_reuse_across_functions() -> None:
     )
     with pytest.raises(CodegenError, match="unique across the module"):
         generate_python(IRModule("sample", (first, second), span))
+
+
+
+def test_postcondition_result_does_not_alias_parameter_named_result() -> None:
+    namespace = _execute(
+        """module result_binding
+
+fn identity(result: Int) -> Int:
+    ensures result > 0
+    return result
+"""
+    )
+    assert namespace["identity"](3) == 3
+    with pytest.raises(AssertionError, match="postcondition"):
+        namespace["identity"](-3)

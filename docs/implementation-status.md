@@ -13,6 +13,7 @@ This page distinguishes implemented behavior from design intent.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved variables, a distinct postcondition-result node, operators, bindings, assignments, control flow, contracts, and functions.
 - Deterministic module-local `SymbolId` allocation for parameters and local declarations; variable references and assignments target identities rather than names.
 - Python code generation keyed by symbol identity, preserving lexical shadowing in generated code.
+- Generated Python includes runtime contract, assertion, and loop-invariant checks; manifests remain explicitly `UNVERIFIED`.
 - Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
@@ -28,7 +29,6 @@ This page distinguishes implemented behavior from design intent.
 ## Not implemented
 
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
-
 - Contract purity checking.
 - Verification-condition generation.
 - SMT integration or proof certificates.

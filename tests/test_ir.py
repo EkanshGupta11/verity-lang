@@ -189,3 +189,22 @@ fn identity(value: Int) -> Int:
     statement = module.functions[0].body[0]
     assert statement.span.start_line == 4
     assert statement.span.start_offset < statement.span.end_offset
+
+
+
+def test_postcondition_result_is_distinct_from_parameter_named_result() -> None:
+    module = lower_ast(
+        parse_ast(
+            """module result_binding
+
+fn identity(result: Int) -> Int:
+    ensures result > 0
+    return result
+"""
+        )
+    )
+    function = module.functions[0]
+    assert isinstance(function.ensures[0].left, IRResult)
+    assert isinstance(function.body[0], IRReturn)
+    assert isinstance(function.body[0].value, IRVariable)
+    assert function.body[0].value.symbol_id == function.parameters[0].symbol_id
