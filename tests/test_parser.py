@@ -109,3 +109,75 @@ def test_tab_indentation_error_exposes_structured_source_coordinates() -> None:
     assert error.column == 1
     assert error.end_line == 4
     assert error.end_column == 2
+
+def test_parser_accepts_import_alias_and_interleaved_declarations() -> None:
+    tree = parse_source(
+        """module sample
+
+import package.math as math
+
+fn first() -> Int:
+    return 1
+
+import package.text
+
+fn second() -> Int:
+    return 2
+"""
+    )
+    kinds = [child.data for child in tree.children if hasattr(child, "data")]
+    assert kinds.count("import_decl") == 2
+    assert kinds.count("function_decl") == 2
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "module sample\\n\\nfn empty() -> Int:\\n",
+        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    if value > 0:\\n        return value\\n",
+        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    while value > 0:\\n        value = value - 1\\n",
+    ],
+)
+def test_rejects_empty_required_suite(source: str) -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
+
+
+def test_parser_accepts_recursive_unary_operators() -> None:
+    parse_source(
+        """module unary
+
+fn negate(value: Int) -> Int:
+    return --value
+"""
+    )
+    parse_source(
+        """module boolean
+
+fn invert(value: Bool) -> Bool:
+    return not not value
+"""
+    )
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["00", "01", "123"],
+)
+def test_integer_literal_lexical_policy(expression: str) -> None:
+    source = f"module numbers\\n\\nfn value() -> Int:\\n    return {expression}\\n"
+    if expression == "123":
+        parse_source(source)
+    else:
+        with pytest.raises(VeritySyntaxError):
+            parse_source(source)
+
+
+def test_parser_rejects_chained_comparison() -> None:
+    source = (
+        "module comparisons\\n\\n"
+        "fn invalid(a: Int, b: Int, c: Int) -> Bool:\\n"
+        "    return a < b < c\\n"
+    )
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
