@@ -46,9 +46,12 @@ readiness or a formal soundness proof.
 - Generic function declarations carry typed type-parameter and structural
   parameter/return references. Semantic analysis validates generic-variable
   scope, reserved/duplicate type parameters, and referenced type-constructor
-  arity; identity-style generic function bodies are type-checked. Generic
-  function calls, inference, and generic ADT constructor expressions remain
-  unimplemented.
+  arity. Function-call expressions are typed against module-local function
+  signatures; generic type variables are instantiated from arguments, repeated
+  variables must agree, nested generic argument types are checked, and the
+  instantiated return type participates in surrounding type checks. This is
+  argument-directed instantiation, not general local type inference. Generic
+  ADT constructor expressions remain unimplemented.
 - Refinement predicate parsing, purity checking, and proof checking are not
   yet implemented.
 
@@ -109,8 +112,9 @@ readiness or a formal soundness proof.
 - SMT solver adapter, proof certificates, counterexample extraction, or
   function-level `VERIFIED` / `FAILED` / `UNKNOWN` verdict reporting.
 - A user-facing CLI command that generates and solves verification conditions.
-- Function-call and import resolution, interprocedural typing, and
-  definite-assignment analysis.
+- Import resolution, interprocedural verification, and definite-assignment
+  analysis. Function calls are currently limited to module-local declared
+  functions and are statically type-checked.
 - Refinement types, algebraic data types, generics, collections, and pattern
   matching.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
