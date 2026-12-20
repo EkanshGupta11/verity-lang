@@ -93,3 +93,20 @@ def test_rejects_non_visible_branch_local_symbol_outside_branch() -> None:
     broken_function = replace(function, body=(*function.body[:-1], escaped_reference))
     diagnostics = validate_ir(replace(module, functions=(broken_function,)))
     assert any(item.code == "V2005" for item in diagnostics)
+
+
+def test_rejects_unreachable_statement_after_return() -> None:
+    module = _module()
+    function = module.functions[0]
+    returned = function.body[-1]
+    broken_function = replace(function, body=(returned, returned))
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2034" for item in diagnostics)
+
+
+def test_rejects_function_with_missing_return_path() -> None:
+    module = _module()
+    function = module.functions[0]
+    broken_function = replace(function, body=())
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2035" for item in diagnostics)
