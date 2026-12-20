@@ -764,7 +764,39 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         ) -> bool:
             visible = set(inherited)
             terminated = False
+            pending_ownership_phi = None
             for statement in statements:
+                if pending_ownership_phi is not None:
+                    if isinstance(statement, IRV03OwnershipPhi):
+                        expected_condition, expected_then, expected_else, expected_merged = pending_ownership_phi
+                        actual_merged = tuple(sorted(
+                            set(statement.then_moved) | set(statement.else_moved),
+                            key=lambda item: item.value,
+                        ))
+                        if (
+                            statement.condition != expected_condition
+                            or statement.then_moved != expected_then
+                            or statement.else_moved != expected_else
+                            or statement.merged_moved != expected_merged
+                            or statement.merged_moved != actual_merged
+                        ):
+                            diagnostics.append(IRV03BodyDiagnostic(
+                                "V3197", "ownership phi does not match branch move states",
+                                statement.span,
+                            ))
+                        pending_ownership_phi = None
+                        continue
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3198", "branch-dependent moves require an ownership phi",
+                        statement.span,
+                    ))
+                    pending_ownership_phi = None
+                elif isinstance(statement, IRV03OwnershipPhi):
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3199", "ownership phi has no preceding branch move join",
+                        statement.span,
+                    ))
+                    continue
                 if terminated:
                     diagnostics.append(
                         IRV03BodyDiagnostic(
