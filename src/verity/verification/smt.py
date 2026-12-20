@@ -471,3 +471,94 @@ def verify_module(
     return ModuleVerificationReport(
         status, reports, solver_version, timeout_ms
     )
+
+
+def verify_body_module_v03(
+    module: IRV03BodyModule,
+    *,
+    timeout_ms: int = 5_000,
+) -> ModuleVerificationReport:
+    """Verify typed IR v0.3 bodies in the initial primitive proof profile."""
+    if type(timeout_ms) is not int or timeout_ms <= 0:
+        raise ValueError("timeout_ms must be a positive integer")
+    if not module.bodies:
+        return ModuleVerificationReport("UNKNOWN", (), timeout_ms=timeout_ms)
+    try:
+        z3 = _load_z3()
+        solver_version = z3.get_version_string()
+    except SolverUnavailableError as exc:
+        reports = tuple(
+            VerificationReport(
+                next(
+                    (
+                        header.name
+                        for header in module.declarations.functions
+                        if header.function_id == body.function_id
+                    ),
+                    f"function#{body.function_id.value}",
+                ),
+                "UNKNOWN",
+                False,
+                (),
+                (str(exc),),
+            )
+            for body in module.bodies
+        )
+        return ModuleVerificationReport(
+            "UNKNOWN", reports, timeout_ms=timeout_ms
+        )
+
+    reports: list[VerificationReport] = []
+    for body in module.bodies:
+        header = next(
+            (
+                item
+                for item in module.declarations.functions
+                if item.function_id == body.function_id
+            ),
+            None,
+        )
+        name = header.name if header is not None else f"function#{body.function_id.value}"
+        try:
+            wp_result = generate_weakest_preconditions_v03(module, body)
+        except WPGenerationError as exc:
+            reports.append(
+                VerificationReport(name, "UNKNOWN", False, (), (str(exc),))
+            )
+            continue
+        symbols = {
+            symbol_id: _Symbol(f"symbol_{symbol_id.value}", type_expr)
+            for symbol_id, type_expr in wp_result.symbol_types
+        }
+        obligations = tuple(
+            _solve_condition(condition, symbols, z3, timeout_ms)
+            for condition in wp_result.conditions
+        )
+        unsupported = list(wp_result.unsupported)
+        if any(item.status == "FAILED" for item in obligations):
+            status = "FAILED"
+        elif (
+            not wp_result.complete
+            or any(item.status == "UNKNOWN" for item in obligations)
+        ):
+            status = "UNKNOWN"
+        else:
+            status = "VERIFIED"
+        reports.append(
+            VerificationReport(
+                name,
+                status,
+                wp_result.complete,
+                obligations,
+                tuple(dict.fromkeys(unsupported)),
+            )
+        )
+    if any(item.status == "FAILED" for item in reports):
+        status = "FAILED"
+    elif any(item.status == "UNKNOWN" for item in reports):
+        status = "UNKNOWN"
+    else:
+        status = "VERIFIED"
+    return ModuleVerificationReport(
+        status, tuple(reports), solver_version, timeout_ms
+    )
