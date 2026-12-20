@@ -96,23 +96,23 @@ class NameExpression:
 @dataclass(frozen=True, slots=True)
 class UnaryExpression:
     operator: str
-    operand: "Expression"
+    operand: Expression
     span: SourceSpan
 
 
 @dataclass(frozen=True, slots=True)
 class BinaryExpression:
     operator: str
-    left: "Expression"
-    right: "Expression"
+    left: Expression
+    right: Expression
     span: SourceSpan
 
 
 @dataclass(frozen=True, slots=True)
 class ComparisonExpression:
     operator: str
-    left: "Expression"
-    right: "Expression"
+    left: Expression
+    right: Expression
     span: SourceSpan
 
 
