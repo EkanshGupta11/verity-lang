@@ -106,7 +106,10 @@ def build_call_graph_v03(module: IRV03BodyModule) -> CallGraphV03:
 
     edges: dict[FunctionId, tuple[FunctionId, ...]] = {}
     for function_id in sorted(ids):
-        calls = _calls_in_statements(bodies[function_id].body)
+        body = bodies[function_id]
+        calls = _calls_in_statements(body.body)
+        for contract_expression in (*body.requires, *body.ensures):
+            calls.update(_calls_in_expression(contract_expression))
         if calls - ids:
             raise ValueError("call graph contains an unknown function identity")
         edges[function_id] = tuple(sorted(calls))
