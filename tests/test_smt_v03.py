@@ -269,3 +269,42 @@ fn negative_modulo() -> Int:
 """
     )
     assert report.status == "VERIFIED"
+
+def test_v03_keeps_calls_unknown_in_all_expression_statement_contexts() -> None:
+    sources = (
+        """module v03_call_binding
+
+fn helper(value: Int) -> Int:
+    ensures result == value + 1
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    let output: Int = helper(value)
+    return output
+""",
+        """module v03_call_assertion
+
+fn helper(value: Int) -> Bool:
+    return value > 0
+
+fn caller(value: Int) -> Int:
+    assert helper(value)
+    return value
+""",
+        """module v03_call_precondition
+
+fn helper(value: Int) -> Bool:
+    return value > 0
+
+fn caller(value: Int) -> Int:
+    requires helper(value)
+    return value
+""",
+    )
+
+    for source in sources:
+        report = _verify(source)
+        caller = next(item for item in report.functions if item.function == "caller")
+        assert caller.status == "UNKNOWN"
+        assert not caller.complete
+        assert any("IRV03Call" in item for item in caller.unsupported)
