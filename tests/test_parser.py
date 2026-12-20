@@ -266,3 +266,67 @@ def test_typed_expression_conversion_rejects_non_expression_nodes() -> None:
     root = parse_ast("module sample\n")
     with pytest.raises(ValueError, match="unsupported expression"):
         expression_from_ast(root)
+
+
+
+def test_module_ast_exposes_typed_function_declarations() -> None:
+    from verity.frontend.ast import (
+        FunctionDeclaration,
+        ParameterDeclaration,
+        ReturnStatement,
+        module_from_ast,
+    )
+
+    module = module_from_ast(
+        parse_ast(
+            """module typed
+
+fn add(left: Int, right: Int) -> Int:
+    requires left >= 0
+    ensures result > left
+    return left + right
+"""
+        )
+    )
+    function = module.declarations[0]
+    assert isinstance(function, FunctionDeclaration)
+    assert function.name == "add"
+    assert function.return_type == "Int"
+    assert function.parameters == (
+        ParameterDeclaration("left", "Int", function.parameters[0].span),
+        ParameterDeclaration("right", "Int", function.parameters[1].span),
+    )
+    assert len(function.requires) == 1
+    assert len(function.ensures) == 1
+    assert isinstance(function.body[0], ReturnStatement)
+
+
+def test_typed_statement_conversion_preserves_nested_control_flow() -> None:
+    from verity.frontend.ast import IfStatement, WhileStatement, module_from_ast
+
+    module = module_from_ast(
+        parse_ast(
+            """module control
+
+fn run(flag: Bool, count: Int) -> Int:
+    if flag:
+        var value: Int = count
+        value = value - 1
+    else:
+        assert count >= 0
+    while count > 0:
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+        )
+    )
+    function = module.declarations[0]
+    branch = function.body[0]
+    loop = function.body[1]
+    assert isinstance(branch, IfStatement)
+    assert len(branch.then_body) == 2
+    assert len(branch.else_body) == 1
+    assert isinstance(loop, WhileStatement)
+    assert len(loop.invariants) == 1
+    assert len(loop.body) == 1
