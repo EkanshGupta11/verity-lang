@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from verity.frontend.parser import parse_ast
 from verity.frontend.ast import SourceSpan
+from verity.frontend.parser import parse_ast
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
