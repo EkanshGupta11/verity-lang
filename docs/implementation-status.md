@@ -228,18 +228,16 @@ positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-M2 now includes source-level generic ADT declarations, generic function
-signatures and calls, ADT and Option/Result constructor typing, contextual
-constructor inference, bounded local inference, structural unification with
-an occurs check, declared effect propagation, exhaustive pattern analysis,
-and refinement predicate checking with explicit UNVERIFIED use-site
-obligations. Source-level ownership intrinsics now enforce moves, shared and
-exclusive borrows, releases, borrow non-aliasing/non-escape, and conservative
-branch/loop lifetime rules; the independent ledger validates exact ownership
-state joins. Resource-bearing operations are still rejected by executable IR
-and backend. The first typed-IR v0.3 header layer preserves structural
-signatures, generic quantifiers, ADT constructor headers, stable identities,
-effects, and deterministic serialization; v0.2 remains the executable path.
-Refinement proof discharge, general semantic inference, ownership-aware IR and
-backend support, and v0.3 executable-body migration remain future work. This
-is not an M2 completion claim.
+M2 now has a typed executable IR v0.3, independent body/type/ownership
+validation, strict deterministic serialization, source lowering, and a Python
+backend wired to the default `verity ir` and `verity compile` commands. The
+supported source subset includes generic ADTs/functions, Option/Result,
+exhaustive constructor matching, refinements, pure contracts, declared
+effects, mutation, loops/invariants, and move/borrow/release operations.
+Ownership analysis forks and joins match/conditional/loop states; branch-
+dependent conditional moves carry validated ownership-phi nodes. Generic
+function and constructor variables are alpha-renamed at call sites to prevent
+capture between independently quantified declarations. Runtime-generated
+Python remains explicitly UNVERIFIED. M2 is still open while the final
+ownership/IR adversarial tests, generic lowering regressions, and complete
+cross-version CI are being closed; no M2 completion claim is made yet.
