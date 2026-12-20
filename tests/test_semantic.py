@@ -581,7 +581,8 @@ def test_rejects_uninferrable_nullary_generic_adt_constructor() -> None:
 type Empty[T] = EmptyValue
 
 fn make() -> Empty[Int]:
-    return EmptyValue()
+    let item = EmptyValue()
+    return item
 """
     )
     assert any(item.code == "V1029" for item in result.diagnostics)
