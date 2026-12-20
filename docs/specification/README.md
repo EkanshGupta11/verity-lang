@@ -134,3 +134,7 @@ A conforming implementation must:
 ## 11. Versioning
 
 Changes to syntax, typing, evaluation, contract interpretation, or verification status semantics require a specification revision and corresponding conformance tests.
+
+## Implemented subset
+
+The behavior currently checked by the prototype is documented in [Core Static Semantics v0.1](static-semantics-v0.1.md). This is an implementation-level subset, not the complete language semantics.
