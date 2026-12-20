@@ -515,13 +515,15 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         IRV03BodyDiagnostic("V3147", "unsupported comparison operator", expr.span)
                     )
                 elif left_type is not None and right_type is not None:
-                    if left_type != right_type:
+                    left_base = left_type.base if isinstance(left_type, RefinementType) else left_type
+                    right_base = right_type.base if isinstance(right_type, RefinementType) else right_type
+                    if left_base != right_base:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
-                                "V3148", "comparison operands must have identical types", expr.span
+                                "V3148", "comparison operands must have identical base types", expr.span
                             )
                         )
-                    elif expr.operator in {"<", "<=", ">", ">="} and left_type not in {
+                    elif expr.operator in {"<", "<=", ">", ">="} and left_base not in {
                         PrimitiveType("Int"), PrimitiveType("String")
                     }:
                         diagnostics.append(
