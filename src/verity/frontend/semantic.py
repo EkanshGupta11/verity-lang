@@ -26,8 +26,8 @@ from verity.frontend.ast import (
     Statement,
     StringLiteral,
     TypeReference,
-    VariantConstructor,
     UnaryExpression,
+    VariantConstructor,
     WhileStatement,
     module_from_ast,
 )
