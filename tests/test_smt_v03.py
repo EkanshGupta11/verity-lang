@@ -16,7 +16,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
 )
 from verity.ir_v03_lowering import lower_ast_v03
-from verity.types import AppliedType, INT, TypeVariable
+from verity.types import INT, AppliedType, TypeVariable
 from verity.verification.smt import verify_body_module_v03
 
 
