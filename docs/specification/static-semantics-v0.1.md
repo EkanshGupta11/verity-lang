@@ -78,7 +78,7 @@ therefore not needed for this subset.
 
 ## Explicit limitations
 
-This pass does not yet validate function calls, imports, module-level symbol
+This pass does not yet validate function calls, resolve imports, perform module-level symbol
 resolution, contract purity, arithmetic overflow, division-by-zero behavior,
 termination, or runtime behavior. It does not generate verification conditions
 and does not prove that contracts hold. A successful analysis is not a proof
