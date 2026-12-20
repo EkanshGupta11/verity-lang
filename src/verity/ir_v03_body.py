@@ -756,6 +756,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             body_symbol_mutability: dict[SymbolId, bool] = symbol_mutability,
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
+            function_span: SourceSpan = function.span,
             body_defined_symbols: set[SymbolId] = defined_symbols,
             moved_state: set[SymbolId] = moved_symbols,
             active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrows,
@@ -1123,7 +1124,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             if pending_ownership_phi is not None:
                 diagnostics.append(IRV03BodyDiagnostic(
                     "V3198", "branch-dependent moves require an ownership phi",
-                    statements[-1].span if statements else function.span,
+                    statements[-1].span if statements else function_span,
                 ))
             return terminated
 
