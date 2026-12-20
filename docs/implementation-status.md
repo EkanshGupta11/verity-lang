@@ -13,11 +13,12 @@ This page distinguishes implemented behavior from design intent.
 - Typed, source-located IR for literals, variables, operators, bindings, assignments, control flow, contracts, and functions.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
+- `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
 - Syntax diagnostics with filename, line, and column.
 - CLI command: `verity check <file>`.
 - Parser and AST tests for functions, contracts, bindings, invalid declarations, tab indentation, and source locations.
 - Semantic tests for name resolution, primitive type rules, mutability, contracts, branch return paths, and diagnostics.
-- CLI tests for successful and failing static analysis.
+- CLI tests for successful/failing static analysis and typed-IR inspection.
 - GitHub Actions test workflow configuration.
 
 ## Not implemented
