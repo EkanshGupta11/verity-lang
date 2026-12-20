@@ -9,6 +9,7 @@ from verity.frontend.ast import (
     AlgebraicTypeDeclaration,
     AssertStatement,
     AssignmentStatement,
+    ExpressionStatement,
     ASTNode,
     BinaryExpression,
     BooleanLiteral,
@@ -818,6 +819,19 @@ class _Analyzer:
         return exhaustive and all_cases_return
 
     def statement(self, statement: Statement) -> bool:
+        if isinstance(statement, ExpressionStatement):
+            if not (
+                isinstance(statement.expression, CallExpression)
+                and statement.expression.name == "release"
+            ):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1068",
+                    "only release(borrow_name) may be used as an expression statement",
+                    statement.span,
+                ))
+            else:
+                self._typed_expression(statement.expression)
+            return False
         if isinstance(statement, MatchStatement):
             return self._match_statement(statement)
         if isinstance(statement, LetStatement):
