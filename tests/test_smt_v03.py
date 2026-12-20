@@ -897,5 +897,11 @@ fn caller(value: Int) -> Int:
 """
     )
     assert report.status == "VERIFIED", [
-        (item.function, item.status, item.unsupported) for item in report.functions
+        (
+            item.function,
+            item.status,
+            item.unsupported,
+            [(ob.kind, ob.status, ob.counterexample, ob.reason) for ob in item.obligations],
+        )
+        for item in report.functions
     ]
