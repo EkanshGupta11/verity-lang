@@ -8,6 +8,7 @@ theory, solver unknown, timeout, and adapter errors never become proofs.
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, replace
 
 from verity.frontend.ast import SourceSpan
@@ -231,6 +232,9 @@ class ObligationReport:
     span: SourceSpan
     counterexample: tuple[tuple[str, int | bool], ...] = ()
     reason: str | None = None
+    formula: dict[str, object] | None = None
+    formula_sha256: str | None = None
+    proof_object: dict[str, object] | None = None
 
     def to_data(self) -> dict[str, object]:
         return {
@@ -239,6 +243,9 @@ class ObligationReport:
             "span": _span_to_data(self.span),
             "counterexample": dict(self.counterexample) if self.counterexample else None,
             "reason": self.reason,
+            "formula": self.formula,
+            "formula_sha256": self.formula_sha256,
+            "proof_object": self.proof_object,
         }
 
 
@@ -559,6 +566,12 @@ def _counterexample(model, values, z3) -> tuple[tuple[str, int | bool], ...]:
     return tuple(result)
 
 
+def _formula_evidence(formula: Formula) -> dict[str, object] | None:
+    if isinstance(formula, BoolConstant):
+        return {"kind": "boolean_constant", "value": formula.value}
+    return None
+
+
 def _solve_condition(
     condition: VerificationCondition,
     symbols: dict[SymbolId, _Symbol],
@@ -576,7 +589,28 @@ def _solve_condition(
         solver.add(z3.Not(formula))
         result = solver.check()
         if result == z3.unsat:
-            return ObligationReport(condition.kind, "VERIFIED", condition.span)
+            formula_data = _formula_evidence(condition.formula)
+            formula_hash = None
+            proof_object = None
+            if formula_data is not None:
+                canonical_formula = json.dumps(
+                    formula_data, sort_keys=True, separators=(",", ":")
+                )
+                formula_hash = hashlib.sha256(
+                    canonical_formula.encode("utf-8")
+                ).hexdigest()
+                proof_object = {
+                    "kind": "boolean-constant",
+                    "formula_sha256": formula_hash,
+                }
+            return ObligationReport(
+                condition.kind,
+                "VERIFIED",
+                condition.span,
+                formula=formula_data,
+                formula_sha256=formula_hash,
+                proof_object=proof_object,
+            )
         if result == z3.sat:
             return ObligationReport(
                 condition.kind,
