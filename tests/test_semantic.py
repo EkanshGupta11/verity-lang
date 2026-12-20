@@ -789,3 +789,140 @@ fn main() -> Int:
 """
     )
     assert any(item.code == "V1034" for item in result.diagnostics)
+
+
+def test_accepts_exhaustive_option_match_and_uses_payload_type() -> None:
+    result = _analyze(
+        """module option_match
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case None():
+            return 0
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_non_exhaustive_option_match() -> None:
+    result = _analyze(
+        """module option_non_exhaustive
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+"""
+    )
+    assert any(item.code == "V1038" for item in result.diagnostics)
+
+
+def test_accepts_exhaustive_result_match() -> None:
+    result = _analyze(
+        """module result_match
+
+fn unwrap(value: Result[Int, String]) -> Int:
+    match value:
+        case Ok(item):
+            return item
+        case Err(message):
+            return 0
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_accepts_exhaustive_generic_adt_match() -> None:
+    result = _analyze(
+        """module list_match
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+
+fn first(value: List[Int]) -> Int:
+    match value:
+        case Nil():
+            return 0
+        case Cons(head, tail):
+            return head
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_wildcard_makes_match_exhaustive() -> None:
+    result = _analyze(
+        """module wildcard_match
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case _:
+            return 0
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_duplicate_match_constructor_cases() -> None:
+    result = _analyze(
+        """module duplicate_match
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case Some(other):
+            return other
+        case None():
+            return 0
+"""
+    )
+    assert any(item.code == "V1036" for item in result.diagnostics)
+
+
+def test_rejects_match_pattern_arity_mismatch() -> None:
+    result = _analyze(
+        """module match_arity
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some():
+            return 0
+        case None():
+            return 0
+"""
+    )
+    assert any(item.code == "V1037" for item in result.diagnostics)
+
+
+def test_rejects_match_on_non_sum_type() -> None:
+    result = _analyze(
+        """module match_primitive
+
+fn unwrap(value: Int) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case _:
+            return 0
+"""
+    )
+    assert any(item.code == "V1035" for item in result.diagnostics)
+
+
+def test_rejects_constructor_case_after_wildcard() -> None:
+    result = _analyze(
+        """module wildcard_unreachable
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case _:
+            return 0
+        case Some(item):
+            return item
+"""
+    )
+    assert any(item.code == "V1036" for item in result.diagnostics)
