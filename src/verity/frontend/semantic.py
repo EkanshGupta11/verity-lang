@@ -20,9 +20,11 @@ from verity.frontend.ast import (
     NameExpression,
     ReturnStatement,
     SourceSpan,
+    Statement,
     StringLiteral,
     UnaryExpression,
     WhileStatement,
+    ModuleUnit,
     module_from_ast,
 )
 
@@ -61,11 +63,6 @@ class _Binding:
     mutable: bool
 
 
-_TYPE_RULES = {
-    "int_type": VerityType.INT,
-    "bool_type": VerityType.BOOL,
-    "string_type": VerityType.STRING,
-}
 _VALUE_TYPES = {
     "Int": VerityType.INT,
     "Bool": VerityType.BOOL,
@@ -81,30 +78,6 @@ class _Analyzer:
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
-
-    def lookup(self, name: str, node: ASTNode) -> _Binding | None:
-        for scope in reversed(self.scopes):
-            if name in scope:
-                return scope[name]
-        self.error("V1001", f"undefined name '{name}'", node)
-        return None
-
-    def declare(self, name_node: ASTNode, value_type: VerityType, mutable: bool) -> None:
-        scope = self.scopes[-1]
-        name = name_node.value or ""
-        if name in scope:
-            self.error("V1002", f"name '{name}' is already declared in this scope", name_node)
-            return
-        scope[name] = _Binding(value_type, mutable)
-
-    def type_from_node(self, node: ASTNode) -> VerityType | None:
-        if node.kind == "type_name" and node.children:
-            return _TYPE_RULES.get(node.children[0].kind)
-        return _TYPE_RULES.get(node.kind)
-
-    def expect(self, actual: VerityType | None, expected: VerityType, node: ASTNode, context: str) -> None:
-        if actual is not None and actual != expected:
-            self.error("V1003", f"{context} requires {expected.value}, got {actual.value}", node)
 
     def expect_at(
         self,
@@ -193,14 +166,6 @@ class _Analyzer:
             return VerityType.BOOL
         return None
 
-    def expression(self, node: ASTNode) -> VerityType | None:
-        try:
-            typed = expression_from_ast(node)
-        except ValueError as exc:
-            self.error("V1018", str(exc), node)
-            return None
-        return self._typed_expression(typed)
-
     def _lookup_typed(self, name: str, span: SourceSpan) -> _Binding | None:
         for scope in reversed(self.scopes):
             if name in scope:
@@ -229,7 +194,7 @@ class _Analyzer:
             return
         scope[name] = _Binding(value_type, mutable)
 
-    def suite(self, statements: tuple) -> bool:
+    def suite(self, statements: tuple[Statement, ...]) -> bool:
         returns = False
         for statement in statements:
             if returns:
@@ -244,7 +209,7 @@ class _Analyzer:
             returns = self.statement(statement)
         return returns
 
-    def statement(self, statement) -> bool:
+    def statement(self, statement: Statement) -> bool:
         if isinstance(statement, LetStatement):
             declared = _VALUE_TYPES[statement.type_name]
             actual = self._typed_expression(statement.value)
@@ -383,7 +348,7 @@ class _Analyzer:
         self.scopes = []
         self.return_type = None
 
-    def _validate_module_namespace(self, module) -> None:
+    def _validate_module_namespace(self, module: ModuleUnit) -> None:
         bindings: dict[str, str] = {}
         for function in module.declarations:
             previous = bindings.get(function.name)
