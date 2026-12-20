@@ -41,7 +41,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
 - [x] Introduce deterministic module-local `SymbolId` identities for parameters and declarations; make references and assignments identity-based.
 - [x] Add verifier-side IR validation for schema version, declaration/reference identity, lexical visibility, metadata consistency, mutability, node types, and source spans.
-- [ ] Add capture-free, binding-identity substitution and shadowing tests.
+- [x] Add simultaneous, capture-free expression substitution over SymbolId identities, with shadowing, non-cascading replacement, type-safety, and result-placeholder tests.
 - [ ] Contract expression typing and purity checks enforced by the verifier.
 - [ ] Weakest-precondition implementation with source-located obligations.
 - [ ] Definedness obligations for floor division and modulo.
