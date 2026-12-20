@@ -1050,3 +1050,49 @@ def test_borrow_handles_cannot_be_copied_into_other_values() -> None:
         )
     )
     assert "V3186" in {item.code for item in validate_body_module(module)}
+
+
+
+def test_borrow_handles_cannot_escape_inside_constructed_adts() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    box_type = AppliedType("Box", (borrow_type,))
+    declarations = IRModuleV03(
+        "borrow_escape",
+        (TypeConstructorInfo("Box", 1, ("T",)),),
+        (
+            IRConstructorHeaderV03(
+                ConstructorId(0), "Wrap", "Box", (borrow_type,), SPAN,
+            ),
+        ),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "leak", (), (INT,), box_type,
+                frozenset(), SPAN,
+            ),
+        ),
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Return(
+                IRV03Constructor(
+                    ConstructorId(0),
+                    (IRV03Variable(SymbolId(1), borrow_type, SPAN),),
+                    box_type,
+                    SPAN,
+                ),
+                SPAN,
+            ),
+        ),
+    )
+    codes = {
+        item.code
+        for item in validate_body_module(IRV03BodyModule(declarations, (body,)))
+    }
+    assert "V3186" in codes
+    assert "V3191" in codes
