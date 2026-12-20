@@ -399,6 +399,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
             function_defined_symbols: set[SymbolId] = defined_symbols,
+            moved_state: set[SymbolId] = moved_state,
+            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrow_state,
+            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owner_state,
+            released_borrow_state: set[SymbolId] = released_borrow_state,
         ) -> TypeExpr | None:
             declared_type = (
                 expr.type if isinstance(expr, (IRV03Literal, IRV03Variable))
@@ -424,15 +428,15 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                 return declared_type
 
             if isinstance(expr, IRV03Variable):
-                if expr.symbol_id in moved_symbols:
+                if expr.symbol_id in moved_state:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3170", "use of a moved value", expr.span
                     ))
-                if expr.symbol_id in released_borrows:
+                if expr.symbol_id in released_borrow_state:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3175", "use of a released borrow handle", expr.span
                     ))
-                if any(active_borrows.get(expr.symbol_id, {}).values()):
+                if any(active_borrow_state.get(expr.symbol_id, {}).values()):
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3176", "owner cannot be accessed while mutably borrowed", expr.span
                     ))
@@ -551,22 +555,22 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         "V3178", "move source is outside lexical scope", expr.span
                     ))
                     return None
-                if expr.source_symbol in moved_symbols:
+                if expr.source_symbol in moved_state:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3170", "cannot move an already moved value", expr.span
                     ))
-                if expr.source_symbol in borrow_owners:
+                if expr.source_symbol in borrow_owner_state:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3179", "borrow handles cannot be moved", expr.span
                     ))
-                if active_borrows.get(expr.source_symbol):
+                if active_borrow_state.get(expr.source_symbol):
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3180", "cannot move a value while it is borrowed", expr.span
                     ))
                 actual = body_symbol_types.get(expr.source_symbol)
                 if actual is not None:
                     report_type_error("V3181", actual, expr.result_type, expr.span)
-                    moved_symbols.add(expr.source_symbol)
+                    moved_state.add(expr.source_symbol)
                 return actual
             if isinstance(expr, IRV03Borrow):
                 if expr.owner_symbol not in visible:
@@ -574,11 +578,11 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         "V3182", "borrow owner is outside lexical scope", expr.span
                     ))
                     return None
-                if expr.owner_symbol in moved_symbols:
+                if expr.owner_symbol in moved_state:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3170", "cannot borrow a moved value", expr.span
                     ))
-                existing = active_borrows.get(expr.owner_symbol, {})
+                existing = active_borrow_state.get(expr.owner_symbol, {})
                 if expr.mutable and existing:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3183", "mutable borrow requires exclusive access", expr.span
@@ -744,6 +748,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
             body_defined_symbols: set[SymbolId] = defined_symbols,
+            moved_state: set[SymbolId] = moved_state,
+            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrow_state,
+            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owner_state,
+            released_borrow_state: set[SymbolId] = released_borrow_state,
         ) -> bool:
             visible = set(inherited)
             terminated = False
@@ -783,8 +791,8 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         body_symbol_mutability[statement.symbol_id] = statement.mutable
                         if isinstance(statement.value, IRV03Borrow):
                             owner = statement.value.owner_symbol
-                            active_borrows.setdefault(owner, {})[statement.symbol_id] = statement.value.mutable
-                            borrow_owners[statement.symbol_id] = (
+                            active_borrow_state.setdefault(owner, {})[statement.symbol_id] = statement.value.mutable
+                            borrow_owner_state[statement.symbol_id] = (
                                 owner, statement.value.mutable
                             )
                 elif isinstance(statement, IRV03Assign):
@@ -797,7 +805,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3151", "assignment targets an immutable binding", statement.span,
                         ))
-                    if active_borrows.get(statement.symbol_id):
+                    if active_borrow_state.get(statement.symbol_id):
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3192", "cannot assign to an owner while it is borrowed", statement.span
                         ))
@@ -805,8 +813,8 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     expected = body_symbol_types.get(statement.symbol_id)
                     if actual is not None and expected is not None:
                         report_type_error("V3152", expected, actual, statement.span)
-                    if statement.symbol_id in moved_symbols and actual is not None:
-                        moved_symbols.discard(statement.symbol_id)
+                    if statement.symbol_id in moved_state and actual is not None:
+                        moved_state.discard(statement.symbol_id)
                 elif isinstance(statement, IRV03Assert):
                     condition_type = expression_type(statement.condition, visible)
                     if condition_type is not None:
@@ -816,24 +824,24 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3188", "release target is outside lexical scope", statement.span
                         ))
-                    record = borrow_owners.get(statement.borrow_symbol)
-                    if record is None or statement.borrow_symbol in released_borrows:
+                    record = borrow_owner_state.get(statement.borrow_symbol)
+                    if record is None or statement.borrow_symbol in released_borrow_state:
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3189", "release target is not a live borrow", statement.span
                         ))
                     else:
                         owner, _mutable = record
-                        owner_active = active_borrows.get(owner, {})
+                        owner_active = active_borrow_state.get(owner, {})
                         owner_active.pop(statement.borrow_symbol, None)
                         if not owner_active:
-                            active_borrows.pop(owner, None)
-                        released_borrows.add(statement.borrow_symbol)
+                            active_borrow_state.pop(owner, None)
+                        released_borrow_state.add(statement.borrow_symbol)
                 elif isinstance(statement, IRV03Return):
-                    if isinstance(statement.value, IRV03Variable) and statement.value.symbol_id in borrow_owners:
+                    if isinstance(statement.value, IRV03Variable) and statement.value.symbol_id in borrow_owner_state:
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3190", "borrow handles cannot escape through returns", statement.span
                         ))
-                    if active_borrows:
+                    if active_borrow_state:
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3191", "function returns with live borrows", statement.span
                         ))
@@ -849,42 +857,42 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                             statement.condition.span,
                         )
                     # Branches fork ownership state and must join exactly for borrows.
-                    moved_before = set(moved_symbols)
-                    borrows_before = {owner: dict(items) for owner, items in active_borrows.items()}
-                    owners_before = dict(borrow_owners)
-                    released_before = set(released_borrows)
+                    moved_before = set(moved_state)
+                    borrows_before = {owner: dict(items) for owner, items in active_borrow_state.items()}
+                    owners_before = dict(borrow_owner_state)
+                    released_before = set(released_borrow_state)
                     then_returns = check_statements(statement.then_body, set(visible))
-                    then_moved = set(moved_symbols)
-                    then_borrows = {owner: dict(items) for owner, items in active_borrows.items()}
-                    then_released = set(released_borrows)
-                    moved_symbols.clear()
-                    moved_symbols.update(moved_before)
-                    active_borrows.clear()
-                    active_borrows.update({owner: dict(items) for owner, items in borrows_before.items()})
-                    borrow_owners.clear()
-                    borrow_owners.update(owners_before)
-                    released_borrows.clear()
-                    released_borrows.update(released_before)
+                    then_moved = set(moved_state)
+                    then_borrows = {owner: dict(items) for owner, items in active_borrow_state.items()}
+                    then_released = set(released_borrow_state)
+                    moved_state.clear()
+                    moved_state.update(moved_before)
+                    active_borrow_state.clear()
+                    active_borrow_state.update({owner: dict(items) for owner, items in borrows_before.items()})
+                    borrow_owner_state.clear()
+                    borrow_owner_state.update(owners_before)
+                    released_borrow_state.clear()
+                    released_borrow_state.update(released_before)
                     else_returns = check_statements(statement.else_body, set(visible))
-                    else_moved = set(moved_symbols)
-                    else_borrows = {owner: dict(items) for owner, items in active_borrows.items()}
-                    else_released = set(released_borrows)
+                    else_moved = set(moved_state)
+                    else_borrows = {owner: dict(items) for owner, items in active_borrow_state.items()}
+                    else_released = set(released_borrow_state)
                     if then_borrows != else_borrows:
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3193", "ownership borrow state differs across conditional branches",
                             statement.span,
                         ))
-                        active_borrows.clear()
-                        active_borrows.update(borrows_before)
+                        active_borrow_state.clear()
+                        active_borrow_state.update(borrows_before)
                     else:
-                        active_borrows.clear()
-                        active_borrows.update(then_borrows)
-                    moved_symbols.clear()
-                    moved_symbols.update(then_moved | else_moved)
-                    borrow_owners.clear()
-                    borrow_owners.update(owners_before)
-                    released_borrows.clear()
-                    released_borrows.update(
+                        active_borrow_state.clear()
+                        active_borrow_state.update(then_borrows)
+                    moved_state.clear()
+                    moved_state.update(then_moved | else_moved)
+                    borrow_owner_state.clear()
+                    borrow_owner_state.update(owners_before)
+                    released_borrow_state.clear()
+                    released_borrow_state.update(
                         released_before | (then_released & else_released)
                     )
                     if then_returns and else_returns:
@@ -899,26 +907,26 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                             report_type_error("V3154", PrimitiveType("Bool"), invariant_type, invariant.span)
                     # A loop may execute zero times; borrows must be restored on
                     # every back-edge, while moves are conservatively joined.
-                    moved_before = set(moved_symbols)
-                    borrows_before = {owner: dict(items) for owner, items in active_borrows.items()}
-                    owners_before = dict(borrow_owners)
-                    released_before = set(released_borrows)
+                    moved_before = set(moved_state)
+                    borrows_before = {owner: dict(items) for owner, items in active_borrow_state.items()}
+                    owners_before = dict(borrow_owner_state)
+                    released_before = set(released_borrow_state)
                     check_statements(statement.body, set(visible))
-                    moved_after = set(moved_symbols)
-                    borrows_after = {owner: dict(items) for owner, items in active_borrows.items()}
+                    moved_after = set(moved_state)
+                    borrows_after = {owner: dict(items) for owner, items in active_borrow_state.items()}
                     if borrows_after != borrows_before:
                         diagnostics.append(IRV03BodyDiagnostic(
                             "V3194", "borrow state is not restored on the loop back-edge",
                             statement.span,
                         ))
-                    moved_symbols.clear()
-                    moved_symbols.update(moved_before | moved_after)
-                    active_borrows.clear()
-                    active_borrows.update(borrows_before)
-                    borrow_owners.clear()
-                    borrow_owners.update(owners_before)
-                    released_borrows.clear()
-                    released_borrows.update(released_before)
+                    moved_state.clear()
+                    moved_state.update(moved_before | moved_after)
+                    active_borrow_state.clear()
+                    active_borrow_state.update(borrows_before)
+                    borrow_owner_state.clear()
+                    borrow_owner_state.update(owners_before)
+                    released_borrow_state.clear()
+                    released_borrow_state.update(released_before)
                 elif isinstance(statement, IRV03Match):
                     subject_type = expression_type(statement.subject, visible)
                     seen: set[ConstructorId] = set()
@@ -938,24 +946,24 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                 zip(parent_info.type_parameters, subject_type.arguments)
                             )
                     case_returns: list[bool] = []
-                    moved_before_match = set(moved_symbols)
+                    moved_before_match = set(moved_state)
                     borrows_before_match = {
-                        owner: dict(items) for owner, items in active_borrows.items()
+                        owner: dict(items) for owner, items in active_borrow_state.items()
                     }
-                    owners_before_match = dict(borrow_owners)
-                    released_before_match = set(released_borrows)
+                    owners_before_match = dict(borrow_owner_state)
+                    released_before_match = set(released_borrow_state)
                     case_ownership_states = []
                     for case in statement.cases:
-                        moved_symbols.clear()
-                        moved_symbols.update(moved_before_match)
-                        active_borrows.clear()
-                        active_borrows.update({
+                        moved_state.clear()
+                        moved_state.update(moved_before_match)
+                        active_borrow_state.clear()
+                        active_borrow_state.update({
                             owner: dict(items) for owner, items in borrows_before_match.items()
                         })
-                        borrow_owners.clear()
-                        borrow_owners.update(owners_before_match)
-                        released_borrows.clear()
-                        released_borrows.update(released_before_match)
+                        borrow_owner_state.clear()
+                        borrow_owner_state.update(owners_before_match)
+                        released_borrow_state.clear()
+                        released_borrow_state.update(released_before_match)
                         local_scope = set(visible)
                         if wildcard_seen:
                             diagnostics.append(
@@ -1026,9 +1034,9 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                     body_symbol_mutability[symbol_id] = False
                         case_returns.append(check_statements(case.body, local_scope))
                         case_ownership_states.append((
-                            set(moved_symbols),
-                            {owner: dict(items) for owner, items in active_borrows.items()},
-                            set(released_borrows),
+                            set(moved_state),
+                            {owner: dict(items) for owner, items in active_borrow_state.items()},
+                            set(released_borrow_state),
                         ))
                     if case_ownership_states:
                         active_states = [item[1] for item in case_ownership_states]
@@ -1037,21 +1045,21 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                 "V3195", "ownership borrow state differs across match cases",
                                 statement.span,
                             ))
-                            active_borrows.clear()
-                            active_borrows.update(borrows_before_match)
+                            active_borrow_state.clear()
+                            active_borrow_state.update(borrows_before_match)
                         else:
-                            active_borrows.clear()
-                            active_borrows.update(active_states[0])
-                        moved_symbols.clear()
+                            active_borrow_state.clear()
+                            active_borrow_state.update(active_states[0])
+                        moved_state.clear()
                         for state in case_ownership_states:
-                            moved_symbols.update(state[0])
-                        borrow_owners.clear()
-                        borrow_owners.update(owners_before_match)
-                        released_borrows.clear()
+                            moved_state.update(state[0])
+                        borrow_owner_state.clear()
+                        borrow_owner_state.update(owners_before_match)
+                        released_borrow_state.clear()
                         released_intersection = set.intersection(
                             *(item[2] for item in case_ownership_states)
                         )
-                        released_borrows.update(released_intersection)
+                        released_borrow_state.update(released_intersection)
                     match_exhaustive = wildcard_seen or (
                         bool(expected_tags) and seen == expected_tags
                     )
