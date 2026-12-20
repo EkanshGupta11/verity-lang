@@ -4,6 +4,7 @@ import json
 import sys
 
 from verity.cli import main
+from verity.verification.evidence import validate_evidence_envelope
 
 
 def _run_cli(tmp_path, monkeypatch, source: str, *arguments: str) -> int:
@@ -134,3 +135,53 @@ fn identity(value: Int) -> Int:
     assert status == 0
     assert payload["status"] == "VERIFIED"
     assert payload["ir_version"] == "0.2"
+
+
+
+def test_verify_cli_exports_fail_closed_evidence_envelope(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    evidence_path = tmp_path / "program.evidence.json"
+    status = _run_cli(
+        tmp_path,
+        monkeypatch,
+        """module cli_evidence
+
+fn identity(value: Int) -> Int:
+    ensures result == value
+    return value
+""",
+        "--evidence",
+        str(evidence_path),
+    )
+    output = capsys.readouterr().out
+    artifact = json.loads(evidence_path.read_text(encoding="utf-8"))
+    validation = validate_evidence_envelope(evidence_path.read_bytes())
+
+    assert status == 0
+    assert "EVIDENCE EXPORTED" in output
+    assert artifact["schema"] == "verity-proof-evidence"
+    assert artifact["functions"][0]["proof_object"] is None
+    assert validation.status == "UNKNOWN"
+    assert "independent proof checking is not implemented" in validation.reason
+
+
+def test_verify_cli_refuses_to_overwrite_source_with_evidence(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = """module cli_evidence_overwrite
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    source_path = tmp_path / "program.vpy"
+    source_path.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["verity", "verify", str(source_path), "--evidence", str(source_path)],
+    )
+
+    assert main() == 2
+    assert source_path.read_text(encoding="utf-8") == source
+    assert "must not overwrite" in capsys.readouterr().err
