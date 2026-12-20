@@ -456,12 +456,15 @@ class _FunctionLowerer:
     def lower(self, function_id: FunctionId) -> IRV03FunctionBody:
         parameter_symbols = []
         for parameter in self.declaration.parameters:
-            reference = parameter.type_reference
-            name = reference.name if reference is not None else parameter.type_name
-            value_type = _PRIMITIVES.get(name)
-            if value_type is None or (reference is not None and (reference.arguments or reference.predicate)):
+            if parameter.type_reference is None:
+                value_type = _PRIMITIVES.get(parameter.type_name)
+            else:
+                value_type = _type_from_reference(
+                    parameter.type_reference, self.type_parameters
+                )
+            if value_type is None:
                 raise IRV03LoweringError(
-                    f"parameter '{parameter.name}' type is outside the primitive IR v0.3 lowering profile"
+                    f"parameter '{parameter.name}' has an unsupported type"
                 )
             symbol = self.symbol()
             self.scopes[0][parameter.name] = _Local(symbol, value_type, False)
@@ -471,11 +474,10 @@ class _FunctionLowerer:
 
 
 def lower_ast_v03(root) -> IRV03BodyModule:
-    """Lower a semantically valid primitive subset of a source module to IR v0.3.
+    """Lower a semantically valid source module into validated typed IR v0.3.
 
-    The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, generic calls, and matches are rejected by this deliberately narrow
-    integration boundary.
+    Imports and refinement/contract obligations remain rejected until their
+    proof metadata has a faithful representation in the executable IR.
     """
     semantic = analyze_ast(root)
     if semantic.diagnostics:
@@ -484,54 +486,105 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     module: ModuleUnit = module_from_ast(root)
     if module.imports:
         raise IRV03LoweringError("module imports are not supported by IR v0.3 lowering")
-    if module.type_declarations:
-        raise IRV03LoweringError("ADT declarations are not yet supported by this IR v0.3 lowering slice")
+
+    type_constructors = tuple(
+        TypeConstructorInfo(
+            declaration.name,
+            len(declaration.type_parameters),
+            declaration.type_parameters,
+        )
+        for declaration in module.type_declarations
+    )
+    type_constructors_by_name = {item.name: item for item in type_constructors}
+    from verity.types import BUILTIN_CONSTRUCTORS
+
+    type_constructors_by_name.update(BUILTIN_CONSTRUCTORS)
+
+    constructor_headers = []
+    constructors_by_name = {}
+    constructor_index = 0
+    for declaration in module.type_declarations:
+        variables = frozenset(declaration.type_parameters)
+        for variant in declaration.variants:
+            header = IRConstructorHeaderV03(
+                ConstructorId(constructor_index),
+                variant.name,
+                declaration.name,
+                tuple(
+                    _type_from_reference(field.type, variables)
+                    for field in variant.fields
+                ),
+                variant.span,
+            )
+            constructor_index += 1
+            constructor_headers.append(header)
+            constructors_by_name[variant.name] = header
+
+    builtin_fields = {
+        "None": ("Option", ()),
+        "Some": ("Option", (TypeVariable("T"),)),
+        "Ok": ("Result", (TypeVariable("T"),)),
+        "Err": ("Result", (TypeVariable("E"),)),
+    }
+    for name, (parent, fields) in builtin_fields.items():
+        header = IRConstructorHeaderV03(
+            ConstructorId(constructor_index), name, parent, fields, module.span
+        )
+        constructor_index += 1
+        constructor_headers.append(header)
+        constructors_by_name[name] = header
 
     headers = []
     function_ids: dict[str, FunctionId] = {}
     for index, declaration in enumerate(module.declarations):
-        if declaration.type_parameters or declaration.effects:
-            raise IRV03LoweringError(
-                f"function '{declaration.name}' uses generics or effects outside this lowering slice"
-            )
-        parameter_types = []
-        for parameter in declaration.parameters:
-            reference = parameter.type_reference
-            name = reference.name if reference is not None else parameter.type_name
-            value_type = _PRIMITIVES.get(name)
-            if value_type is None or (reference is not None and (reference.arguments or reference.predicate)):
-                raise IRV03LoweringError(
-                    f"function '{declaration.name}' has an unsupported parameter type"
-                )
-            parameter_types.append(value_type)
-        result_reference = declaration.return_type_reference
-        result_name = result_reference.name if result_reference is not None else declaration.return_type
-        result_type = _PRIMITIVES.get(result_name)
-        if result_type is None or (
-            result_reference is not None and (result_reference.arguments or result_reference.predicate)
-        ):
-            raise IRV03LoweringError(
-                f"function '{declaration.name}' has an unsupported return type"
-            )
+        variables = frozenset(declaration.type_parameters)
+        parameter_types = tuple(
+            _type_from_reference(parameter.type_reference, variables)
+            if parameter.type_reference is not None
+            else _PRIMITIVES[parameter.type_name]
+            for parameter in declaration.parameters
+        )
+        result_type = (
+            _type_from_reference(declaration.return_type_reference, variables)
+            if declaration.return_type_reference is not None
+            else _PRIMITIVES[declaration.return_type]
+        )
         if declaration.requires or declaration.ensures:
             raise IRV03LoweringError(
-                f"function '{declaration.name}' has contracts not yet representable in body IR v0.3"
+                f"function '{declaration.name}' has contracts not yet represented in executable IR v0.3"
             )
         function_id = FunctionId(index)
-        headers.append(IRFunctionHeaderV03(
-            function_id, declaration.name, (), tuple(parameter_types),
-            result_type, frozenset(), declaration.span,
-        ))
+        headers.append(
+            IRFunctionHeaderV03(
+                function_id,
+                declaration.name,
+                declaration.type_parameters,
+                parameter_types,
+                result_type,
+                frozenset(declaration.effects),
+                declaration.span,
+            )
+        )
         function_ids[declaration.name] = function_id
 
     functions_by_name = {item.name: item for item in headers}
     bodies = [
-        _FunctionLowerer(declaration, functions_by_name).lower(function_ids[declaration.name])
+        _FunctionLowerer(
+            declaration,
+            functions_by_name,
+            constructors_by_name,
+            type_constructors_by_name,
+        ).lower(function_ids[declaration.name])
         for declaration in module.declarations
     ]
 
     result = IRV03BodyModule(
-        IRModuleV03(module.module_path[-1], (), (), tuple(headers)),
+        IRModuleV03(
+            module.module_path[-1],
+            type_constructors,
+            tuple(constructor_headers),
+            tuple(headers),
+        ),
         tuple(bodies),
     )
     diagnostics = validate_body_module(result)
