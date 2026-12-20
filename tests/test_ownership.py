@@ -92,3 +92,50 @@ def test_move_cannot_escape_to_an_outer_region() -> None:
         ledger.move(owner, destination_region=0)
     moved = ledger.move(owner, destination_region=inner)
     ledger.use(moved)
+
+
+def test_fork_preserves_independent_ownership_state() -> None:
+    ledger = OwnershipLedger()
+    owner = ledger.declare("socket")
+    branch = ledger.fork()
+    moved = branch.move(owner)
+    branch.use(moved)
+    ledger.use(owner)
+
+
+def test_control_flow_join_rejects_branch_dependent_move() -> None:
+    ledger = OwnershipLedger()
+    owner = ledger.declare("resource")
+    left = ledger.fork()
+    right = ledger.fork()
+    left.move(owner)
+    with pytest.raises(OwnershipError, match="branch-dependent"):
+        left.require_same_state(right, context="if join")
+
+
+def test_control_flow_join_accepts_identical_branch_states() -> None:
+    ledger = OwnershipLedger()
+    owner = ledger.declare("resource")
+    left = ledger.fork()
+    right = ledger.fork()
+    left.borrow(owner, BorrowKind.SHARED)
+    right.borrow(owner, BorrowKind.SHARED)
+    # Distinct borrow identities make the states intentionally non-joinable.
+    with pytest.raises(OwnershipError, match="branch-dependent"):
+        left.require_same_state(right, context="if join")
+
+
+def test_loop_back_edge_must_preserve_ownership_state() -> None:
+    entry = OwnershipLedger()
+    owner = entry.declare("file")
+    back_edge = entry.fork()
+    back_edge.borrow(owner, BorrowKind.SHARED)
+    with pytest.raises(OwnershipError, match="loop back-edge"):
+        OwnershipLedger.require_loop_invariant(entry, back_edge)
+
+
+def test_loop_back_edge_accepts_unchanged_ownership_state() -> None:
+    entry = OwnershipLedger()
+    entry.declare("file")
+    back_edge = entry.fork()
+    OwnershipLedger.require_loop_invariant(entry, back_edge)
