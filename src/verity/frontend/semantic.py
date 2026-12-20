@@ -99,6 +99,7 @@ class _Analyzer:
         self.type_declarations: dict[str, AlgebraicTypeDeclaration] = {}
         self.obligations: list[RefinementObligation] = []
         self.pure_context = False
+        self.refinement_context = False
         self.return_type_reference: TypeReference | None = None
         self.moved_bindings: set[str] = set()
         self.owner_borrows: dict[str, dict[str, str]] = {}
@@ -151,12 +152,15 @@ class _Analyzer:
         )
         base_type_value = _VALUE_TYPES.get(base_type, base_type)
         previous_pure = self.pure_context
+        previous_refinement = self.refinement_context
         previous_effects = set(self.observed_effects)
         self.pure_context = True
+        self.refinement_context = True
         self.scopes.append({"value": _Binding(base_type_value, False)})
         predicate_type = self._typed_expression(reference.predicate)
         self.scopes.pop()
         self.pure_context = previous_pure
+        self.refinement_context = previous_refinement
         self.observed_effects.difference_update(
             self.observed_effects - previous_effects
         )
@@ -559,7 +563,7 @@ class _Analyzer:
                             f"cannot access '{expression.name}' while it has an active mutable borrow",
                             expression.span,
                         ))
-                    if self.pure_context and binding.mutable:
+                    if self.refinement_context and binding.mutable:
                         self.diagnostics.append(
                             SemanticDiagnostic(
                                 "V1043",
