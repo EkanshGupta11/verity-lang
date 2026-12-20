@@ -93,8 +93,9 @@ The repository contains a lexical ownership ledger in `verity.ownership`
 and source-level semantic checks for the call forms `move(name)`,
 `borrow(name)`, `borrow_mut(name)`, and `release(borrow_name)`. The source
 checker enforces move/use-after-move rules, shared/exclusive borrow conflicts,
-borrow release, rejection of borrow aliasing/escape, and conservative
-branch/loop state joins. The lowerer still rejects these operations because
+borrow release, rejection of borrow aliasing/escape, prohibition of ownership
+operations in pure refinement predicates, and conservative branch/loop state
+joins. The lowerer still rejects these operations because
 resource-bearing values and borrow operations are not yet representable in
 executable IR or the Python backend. The ledger independently enforces:
 
