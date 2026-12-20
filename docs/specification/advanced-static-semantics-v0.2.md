@@ -85,8 +85,8 @@ fn positive(value: Int where value > 0) -> Int:
 
 The predicate is checked in a scope containing a synthetic immutable binding
 named `value` with the base type, plus immutable values captured from the
-surrounding scope. It must type-check as `Bool`. Calls to functions with
-non-empty effect sets are rejected in predicates. Nested refinement arguments
+surrounding scope. It must type-check as `Bool`. Mutable captures and calls to
+functions with non-empty effect sets are rejected. Nested refinement arguments
 are rejected in this M2 subset.
 
 The analyzer emits use-site obligations for refined local initializers,
@@ -185,3 +185,7 @@ runtime contract checks, and formal proof are distinct claims.
 | V1036 | Unknown, duplicate, or unreachable match case |
 | V1037 | Constructor pattern arity mismatch |
 | V1038 | Non-exhaustive match |
+| V1040 | Effectful function call in a refinement predicate |
+| V1041 | Refinement predicate is not Boolean |
+| V1042 | Nested refinement type is unsupported |
+| V1043 | Refinement predicate reads a mutable binding |
