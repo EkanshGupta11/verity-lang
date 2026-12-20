@@ -120,6 +120,11 @@ Initial research targets include:
 
 The compiler must distinguish verified properties from assumptions about the operating system, Python runtime, external libraries, and deployment environment.
 
+The M2 structural type model, generic calls, ADTs, and current effect rules are
+specified in [Advanced Type System Design v0.1](type-system-v0.1.md) and
+[Ownership, Borrowing, and Effects v0.1](ownership-effects-v0.1.md). These
+documents distinguish implemented checks from planned ownership enforcement.
+
 ## 10. Conformance
 
 A conforming implementation must:
