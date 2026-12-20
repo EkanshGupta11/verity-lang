@@ -142,10 +142,10 @@ def parse_source(source: str, *, filename: str = "<string>"):
     Raises:
         VeritySyntaxError: if the source does not conform to the current grammar.
     """
-    tab_match = re.search(r"(?m)^[ ]*\\t", source)
+    tab_match = re.search(r"(?m)^[ ]*\t", source)
     if tab_match:
-        line = source.count("\\n", 0, tab_match.start()) + 1
-        line_start = source.rfind("\\n", 0, tab_match.start()) + 1
+        line = source.count("\n", 0, tab_match.start()) + 1
+        line_start = source.rfind("\n", 0, tab_match.start()) + 1
         column = tab_match.end() - line_start
         raise VeritySyntaxError(
             f"{filename}:{line}:{column}: tabs are not allowed in indentation; use spaces",
