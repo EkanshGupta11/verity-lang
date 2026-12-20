@@ -40,6 +40,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
 )
 from verity.types import PrimitiveType, RefinementType, TypeExpr
+from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -51,7 +52,6 @@ from verity.verification.wp import (
     WPGenerationError,
     generate_weakest_preconditions,
 )
-from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.wp_v03 import (
     V03Predicate,
     generate_weakest_preconditions_v03,
