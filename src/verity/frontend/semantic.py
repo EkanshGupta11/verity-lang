@@ -468,6 +468,14 @@ class _Analyzer:
             for scope in reversed(self.scopes):
                 binding = scope.get(expression.name)
                 if binding is not None:
+                    if self.pure_context and binding.mutable:
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1043",
+                                f"refinement predicate cannot read mutable binding '{expression.name}'",
+                                expression.span,
+                            )
+                        )
                     return binding.type
             self.diagnostics.append(
                 SemanticDiagnostic(
