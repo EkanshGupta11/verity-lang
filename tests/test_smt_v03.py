@@ -270,9 +270,9 @@ fn negative_modulo() -> Int:
     )
     assert report.status == "VERIFIED"
 
-def test_v03_keeps_calls_unknown_in_all_expression_statement_contexts() -> None:
+def test_v03_verifies_supported_call_expression_contexts_and_fails_assertions() -> None:
     sources = (
-        """module v03_call_binding
+        ("""module v03_call_binding
 
 fn helper(value: Int) -> Int:
     ensures result == value + 1
@@ -281,8 +281,8 @@ fn helper(value: Int) -> Int:
 fn caller(value: Int) -> Int:
     let output: Int = helper(value)
     return output
-""",
-        """module v03_call_assertion
+""", "VERIFIED"),
+        ("""module v03_call_assertion
 
 fn helper(value: Int) -> Bool:
     return value > 0
@@ -290,7 +290,33 @@ fn helper(value: Int) -> Bool:
 fn caller(value: Int) -> Int:
     assert helper(value)
     return value
-""",
+""", "FAILED"),
+        ("""module v03_call_return
+
+fn helper(value: Int) -> Int:
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    return helper(value)
+""", "VERIFIED"),
+        ("""module v03_call_nested
+
+fn helper(value: Int) -> Int:
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    return helper(value) + 1
+""", "VERIFIED"),
+    )
+
+    for source, expected in sources:
+        report = _verify(source)
+        caller = next(item for item in report.functions if item.function == "caller")
+        assert caller.status == expected
+
+
+def test_v03_keeps_calls_in_function_contracts_and_loop_invariants_unknown() -> None:
+    sources = (
         """module v03_call_precondition
 
 fn helper(value: Int) -> Bool:
@@ -300,21 +326,17 @@ fn caller(value: Int) -> Int:
     requires helper(value)
     return value
 """,
-        """module v03_call_return
+        """module v03_call_loop_invariant
 
-fn helper(value: Int) -> Int:
-    return value + 1
-
-fn caller(value: Int) -> Int:
-    return helper(value)
-""",
-        """module v03_call_nested
-
-fn helper(value: Int) -> Int:
-    return value + 1
+fn helper(value: Int) -> Bool:
+    return value >= 0
 
 fn caller(value: Int) -> Int:
-    return helper(value) + 1
+    var count: Int = value
+    while count > 0:
+        invariant helper(count)
+        count = count - 1
+    return count
 """,
     )
 
@@ -323,8 +345,28 @@ fn caller(value: Int) -> Int:
         caller = next(item for item in report.functions if item.function == "caller")
         assert caller.status == "UNKNOWN"
         assert not caller.complete
+        assert caller.unsupported
         assert any("IRV03Call" in item for item in caller.unsupported)
 
+
+def test_v03_keeps_call_in_loop_condition_unknown_until_loop_call_rules_exist() -> None:
+    report = _verify(
+        """module v03_call_loop_condition
+
+fn helper(value: Int) -> Bool:
+    return value > 0
+
+fn caller(value: Int) -> Int:
+    var count: Int = value
+    while helper(count):
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "UNKNOWN"
+    assert not caller.complete
 
 
 def test_v03_keeps_calls_unknown_in_control_flow_and_loop_invariants() -> None:
