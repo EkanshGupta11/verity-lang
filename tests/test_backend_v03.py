@@ -302,6 +302,6 @@ def test_repository_advanced_m2_example_compiles_and_runs() -> None:
     module = lower_ast_v03(parse_ast(source))
     generated = generate_python_v03(module)
     namespace: dict[str, object] = {}
-    exec(compile(generated.source, "advanced_types.py", "exec"), namespace)
+    exec(compile(generated.code, "advanced_types.py", "exec"), namespace)
     assert namespace["use"]() == 7
     assert namespace["network_wrapper"]() == 1
