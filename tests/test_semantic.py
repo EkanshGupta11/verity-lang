@@ -1178,3 +1178,31 @@ fn replace(resource: Int) -> Int:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_branch_local_borrow_may_be_released_before_join() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(flag: Bool, resource: Int) -> Int:
+    if flag:
+        let reference = borrow(resource)
+        let released = release(reference)
+    return resource
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_loop_local_borrow_may_be_released_each_iteration() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(flag: Bool, resource: Int) -> Int:
+    while flag:
+        let reference = borrow(resource)
+        let released = release(reference)
+    return resource
+"""
+    )
+    assert result.ok, result.diagnostics
