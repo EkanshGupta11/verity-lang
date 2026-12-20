@@ -1019,3 +1019,16 @@ fn use(value: Option[Int where value > 0]) -> Int:
 """
     )
     assert any(item.code == "V1042" for item in result.diagnostics)
+
+
+def test_rejects_mutable_captures_in_refinement_predicates() -> None:
+    result = _analyze(
+        """module mutable_refinement_capture
+
+fn check(value: Int) -> Int:
+    var threshold: Int = 0
+    let checked: Int where value > threshold = value
+    return checked
+"""
+    )
+    assert any(item.code == "V1043" for item in result.diagnostics)
