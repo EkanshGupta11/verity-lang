@@ -370,6 +370,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         symbol_types: dict[SymbolId, TypeExpr] = {}
         symbol_mutability: dict[SymbolId, bool] = {}
         defined_symbols = set(body.parameter_symbols)
+        moved_symbols: set[SymbolId] = set()
+        active_borrows: dict[SymbolId, dict[SymbolId, bool]] = {}
+        borrow_owners: dict[SymbolId, tuple[SymbolId, bool]] = {}
+        released_borrows: set[SymbolId] = set()
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
             symbol_mutability[symbol] = False
@@ -420,6 +424,18 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                 return declared_type
 
             if isinstance(expr, IRV03Variable):
+                if expr.symbol_id in moved_symbols:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3170", "use of a moved value", expr.span
+                    ))
+                if expr.symbol_id in released_borrows:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3175", "use of a released borrow handle", expr.span
+                    ))
+                if any(active_borrows.get(expr.symbol_id, {}).values()):
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3176", "owner cannot be accessed while mutably borrowed", expr.span
+                    ))
                 if expr.symbol_id not in visible:
                     diagnostics.append(
                         IRV03BodyDiagnostic(
@@ -529,6 +545,53 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     ))
                 return expr.result_type
 
+            if isinstance(expr, IRV03Move):
+                if expr.source_symbol not in visible:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3178", "move source is outside lexical scope", expr.span
+                    ))
+                    return None
+                if expr.source_symbol in moved_symbols:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3170", "cannot move an already moved value", expr.span
+                    ))
+                if expr.source_symbol in borrow_owners:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3179", "borrow handles cannot be moved", expr.span
+                    ))
+                if active_borrows.get(expr.source_symbol):
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3180", "cannot move a value while it is borrowed", expr.span
+                    ))
+                actual = body_symbol_types.get(expr.source_symbol)
+                if actual is not None:
+                    report_type_error("V3181", actual, expr.result_type, expr.span)
+                    moved_symbols.add(expr.source_symbol)
+                return actual
+            if isinstance(expr, IRV03Borrow):
+                if expr.owner_symbol not in visible:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3182", "borrow owner is outside lexical scope", expr.span
+                    ))
+                    return None
+                if expr.owner_symbol in moved_symbols:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3170", "cannot borrow a moved value", expr.span
+                    ))
+                existing = active_borrows.get(expr.owner_symbol, {})
+                if expr.mutable and existing:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3183", "mutable borrow requires exclusive access", expr.span
+                    ))
+                if not expr.mutable and any(existing.values()):
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3184", "shared borrow conflicts with mutable borrow", expr.span
+                    ))
+                owner_type = body_symbol_types.get(expr.owner_symbol)
+                expected_borrow = AppliedType("Borrow", (owner_type,)) if owner_type is not None else None
+                if expected_borrow is not None:
+                    report_type_error("V3185", expected_borrow, expr.result_type, expr.span)
+                return expr.result_type
             if isinstance(expr, IRV03Call):
                 target = functions.get(expr.function_id)
                 if target is None:
