@@ -871,9 +871,11 @@ def generate_weakest_preconditions_v03(
             "invalid typed IR v0.3: "
             + "; ".join(item.message for item in diagnostics)
         )
-    if body not in module.bodies:
+    if not any(
+        item.function_id == body.function_id for item in module.bodies
+    ):
         raise WPGenerationError("function body does not belong to the validated module")
-    header = next(
+    header = header_override or next(
         (
             item
             for item in module.declarations.functions
@@ -881,8 +883,8 @@ def generate_weakest_preconditions_v03(
         ),
         None,
     )
-    if header is None:
-        raise WPGenerationError("function body has no declaration header")
+    if header is None or header.function_id != body.function_id:
+        raise WPGenerationError("function body has no matching declaration header")
 
     unsupported: list[str] = []
     complete = True
