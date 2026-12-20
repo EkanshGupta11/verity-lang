@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import pytest
+
+from verity.frontend.ast import SourceSpan
+from verity.ir import SymbolId
+from verity.ir_v03 import (
+    ConstructorId,
+    FunctionId,
+    IRConstructorHeaderV03,
+    IRFunctionHeaderV03,
+    IRModuleV03,
+)
+from verity.ir_v03_body import (
+    IRV03Binding,
+    IRV03BodyModule,
+    IRV03Constructor,
+    IRV03ConstructorPattern,
+    IRV03FunctionBody,
+    IRV03Literal,
+    IRV03Match,
+    IRV03MatchCase,
+    IRV03Return,
+    IRV03Variable,
+    validate_body_module,
+)
+from verity.types import INT, AppliedType, TypeConstructorInfo
+
+
+SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
+
+
+def _module(body):
+    declarations = IRModuleV03(
+        "sample",
+        (TypeConstructorInfo("Maybe", 1, ("T",)),),
+        (
+            IRConstructorHeaderV03(ConstructorId(0), "Nothing", "Maybe", (), SPAN),
+            IRConstructorHeaderV03(ConstructorId(1), "Just", "Maybe", (INT,), SPAN),
+        ),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "identity", (), (INT,), INT, frozenset(), SPAN
+            ),
+        ),
+    )
+    return IRV03BodyModule(
+        declarations,
+        (IRV03FunctionBody(FunctionId(0), (SymbolId(0),), body),),
+    )
+
+
+def test_validates_typed_binding_and_return_body() -> None:
+    body = (
+        IRV03Binding(
+            SymbolId(1), INT, False,
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    )
+    assert validate_body_module(_module(body)) == ()
+
+
+def test_rejects_out_of_scope_variable_identity() -> None:
+    body = (IRV03Return(IRV03Variable(SymbolId(99), INT, SPAN), SPAN),)
+    assert "V3107" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_missing_function_body() -> None:
+    module = IRV03BodyModule(_module(()).declarations, ())
+    assert "V3103" in {item.code for item in validate_body_module(module)}
+
+
+def test_accepts_exhaustive_closed_adt_match() -> None:
+    subject = IRV03Variable(SymbolId(0), AppliedType("Maybe", (INT,)), SPAN)
+    match = IRV03Match(
+        subject,
+        (
+            IRV03MatchCase(
+                IRV03ConstructorPattern(ConstructorId(0), (), SPAN),
+                (IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),), SPAN,
+            ),
+            IRV03MatchCase(
+                IRV03ConstructorPattern(
+                    ConstructorId(1), ((SymbolId(1), INT),), SPAN
+                ),
+                (IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),), SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    assert validate_body_module(_module((match,))) == ()
+
+
+def test_rejects_non_exhaustive_closed_adt_match() -> None:
+    subject = IRV03Variable(SymbolId(0), AppliedType("Maybe", (INT,)), SPAN)
+    match = IRV03Match(
+        subject,
+        (IRV03MatchCase(
+            IRV03ConstructorPattern(ConstructorId(0), (), SPAN), (), SPAN
+        ),),
+        SPAN,
+    )
+    assert "V3122" in {item.code for item in validate_body_module(_module((match,)))}
+
+
+def test_rejects_constructor_argument_arity_mismatch() -> None:
+    expr = IRV03Constructor(ConstructorId(1), (), AppliedType("Maybe", (INT,)), SPAN)
+    body = (IRV03Return(expr, SPAN),)
+    assert "V3114" in {item.code for item in validate_body_module(_module(body))}
