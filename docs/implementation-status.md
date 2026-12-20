@@ -210,11 +210,13 @@ signatures and calls, ADT and Option/Result constructor typing, contextual
 constructor inference, bounded local inference, structural unification with
 an occurs check, declared effect propagation, exhaustive pattern analysis,
 and refinement predicate checking with explicit UNVERIFIED use-site
-obligations. A parser-independent ownership state machine now enforces moves,
-shared/exclusive borrows, releases, and lexical region boundaries, but source
-syntax and control-flow integration remain pending. The first typed-IR v0.3
-header layer preserves structural signatures, generic quantifiers, ADT
-constructor headers, stable identities, and effects; v0.2 remains the
-executable path. Refinement proof discharge, general semantic inference,
-ownership integration, and v0.3 body/verifier/backend migration remain future
-work. This is not an M2 completion claim.
+obligations. Source-level ownership intrinsics now enforce moves, shared and
+exclusive borrows, releases, borrow non-aliasing/non-escape, and conservative
+branch/loop lifetime rules; the independent ledger validates exact ownership
+state joins. Resource-bearing operations are still rejected by executable IR
+and backend. The first typed-IR v0.3 header layer preserves structural
+signatures, generic quantifiers, ADT constructor headers, stable identities,
+effects, and deterministic serialization; v0.2 remains the executable path.
+Refinement proof discharge, general semantic inference, ownership-aware IR and
+backend support, and v0.3 executable-body migration remain future work. This
+is not an M2 completion claim.
