@@ -14,6 +14,7 @@ from verity.ir_v03 import (
 )
 from verity.ir_v03_body import (
     IRV03Binding,
+    IRV03Binary,
     IRV03BodyModule,
     IRV03Constructor,
     IRV03ConstructorPattern,
@@ -23,6 +24,7 @@ from verity.ir_v03_body import (
     IRV03Match,
     IRV03MatchCase,
     IRV03Return,
+    IRV03Unary,
     IRV03Variable,
     deserialize_body_module_v03,
     serialize_body_module_v03,
@@ -539,3 +541,39 @@ def test_non_exhaustive_nested_match_does_not_prove_return_coverage() -> None:
     )
     codes = {item.code for item in validate_body_module(_module((nested_match,)))}
     assert "V3139" in codes
+
+
+
+def test_validates_and_round_trips_unary_and_binary_expressions() -> None:
+    expression = IRV03Binary(
+        "+",
+        IRV03Unary("-", IRV03Variable(SymbolId(0), INT, SPAN), INT, SPAN),
+        IRV03Literal(2, INT, SPAN),
+        INT,
+        SPAN,
+    )
+    module = _module((IRV03Return(expression, SPAN),))
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+
+def test_rejects_invalid_operator_and_operand_types() -> None:
+    invalid = IRV03Binary(
+        "+",
+        IRV03Literal(True, BOOL, SPAN),
+        IRV03Literal(2, INT, SPAN),
+        INT,
+        SPAN,
+    )
+    module = _module((IRV03Return(invalid, SPAN),))
+    codes = {item.code for item in validate_body_module(module)}
+    assert "V3144" in codes
+
+    unsupported = IRV03Unary(
+        "bitwise-not",
+        IRV03Literal(1, INT, SPAN),
+        INT,
+        SPAN,
+    )
+    module = _module((IRV03Return(unsupported, SPAN),))
+    assert "V3140" in {item.code for item in validate_body_module(module)}
