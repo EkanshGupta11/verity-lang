@@ -4,8 +4,8 @@ import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.ir import (
-    IRAssignment,
     IRAssert,
+    IRAssignment,
     IRBinding,
     IRIf,
     IRResult,
