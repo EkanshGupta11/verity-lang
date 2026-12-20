@@ -721,3 +721,31 @@ fn task() -> Int !{IO, IO}:
 """
     )
     assert any(item.code == "V1033" for item in result.diagnostics)
+
+
+def test_contextual_constructor_inference_inside_function_calls() -> None:
+    result = _analyze(
+        """module nested_context
+
+fn accept(value: Option[Int]) -> Option[Int]:
+    return value
+
+fn main() -> Option[Int]:
+    return accept(None())
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_prior_generic_argument_guides_later_constructor_argument() -> None:
+    result = _analyze(
+        """module generic_context
+
+fn choose[T](first: T, fallback: T) -> T:
+    return first
+
+fn main() -> Option[Int]:
+    return choose(Some(1), None())
+"""
+    )
+    assert result.ok, result.diagnostics
