@@ -7,7 +7,7 @@ from verity.ir_v03 import (
     IRModuleV03,
     validate_module_v03,
 )
-from verity.types import AppliedType, INT, TypeConstructorInfo, TypeVariable
+from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
 
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
