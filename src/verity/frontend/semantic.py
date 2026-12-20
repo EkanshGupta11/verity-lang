@@ -12,8 +12,8 @@ from verity.frontend.ast import (
     ASTNode,
     BinaryExpression,
     BooleanLiteral,
-    ComparisonExpression,
     CallExpression,
+    ComparisonExpression,
     Expression,
     FunctionDeclaration,
     IfStatement,
@@ -155,8 +155,7 @@ class _Analyzer:
         return all(
             self._match_type_reference(
                 expected_argument,
-                actual_argument if actual_argument not in _VALUE_TYPES
-                else _VALUE_TYPES[actual_argument],
+                _VALUE_TYPES.get(actual_argument, actual_argument),
                 variables,
                 substitutions,
             )
