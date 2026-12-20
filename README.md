@@ -68,7 +68,7 @@ Compile the supported subset to Python, including a manifest and source map:
 
 ```bash
 verity compile examples/arithmetic.vpy -o build/arithmetic.py --source-map
-python build/arithmetic.py
+python -c "import runpy; ns = runpy.run_path('build/arithmetic.py'); print(ns['nonnegative_square'](4))"
 ```
 
 The Python backend emits runtime checks for contracts and loop invariants. These checks are not formal proofs; the generated manifest marks the output `UNVERIFIED`.
