@@ -56,8 +56,10 @@ readiness or a formal soundness proof.
   arity. Function-call expressions are typed against module-local function
   signatures; generic type variables are instantiated from arguments, repeated
   variables must agree, nested generic argument types are checked, and the
-  instantiated return type participates in surrounding type checks. This is
-  argument-directed instantiation, not general local type inference.
+  instantiated return type participates in surrounding type checks. A source
+  function-signature bridge also produces structural `FunctionType` values
+  preserving type variables, refinements, and effect sets. This is bounded
+  argument/result-directed instantiation, not general local type inference.
 - Local `let` and `var` declarations may omit their type annotation; the
   initializer determines the binding type. Explicit structural annotations
   remain supported. This is bounded initializer-based inference, not general
