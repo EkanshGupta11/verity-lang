@@ -104,7 +104,7 @@ class _ADTConstructorOps:
 
 
 class _ADTContext:
-    """Z3 datatype encoding for finite, non-recursive monomorphic ADT instances."""
+    """Z3 datatype encoding for monomorphic ADT instances with direct recursion."""
 
     def __init__(self, module: IRV03BodyModule, z3) -> None:
         self._z3 = z3
@@ -166,7 +166,7 @@ class _ADTContext:
             )
         if type_expr in self._active:
             raise UnsupportedSMTExpression(
-                f"recursive ADT type {type_expr.constructor!r} is outside the initial proof profile"
+                f"mutually recursive ADT type {type_expr.constructor!r} is outside the initial proof profile"
             )
         headers = tuple(
             item for item in self._constructors
