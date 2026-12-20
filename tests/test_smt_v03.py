@@ -859,3 +859,26 @@ fn head_of_five(value: List[Int]) -> Int:
 """
     )
     assert report.status == "VERIFIED", report.to_data()
+
+
+def test_v03_verifies_calls_in_loop_guards_under_loop_invariants() -> None:
+    report = _verify(
+        """module v03_call_loop_guard
+
+fn is_positive(value: Int) -> Bool:
+    ensures result == (value > 0)
+    return value > 0
+
+fn count_down(value: Int) -> Int:
+    requires value >= 0
+    var count: Int = value
+    while is_positive(count):
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+    )
+    assert report.status == "VERIFIED", report.to_data()
+    caller = next(item for item in report.functions if item.function == "count_down")
+    assert caller.status == "VERIFIED"
+    assert any(item.kind == "loop_guard_definedness" for item in caller.obligations)
