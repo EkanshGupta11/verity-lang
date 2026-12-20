@@ -382,7 +382,10 @@ class _Analyzer:
                 ))
                 return None
             owner, _kind = record
-            self.owner_borrows.get(owner, {}).pop(name, None)
+            active = self.owner_borrows.get(owner, {})
+            active.pop(name, None)
+            if not active:
+                self.owner_borrows.pop(owner, None)
             self.released_borrows.add(name)
             return "Unit"
         binding = self._lookup_typed(name, expression.span)
