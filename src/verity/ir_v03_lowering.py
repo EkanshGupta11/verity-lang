@@ -170,11 +170,13 @@ class _FunctionLowerer:
         functions: dict[str, IRFunctionHeaderV03],
         constructors: dict[str, IRConstructorHeaderV03],
         type_constructors: dict[str, TypeConstructorInfo],
+        refinement_predicates: dict[str, object],
     ) -> None:
         self.declaration = declaration
         self.functions = functions
         self.constructors = constructors
         self.type_constructors = type_constructors
+        self.refinement_predicates = refinement_predicates
         self.type_parameters = frozenset(declaration.type_parameters)
         self.result_type = _type_from_reference(
             declaration.return_type_reference, self.type_parameters
@@ -186,6 +188,37 @@ class _FunctionLowerer:
         result = SymbolId(self.next_symbol)
         self.next_symbol += 1
         return result
+
+    def apply_refinement(self, value, actual_type, expected_type, span):
+        from verity.types import RefinementType
+
+        if not isinstance(expected_type, RefinementType):
+            return value, actual_type
+        if actual_type == expected_type:
+            return value, expected_type
+        if _base_type(actual_type) != expected_type.base:
+            raise IRV03LoweringError(
+                f"refined value expects {expected_type.base!r}, got {actual_type!r}"
+            )
+        predicate_ast = self.refinement_predicates.get(expected_type.predicate)
+        if predicate_ast is None:
+            raise IRV03LoweringError(
+                "refinement predicate metadata is missing from the source module"
+            )
+        value_symbol = self.symbol()
+        self.scopes.append({
+            "value": _Local(value_symbol, expected_type.base, False)
+        })
+        predicate, predicate_type = self.expression(predicate_ast)
+        self.scopes.pop()
+        if predicate_type != BOOL:
+            raise IRV03LoweringError("refinement predicate must have type Bool")
+        return (
+            IRV03RefinementCheck(
+                value, predicate, value_symbol, expected_type, span
+            ),
+            expected_type,
+        )
 
     def lookup(self, name: str) -> _Local:
         for scope in reversed(self.scopes):
