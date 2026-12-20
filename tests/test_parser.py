@@ -699,3 +699,17 @@ fn wrap(value: Option[Int]) -> Option[Int]:
     assert binding.type_reference is not None
     assert binding.type_reference.name == "Option"
     assert len(binding.type_reference.arguments) == 1
+
+
+def test_parser_preserves_function_effect_annotations() -> None:
+    root = parse_ast(
+        """module effects
+
+fn task() -> Int !{IO, Network}:
+    return 1
+"""
+    )
+    from verity.frontend.ast import module_from_ast
+
+    function = module_from_ast(root).declarations[0]
+    assert function.effects == ("IO", "Network")
