@@ -181,6 +181,9 @@ class IRV03FunctionBody:
     function_id: FunctionId
     parameter_symbols: tuple[SymbolId, ...]
     body: tuple[IRV03Statement, ...]
+    requires: tuple[IRV03Expression, ...] = ()
+    ensures: tuple[IRV03Expression, ...] = ()
+    result_symbol: SymbolId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -901,6 +904,9 @@ def body_module_v03_to_data(module: IRV03BodyModule) -> dict[str, object]:
                 "function_id": body.function_id.value,
                 "parameter_symbols": [item.value for item in body.parameter_symbols],
                 "body": [_body_statement_to_data(item) for item in body.body],
+                "requires": [_body_expression_to_data(item) for item in body.requires],
+                "ensures": [_body_expression_to_data(item) for item in body.ensures],
+                "result_symbol": body.result_symbol.value if body.result_symbol is not None else None,
             }
             for body in module.bodies
         ],
