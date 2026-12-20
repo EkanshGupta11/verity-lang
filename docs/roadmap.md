@@ -32,7 +32,13 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Preserve the M1 front-end acceptance gate and IDE-neutral token/diagnostic interfaces.
 - [x] Define a structural type algebra independent of parser and IDE implementations.
 - [x] Add generic type-constructor metadata, declared type-variable validation, arity checks, and recursive substitution in the type-model API.
-- [ ] Add algebraic data type declarations and constructor typing.
+- [x] Add generic algebraic data type declarations, typed declaration nodes,
+  type-variable scope checks, and a validated structural type-environment bridge.
+- [x] Add generic function declarations and validate signature type variables,
+  referenced type constructors, and arity; support identity-style generic bodies.
+- [ ] Add generic function calls, type-variable instantiation, and argument/result
+  compatibility checking.
+- [ ] Add ADT constructor expressions and constructor typing.
 - [ ] Add `Option[T]` and `Result[T, E]` as explicit sum types; prohibit implicit null values.
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
 - [ ] Add local type inference with explicit boundaries and deterministic diagnostics.
