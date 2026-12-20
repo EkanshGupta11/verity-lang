@@ -373,6 +373,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             body_symbol_mutability: dict[SymbolId, bool] = symbol_mutability,
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
+            function_defined_symbols: set[SymbolId] = defined_symbols,
         ) -> TypeExpr | None:
             declared_type = (
                 expr.type if isinstance(expr, (IRV03Literal, IRV03Variable))
@@ -485,12 +486,12 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     report_type_error(
                         "V3162", expr.result_type.base, actual_value, expr.value.span
                     )
-                if expr.value_symbol in defined_symbols:
+                if expr.value_symbol in function_defined_symbols:
                     diagnostics.append(IRV03BodyDiagnostic(
                         "V3163", "refinement value symbol identity is reused", expr.span
                     ))
                 else:
-                    defined_symbols.add(expr.value_symbol)
+                    function_defined_symbols.add(expr.value_symbol)
                     body_symbol_types[expr.value_symbol] = expr.result_type.base
                     body_symbol_mutability[expr.value_symbol] = False
                 predicate_scope = set(visible)
