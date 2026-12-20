@@ -926,3 +926,44 @@ fn unwrap(value: Option[Int]) -> Int:
 """
     )
     assert any(item.code == "V1036" for item in result.diagnostics)
+
+
+def test_expected_result_type_guides_constructor_nested_in_generic_call() -> None:
+    result = _analyze(
+        """module nested_generic_call
+
+fn forward[T](value: Option[T]) -> Option[T]:
+    return value
+
+fn make() -> Option[Int]:
+    return forward(None())
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_generic_function_parameter_shadowing_adt_type_name() -> None:
+    result = _analyze(
+        """module type_name_shadow
+
+type Box[T] = Boxed(value: T)
+
+fn invalid[Box](value: Box) -> Box:
+    return value
+"""
+    )
+    assert any(item.code == "V1022" for item in result.diagnostics)
+
+
+def test_rejects_adt_type_parameter_shadowing_declared_type() -> None:
+    result = _analyze(
+        """module adt_type_name_shadow
+
+type Box = Empty
+type Wrapper[Box] = Wrapped(value: Box)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1022" for item in result.diagnostics)
