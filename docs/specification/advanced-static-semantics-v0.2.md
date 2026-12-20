@@ -74,7 +74,31 @@ types to `Any`.
 The parser-independent type algebra also exposes structural unification with
 an occurs check. General semantic inference is not yet delegated to that API.
 
-## 5. Exhaustive constructor matching
+## 5. Refinement predicates and obligations
+
+A type reference may include a restricted predicate:
+
+```verity
+fn positive(value: Int where value > 0) -> Int:
+    return value
+```
+
+The predicate is checked in a scope containing a synthetic immutable binding
+named `value` with the base type, plus immutable values captured from the
+surrounding scope. It must type-check as `Bool`. Calls to functions with
+non-empty effect sets are rejected in predicates. Nested refinement arguments
+are rejected in this M2 subset.
+
+The analyzer emits use-site obligations for refined local initializers,
+function arguments, constructor fields, and function return values. Each
+obligation carries the predicate and the value expression and is explicitly
+labelled `UNVERIFIED`. Analysis does not prove these obligations. A successful
+`verity analyze` therefore reports them separately; the compiler rejects
+refined signatures and bindings because IR schema 0.2 cannot preserve the
+obligations. The verifier must discharge supported obligations before a
+future verified build can accept them.
+
+## 6. Exhaustive constructor matching
 
 A `match` statement accepts a closed ADT, `Option`, or `Result` subject.
 Cases use constructor patterns with positional field binders, or the wildcard
@@ -100,7 +124,7 @@ The analyzer:
 Nested patterns, literal patterns, guards, and open/extensible sum types are
 not part of this subset.
 
-## 6. Function effects
+## 7. Function effects
 
 A function may declare an upper bound on its effect set:
 
@@ -119,7 +143,7 @@ operations and no effect-polymorphic functions. Effect annotations therefore
 describe and constrain declared call effects; they are not a security proof.
 Contracts and future refinement predicates must remain pure.
 
-## 7. Ownership boundary
+## 8. Ownership boundary
 
 The current core has immutable value types and local rebinding semantics.
 Resource ownership, move checking, borrow lifetimes, and alias analysis are not
@@ -127,7 +151,7 @@ implemented. The normative design constraints are in
 [Ownership, Borrowing, and Effects v0.1](ownership-effects-v0.1.md).
 Resource-bearing FFI and mutable aggregate APIs remain unsupported.
 
-## 8. IR and backend boundary
+## 9. IR and backend boundary
 
 IR schema 0.2 represents only the primitive core. It cannot represent ADT
 values, generic calls, structural local types, declared effects, or match
@@ -138,7 +162,7 @@ control flow. The lowerer rejects these constructs explicitly. A successful
 Generated Python manifests remain `UNVERIFIED`. Static type analysis,
 runtime contract checks, and formal proof are distinct claims.
 
-## 9. Diagnostics
+## 10. Diagnostics
 
 | Code | Meaning |
 | --- | --- |
