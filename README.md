@@ -30,6 +30,7 @@ See:
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
 - [Roadmap](docs/roadmap.md)
+- [Editor-independent tooling](docs/tooling/editor-support.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Non-goals for the initial prototype
