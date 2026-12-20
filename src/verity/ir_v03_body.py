@@ -930,6 +930,13 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         active_borrow_state.update(then_borrows)
                     moved_state.clear()
                     moved_state.update(then_moved | else_moved)
+                    if then_moved != else_moved:
+                        pending_ownership_phi = (
+                            statement.condition,
+                            tuple(sorted(then_moved, key=lambda item: item.value)),
+                            tuple(sorted(else_moved, key=lambda item: item.value)),
+                            tuple(sorted(then_moved | else_moved, key=lambda item: item.value)),
+                        )
                     borrow_owner_state.clear()
                     borrow_owner_state.update(owners_before)
                     released_borrow_state.clear()
@@ -1113,6 +1120,11 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                 statement.span,
                             )
                         )
+            if pending_ownership_phi is not None:
+                diagnostics.append(IRV03BodyDiagnostic(
+                    "V3198", "branch-dependent moves require an ownership phi",
+                    statements[-1].span if statements else function.span,
+                ))
             return terminated
 
         if not check_statements(body.body, set(body.parameter_symbols)):
