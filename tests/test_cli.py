@@ -37,3 +37,38 @@ fn broken(value: Int) -> Int:
     captured = capsys.readouterr()
     assert "V1001" in captured.err
     assert "ANALYSIS FAILED" in captured.out
+
+
+def test_ir_command_prints_typed_ir(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "ir.vpy"
+    source.write_text(
+        """module sample
+
+fn increment(value: Int) -> Int:
+    return value + 1
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "ir", str(source)])
+
+    assert main() == 0
+    output = capsys.readouterr().out
+    assert "module sample" in output
+    assert "fn increment(value: Int) -> Int:" in output
+    assert "return (value + 1)" in output
+
+
+def test_ir_command_refuses_semantically_invalid_source(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "invalid.vpy"
+    source.write_text(
+        """module sample
+
+fn broken() -> Int:
+    return unknown
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "ir", str(source)])
+
+    assert main() == 1
+    assert "IR lowering failed" in capsys.readouterr().err
