@@ -52,7 +52,7 @@ def build_evidence_envelope(
     declaration_data = module_data["declarations"]
     body_data = module_data["bodies"]
     if not isinstance(declaration_data, dict) or not isinstance(body_data, list):
-        raise ValueError("validated IR serializer returned an unexpected shape")
+        raise TypeError("validated IR serializer returned an unexpected shape")
 
     reports = {item.function: item for item in report.functions}
     bodies = {
