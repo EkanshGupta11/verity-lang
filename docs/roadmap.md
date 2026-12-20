@@ -38,10 +38,10 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   referenced type constructors, and arity; support identity-style generic bodies.
 - [x] Add generic function calls, type-variable instantiation, and argument/result
   compatibility checking for the current expression subset.
-- [ ] Add ADT constructor expressions and constructor typing.
-- [ ] Add `Option[T]` and `Result[T, E]` as explicit sum types; prohibit implicit null values.
+- [x] Add ADT constructor expressions and generic constructor typing, including contextual inference for nullary constructors.
+- [x] Expose `Option[T]` and `Result[T, E]` through explicit `None`, `Some`, `Ok`, and `Err` constructor calls; there is no implicit null literal.
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
-- [ ] Add local type inference with explicit boundaries and deterministic diagnostics.
+- [x] Add bounded initializer-based local type inference with explicit annotations retained as a supported boundary and deterministic diagnostics.
 - [ ] Add exhaustive pattern matching over closed sum types.
 - [ ] Specify ownership/borrowing and aliasing rules before implementing resource-sensitive semantics.
 - [ ] Add effect sets to function types and define effect checking.
