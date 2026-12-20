@@ -447,3 +447,51 @@ def test_generic_adt_pattern_binders_use_instantiated_field_types(
         ),
     )
     assert {item.code for item in validate_body_module(module)} == expected_codes
+
+
+@pytest.mark.parametrize(
+    ("call_effects", "expected_code"),
+    [
+        (frozenset(), "V3111"),
+        (frozenset({"IO"}), "V3112"),
+    ],
+)
+def test_nested_call_effects_must_match_and_fit_enclosing_function(
+    call_effects, expected_code
+) -> None:
+    from verity.ir_v03_body import IRV03Call
+
+    callee = IRFunctionHeaderV03(
+        FunctionId(0), "read_value", (), (INT,), INT,
+        frozenset({"IO"}), SPAN,
+    )
+    caller = IRFunctionHeaderV03(
+        FunctionId(1), "caller", (), (INT,), INT,
+        frozenset(), SPAN,
+    )
+    declarations = IRModuleV03("effects", (), (), (callee, caller))
+    call = IRV03Call(
+        FunctionId(0), (), (IRV03Variable(SymbolId(1), INT, SPAN),),
+        INT, call_effects, SPAN,
+    )
+    nested = IRV03If(
+        IRV03Literal(True, BOOL, SPAN),
+        (IRV03Return(call, SPAN),),
+        (IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),),
+        SPAN,
+    )
+    module = IRV03BodyModule(
+        declarations,
+        (
+            IRV03FunctionBody(
+                FunctionId(0), (SymbolId(0),),
+                (IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),),
+            ),
+            IRV03FunctionBody(
+                FunctionId(1), (SymbolId(1),), (nested,)
+            ),
+        ),
+    )
+    assert expected_code in {
+        item.code for item in validate_body_module(module)
+    }
