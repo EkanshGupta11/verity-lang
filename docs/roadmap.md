@@ -30,9 +30,9 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 
 ## M3 — Python backend
 - [x] Typed core IR and source-preserving IR inspection command.
-- [ ] Python code generation for supported IR.
-- [ ] Source maps and build manifest.
-- [ ] Differential tests against reference examples.
+- [x] Restricted Python code generation for supported IR.
+- [x] Source maps and build manifest.
+- [ ] Differential tests against reference examples (initial runtime tests exist; broader corpus remains).
 - [ ] Explicit unsupported-feature errors.
 
 **Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
