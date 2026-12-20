@@ -142,12 +142,27 @@ claimed until the relevant target and execution tests exist.
 ## Scope sequencing
 
 The immediate priority remains completing M3 soundness and independently
-checkable evidence. Next, M4 establishes security semantics and M5 makes
-Python interoperability practical. The compiler/runtime work then adds a
-native hosted backend before the dedicated freestanding/OS track. AI-agent
-interfaces are introduced incrementally through stable diagnostics, project
-metadata, LSP, formatter, build graph, and machine-readable test/verification
-reports; they are not deferred to a final plugin.
+checkable evidence. The required sequence is:
+
+1. Complete M3, including sound modular call verification and independently
+   checkable proof evidence for the supported fragment.
+2. Complete the AI-agent development deliverables: capability discovery,
+   project manifests/context, stable compiler-driver interfaces, LSP,
+   formatter/refactoring, build/test integration, and deterministic,
+   machine-readable diagnostics and verification reports.
+3. Complete the systems/OS foundation: native hosted compilation, ABI and
+   explicit unsafe/FFI boundaries, freestanding runtime and startup, emulator
+   execution, memory/layout/allocation/concurrency primitives, and the
+   documented kernel/driver-facing milestones.
+4. Only after those gates, begin M4's dedicated security verification engine.
+   M4 remains a critical requirement, but its implementation must build on
+   completed verification, agent tooling, and systems execution semantics.
+
+Python ecosystem interoperability remains a parallel product requirement and
+must not be sacrificed to the systems track. AI-agent interfaces are
+introduced incrementally through stable diagnostics, project metadata, LSP,
+formatter, build graph, and machine-readable test/verification reports; they
+are not deferred to a final plugin.
 
 A feature is not considered supported because it appears in this document.
 Each item needs a normative design, implementation, positive and negative
