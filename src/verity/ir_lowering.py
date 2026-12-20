@@ -6,9 +6,9 @@ import ast as python_ast
 from dataclasses import dataclass
 
 from verity.frontend.ast import (
-    ASTNode,
-    AssignmentStatement,
     AssertStatement,
+    AssignmentStatement,
+    ASTNode,
     BinaryExpression,
     BooleanLiteral,
     ComparisonExpression,
