@@ -41,7 +41,7 @@ function_decl: "fn" NAME "(" [parameters] ")" "->" type_name ":" _NL _INDENT
 parameters: parameter ("," parameter)*
 parameter: NAME ":" type_name
 
-contract_clause: requires_clause | ensures_clause
+?contract_clause: requires_clause | ensures_clause
 requires_clause: "requires" expression _NL
 ensures_clause: "ensures" expression _NL
 
