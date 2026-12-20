@@ -1172,7 +1172,31 @@ def deserialize_body_module_v03(payload: str) -> IRV03BodyModule:
     declarations = module_v03_from_data(root["declarations"])
     bodies = []
     for body in _body_array(root["bodies"], "function bodies"):
-        item = _body_object(body, {"function_id", "parameter_symbols", "body"}, "function body")
+        if not isinstance(body, dict):
+            raise TypeError("malformed IR v0.3 function body")
+        legacy_keys = {"function_id", "parameter_symbols", "body"}
+        contract_keys = legacy_keys | {"requires", "ensures", "result_symbol"}
+        if set(body) == legacy_keys:
+            item = body
+            requires = ()
+            ensures = ()
+            result_symbol = None
+        elif set(body) == contract_keys:
+            item = body
+            requires = tuple(
+                _body_expression_from_data(expression)
+                for expression in _body_array(item["requires"], "preconditions")
+            )
+            ensures = tuple(
+                _body_expression_from_data(expression)
+                for expression in _body_array(item["ensures"], "postconditions")
+            )
+            result_symbol = (
+                None if item["result_symbol"] is None
+                else SymbolId(_body_int(item["result_symbol"], "contract result symbol"))
+            )
+        else:
+            raise ValueError("malformed IR v0.3 function body")
         bodies.append(IRV03FunctionBody(
             FunctionId(_body_int(item["function_id"], "function identity")),
             tuple(
@@ -1183,6 +1207,9 @@ def deserialize_body_module_v03(payload: str) -> IRV03BodyModule:
                 _body_statement_from_data(statement)
                 for statement in _body_array(item["body"], "function body statements")
             ),
+            requires,
+            ensures,
+            result_symbol,
         ))
     module = IRV03BodyModule(declarations, tuple(bodies))
     diagnostics = validate_body_module(module)
