@@ -208,12 +208,13 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
             expr: IRV03Expression,
             visible: set[SymbolId],
             enclosing_effects: frozenset[str],
+            type_variables: frozenset[str] = quantified,
         ) -> None:
             try:
                 validate_type(
                     expression_type(expr),
                     type_constructors,
-                    type_variables=quantified,
+                    type_variables=type_variables,
                 )
             except (TypeError, ValueError) as exc:
                 diagnostics.append(
@@ -266,7 +267,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             )
                         )
                 for argument in expr.arguments:
-                    check_expr(argument, visible, enclosing_effects)
+                    check_expr(argument, visible, enclosing_effects, type_variables)
             elif isinstance(expr, IRV03Constructor):
                 target = constructors.get(expr.constructor_id)
                 if target is None:
@@ -289,11 +290,13 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
         def check_statements(
             statements: tuple[IRV03Statement, ...],
             inherited: set[SymbolId],
+            enclosing_effects: frozenset[str] = function.effects,
+            type_variables: frozenset[str] = quantified,
         ) -> None:
             visible = set(inherited)
             for statement in statements:
                 if isinstance(statement, IRV03Binding):
-                    check_expr(statement.value, visible, function.effects)
+                    check_expr(statement.value, visible, enclosing_effects, type_variables)
                     if statement.symbol_id in visible:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
@@ -306,11 +309,11 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                 elif isinstance(statement, IRV03Return):
                     check_expr(statement.value, visible, function.effects)
                 elif isinstance(statement, IRV03If):
-                    check_expr(statement.condition, visible, function.effects)
-                    check_statements(statement.then_body, visible)
-                    check_statements(statement.else_body, visible)
+                    check_expr(statement.condition, visible, enclosing_effects, type_variables)
+                    check_statements(statement.then_body, visible, enclosing_effects, type_variables)
+                    check_statements(statement.else_body, visible, enclosing_effects, type_variables)
                 elif isinstance(statement, IRV03Match):
-                    check_expr(statement.subject, visible, function.effects)
+                    check_expr(statement.subject, visible, enclosing_effects, type_variables)
                     seen: set[ConstructorId] = set()
                     wildcard_seen = False
                     subject_type = expression_type(statement.subject)
@@ -374,7 +377,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                         validate_type(
                                             binder_type,
                                             type_constructors,
-                                            type_variables=quantified,
+                                            type_variables=type_variables,
                                         )
                                     except (TypeError, ValueError) as exc:
                                         diagnostics.append(
@@ -389,7 +392,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                             )
                                         )
                                     local_scope.add(symbol_id)
-                        check_statements(case.body, local_scope)
+                        check_statements(case.body, local_scope, enclosing_effects, type_variables)
                     if expected_tags and not wildcard_seen and seen != expected_tags:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
