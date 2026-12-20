@@ -243,3 +243,13 @@ prevent capture between independently quantified declarations. Generated
 Python remains explicitly `UNVERIFIED`; formal proof discharge belongs to M3.
 The M2 exit gate is backed by 411 passing tests across Python 3.11, 3.12, and
 3.13. Foreign Python resource ownership remains an explicit M5 boundary.
+
+M3 has begun. The verifier now independently enforces contract expression
+typing and purity, models Python short-circuit definedness in weakest
+preconditions, and uses an optional local Z3 adapter for the restricted Int/Bool
+IR v0.2 proof profile. `verity verify` reports `VERIFIED`, `FAILED`, or
+`UNKNOWN`, includes source-located counterexamples, and records the solver
+version, timeout, and proof-profile identifier. Missing Z3, unsupported
+theories, incomplete loop reasoning, and solver uncertainty remain
+`UNKNOWN`. The default typed IR v0.3 compiler is not yet connected to WP/SMT;
+advanced M2 constructs therefore remain outside the current proof profile.
