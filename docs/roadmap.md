@@ -42,7 +42,9 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Expose `Option[T]` and `Result[T, E]` through explicit `None`, `Some`, `Ok`, and `Err` constructor calls; there is no implicit null literal.
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
 - [x] Add bounded initializer-based local type inference with explicit annotations retained as a supported boundary and deterministic diagnostics.
-- [ ] Add exhaustive pattern matching over closed sum types.
+- [x] Add exhaustive constructor-pattern matching over closed ADTs,
+  `Option`, and `Result`, including duplicate, unreachable, and missing-case
+  diagnostics.
 - [x] Specify ownership, borrowing, aliasing, and effect boundaries before
   introducing resource-bearing values; see
   `docs/specification/ownership-effects-v0.1.md`. Enforcement remains pending.
