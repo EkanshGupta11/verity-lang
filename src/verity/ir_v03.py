@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from verity.frontend.ast import SourceSpan
 from verity.types import (
     DataConstructorInfo,
+    TypeAlgebraError,
     TypeConstructorInfo,
     TypeEnvironment,
-    TypeAlgebraError,
     TypeExpr,
     type_from_data,
     type_to_data,
@@ -240,10 +240,10 @@ def module_v03_from_data(value: object) -> IRModuleV03:
     if not isinstance(value, dict) or set(value) != root_keys:
         raise ValueError("malformed IR v0.3 module object")
     if not isinstance(value["schema_version"], str) or not isinstance(value["name"], str):
-        raise ValueError("IR v0.3 module name and schema version must be strings")
+        raise TypeError("IR v0.3 module name and schema version must be strings")
     for key in ("type_constructors", "data_constructors", "functions"):
         if not isinstance(value[key], list):
-            raise ValueError(f"IR v0.3 '{key}' must be an array")
+            raise TypeError(f"IR v0.3 '{key}' must be an array")
 
     type_constructors: list[TypeConstructorInfo] = []
     for item in value["type_constructors"]:
