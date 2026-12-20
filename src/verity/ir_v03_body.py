@@ -387,6 +387,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
             body_symbol_types: dict[SymbolId, TypeExpr] = symbol_types,
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
+            body_defined_symbols: set[SymbolId] = defined_symbols,
         ) -> None:
             visible = set(inherited)
             for statement in statements:
