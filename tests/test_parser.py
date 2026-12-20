@@ -418,3 +418,86 @@ fn value() -> Int:
 
     assert captured.value.line == 3
     assert captured.value.column == 1
+
+
+@pytest.mark.parametrize(
+    ("expression", "return_type", "parameters"),
+    [
+        ("1 + 2", "Int", ""),
+        ("3 - 1", "Int", ""),
+        ("2 * 4", "Int", ""),
+        ("8 // 2", "Int", ""),
+        ("7 % 3", "Int", ""),
+        ("--1", "Int", ""),
+        ("(1 + 2) * 3", "Int", ""),
+        ("true", "Bool", ""),
+        ("false", "Bool", ""),
+        ("not false", "Bool", ""),
+        ("true and false", "Bool", ""),
+        ("true or false", "Bool", ""),
+        ("1 == 1", "Bool", ""),
+        ("1 != 2", "Bool", ""),
+        ("1 < 2", "Bool", ""),
+        ("1 <= 2", "Bool", ""),
+        ("2 > 1", "Bool", ""),
+        ("2 >= 1", "Bool", ""),
+        ('"verity"', "String", ""),
+        ("input", "Int", "input: Int"),
+    ],
+)
+def test_parser_expression_production_corpus(
+    expression: str, return_type: str, parameters: str
+) -> None:
+    source = (
+        "module expression_corpus\\n\\n"
+        f"fn evaluate({parameters}) -> {return_type}:\\n"
+        f"    return {expression}\\n"
+    )
+    parse_source(source)
+
+
+def test_parser_accepts_all_top_level_declaration_forms_and_comments() -> None:
+    source = """module application.core
+# a comment between declarations
+import collections.helpers
+import platform.runtime as runtime
+
+fn empty() -> Int:
+    return 0
+
+import text.codec as codec
+
+fn select(value: Int, enabled: Bool, label: String) -> Int:
+    requires value >= 0
+    ensures result >= value
+    if enabled:
+        assert value >= 0
+        return value
+    else:
+        return 0
+"""
+    tree = parse_source(source)
+    kinds = [child.data for child in tree.children if hasattr(child, "data")]
+
+    assert kinds.count("import_decl") == 3
+    assert kinds.count("function_decl") == 2
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "fn missing_module() -> Int:\\n    return 0\\n",
+        "module first\\nmodule second\\n",
+        "import package.tools\\nmodule misplaced\\n",
+        "module trailing_comma\\n\\nfn invalid(value: Int,) -> Int:\\n    return value\\n",
+        "module single_quote\\n\\nfn invalid() -> String:\\n    return 'not supported'\\n",
+    ],
+)
+def test_parser_rejects_invalid_grammar_boundaries(source: str) -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
+
+
+def test_parser_accepts_crlf_line_endings() -> None:
+    source = "module windows\\r\\n\\r\\nfn value() -> Int:\\r\\n    return 1\\r\\n"
+    parse_source(source)
