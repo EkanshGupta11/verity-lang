@@ -9,6 +9,7 @@ unrepresentable until their validator, verifier, and backend support lands.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 
 from verity.frontend.ast import SourceSpan
 from verity.types import (
@@ -17,6 +18,8 @@ from verity.types import (
     TypeEnvironment,
     TypeAlgebraError,
     TypeExpr,
+    type_from_data,
+    type_to_data,
     validate_type,
 )
 
@@ -144,3 +147,184 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
             diagnostics.append(IRV03Diagnostic("V3010", f"duplicate constructor name '{constructor.name}'", constructor.span))
         constructor_names.add(constructor.name)
     return tuple(diagnostics)
+
+
+
+def _span_to_data(span: SourceSpan) -> dict[str, int]:
+    return {
+        "start_line": span.start_line,
+        "start_column": span.start_column,
+        "end_line": span.end_line,
+        "end_column": span.end_column,
+        "start_offset": span.start_offset,
+        "end_offset": span.end_offset,
+    }
+
+
+def _span_from_data(value: object) -> SourceSpan:
+    keys = {
+        "start_line", "start_column", "end_line", "end_column",
+        "start_offset", "end_offset",
+    }
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError("malformed IR v0.3 source span")
+    if any(type(item) is not int for item in value.values()):
+        raise ValueError("IR v0.3 source span coordinates must be integers")
+    span = SourceSpan(**value)
+    if (
+        min(span.start_line, span.start_column, span.end_line, span.end_column) < 1
+        or span.start_offset < 0
+        or span.end_offset < span.start_offset
+    ):
+        raise ValueError("invalid IR v0.3 source span")
+    return span
+
+
+def module_v03_to_data(module: IRModuleV03) -> dict[str, object]:
+    """Return the canonical data tree for a validated IR v0.3 header module."""
+    diagnostics = validate_module_v03(module)
+    if diagnostics:
+        raise ValueError("cannot serialize invalid IR v0.3: " + diagnostics[0].message)
+    return {
+        "schema_version": module.schema_version,
+        "name": module.name,
+        "type_constructors": [
+            {
+                "name": item.name,
+                "arity": item.arity,
+                "type_parameters": list(item.type_parameters),
+            }
+            for item in module.type_constructors
+        ],
+        "data_constructors": [
+            {
+                "id": item.constructor_id.value,
+                "name": item.name,
+                "parent_type": item.parent_type,
+                "field_types": [type_to_data(field) for field in item.field_types],
+                "span": _span_to_data(item.span),
+            }
+            for item in module.data_constructors
+        ],
+        "functions": [
+            {
+                "id": item.function_id.value,
+                "name": item.name,
+                "type_parameters": list(item.type_parameters),
+                "parameter_types": [type_to_data(value) for value in item.parameter_types],
+                "result_type": type_to_data(item.result_type),
+                "effects": sorted(item.effects),
+                "span": _span_to_data(item.span),
+            }
+            for item in module.functions
+        ],
+    }
+
+
+def serialize_module_v03(module: IRModuleV03) -> str:
+    """Serialize validated IR v0.3 headers as deterministic compact JSON."""
+    return json.dumps(
+        module_v03_to_data(module),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def module_v03_from_data(value: object) -> IRModuleV03:
+    """Decode a strict IR v0.3 header data tree; reject unknown or missing keys."""
+    root_keys = {
+        "schema_version", "name", "type_constructors", "data_constructors",
+        "functions",
+    }
+    if not isinstance(value, dict) or set(value) != root_keys:
+        raise ValueError("malformed IR v0.3 module object")
+    if not isinstance(value["schema_version"], str) or not isinstance(value["name"], str):
+        raise ValueError("IR v0.3 module name and schema version must be strings")
+    for key in ("type_constructors", "data_constructors", "functions"):
+        if not isinstance(value[key], list):
+            raise ValueError(f"IR v0.3 '{key}' must be an array")
+
+    type_constructors: list[TypeConstructorInfo] = []
+    for item in value["type_constructors"]:
+        if not isinstance(item, dict) or set(item) != {"name", "arity", "type_parameters"}:
+            raise ValueError("malformed IR v0.3 type constructor")
+        if (
+            not isinstance(item["name"], str)
+            or type(item["arity"]) is not int
+            or not isinstance(item["type_parameters"], list)
+            or any(not isinstance(name, str) for name in item["type_parameters"])
+        ):
+            raise ValueError("invalid IR v0.3 type constructor fields")
+        type_constructors.append(
+            TypeConstructorInfo(item["name"], item["arity"], tuple(item["type_parameters"]))
+        )
+
+    constructors: list[IRConstructorHeaderV03] = []
+    for item in value["data_constructors"]:
+        if not isinstance(item, dict) or set(item) != {
+            "id", "name", "parent_type", "field_types", "span"
+        }:
+            raise ValueError("malformed IR v0.3 data constructor")
+        if (
+            type(item["id"]) is not int
+            or not isinstance(item["name"], str)
+            or not isinstance(item["parent_type"], str)
+            or not isinstance(item["field_types"], list)
+        ):
+            raise ValueError("invalid IR v0.3 data constructor fields")
+        constructors.append(IRConstructorHeaderV03(
+            ConstructorId(item["id"]),
+            item["name"],
+            item["parent_type"],
+            tuple(type_from_data(field) for field in item["field_types"]),
+            _span_from_data(item["span"]),
+        ))
+
+    functions: list[IRFunctionHeaderV03] = []
+    for item in value["functions"]:
+        if not isinstance(item, dict) or set(item) != {
+            "id", "name", "type_parameters", "parameter_types", "result_type",
+            "effects", "span",
+        }:
+            raise ValueError("malformed IR v0.3 function header")
+        if (
+            type(item["id"]) is not int
+            or not isinstance(item["name"], str)
+            or not isinstance(item["type_parameters"], list)
+            or any(not isinstance(name, str) for name in item["type_parameters"])
+            or not isinstance(item["parameter_types"], list)
+            or not isinstance(item["effects"], list)
+            or any(not isinstance(effect, str) for effect in item["effects"])
+        ):
+            raise ValueError("invalid IR v0.3 function header fields")
+        functions.append(IRFunctionHeaderV03(
+            FunctionId(item["id"]),
+            item["name"],
+            tuple(item["type_parameters"]),
+            tuple(type_from_data(parameter) for parameter in item["parameter_types"]),
+            type_from_data(item["result_type"]),
+            frozenset(item["effects"]),
+            _span_from_data(item["span"]),
+        ))
+
+    module = IRModuleV03(
+        value["name"],
+        tuple(type_constructors),
+        tuple(constructors),
+        tuple(functions),
+        value["schema_version"],
+    )
+    diagnostics = validate_module_v03(module)
+    if diagnostics:
+        raise ValueError("invalid IR v0.3 module: " + diagnostics[0].message)
+    return module
+
+
+def deserialize_module_v03(payload: str) -> IRModuleV03:
+    """Parse and validate a serialized IR v0.3 declaration/header module."""
+    try:
+        value = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        raise ValueError("invalid IR v0.3 JSON") from exc
+    return module_v03_from_data(value)
