@@ -69,8 +69,10 @@ comparison         = sum, [ compare_op, sum ] ;
 sum                = product, { ("+" | "-"), product } ;
 product            = unary, { ("*" | "//" | "%"), unary } ;
 unary              = atom | "-", unary | "not", unary ;
-atom               = INTEGER | STRING | "true" | "false" | IDENT
+atom               = IDENT, "(", [ arguments ], ")"
+                   | INTEGER | STRING | "true" | "false" | IDENT
                    | "(", expression, ")" ;
+arguments          = expression, { ",", expression } ;
 
 compare_op         = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 type_name          = "Int" | "Bool" | "String" ;
@@ -114,8 +116,8 @@ separator          = newline ;
 
 The initial parser does not define classes, closures, lambdas, exceptions,
 async, generators, comprehensions, decorators, pattern matching, arbitrary
-attribute access, multiline parenthesized expressions, function calls, or
-arbitrary Python expressions.
+attribute access, multiline parenthesized expressions, or arbitrary Python
+expressions.
 
 ## Conformance ownership
 
