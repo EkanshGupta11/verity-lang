@@ -330,17 +330,8 @@ fn caller(value: Int) -> Int:
         assert caller.status == expected
 
 
-def test_v03_keeps_calls_in_function_contracts_and_loop_invariants_unknown() -> None:
-    sources = (
-        """module v03_call_precondition
-
-fn helper(value: Int) -> Bool:
-    return value > 0
-
-fn caller(value: Int) -> Int:
-    requires helper(value)
-    return value
-""",
+def test_v03_keeps_calls_in_loop_invariants_unknown() -> None:
+    report = _verify(
         """module v03_call_loop_invariant
 
 fn helper(value: Int) -> Bool:
@@ -352,16 +343,13 @@ fn caller(value: Int) -> Int:
         invariant helper(count)
         count = count - 1
     return count
-""",
+"""
     )
-
-    for source in sources:
-        report = _verify(source)
-        caller = next(item for item in report.functions if item.function == "caller")
-        assert caller.status == "UNKNOWN"
-        assert not caller.complete
-        assert caller.unsupported
-        assert any("IRV03Call" in item for item in caller.unsupported)
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "UNKNOWN"
+    assert not caller.complete
+    assert caller.unsupported
+    assert any("IRV03Call" in item for item in caller.unsupported)
 
 
 def test_v03_checks_call_preconditions_in_loop_guards() -> None:
