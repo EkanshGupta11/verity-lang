@@ -5,8 +5,10 @@ import pytest
 from verity.frontend.parser import parse_ast
 from verity.frontend.type_environment import type_environment_from_ast
 from verity.types import (
+    INT,
     AppliedType,
     FunctionType,
+    RefinementType,
     TypeAlgebraError,
     TypeVariable,
 )
@@ -57,3 +59,18 @@ fn identity(value: Int) -> Int:
 """
     with pytest.raises(TypeAlgebraError, match="unknown type constructor"):
         type_environment_from_ast(parse_ast(source))
+
+
+def test_source_adt_environment_preserves_refined_field_types() -> None:
+    source = """module refined_field
+
+type Positive = PositiveValue(value: Int where value > 0)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    environment = type_environment_from_ast(parse_ast(source))
+    signature = environment.constructor_signature("PositiveValue")
+    assert signature.parameters == (
+        RefinementType(INT, "(value > 0)"),
+    )
