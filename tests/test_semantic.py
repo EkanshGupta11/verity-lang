@@ -172,3 +172,16 @@ fn identity(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1016" for item in result.diagnostics)
+
+
+def test_unresolved_return_expression_does_not_emit_missing_value_error() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken() -> Int:
+    return unknown
+"""
+    )
+    codes = {item.code for item in result.diagnostics}
+    assert "V1001" in codes
+    assert "V1009" not in codes
