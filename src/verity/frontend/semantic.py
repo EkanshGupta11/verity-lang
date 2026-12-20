@@ -14,11 +14,13 @@ from verity.frontend.ast import (
     BooleanLiteral,
     CallExpression,
     ComparisonExpression,
+    ConstructorPattern,
     Expression,
     FunctionDeclaration,
     IfStatement,
     IntegerLiteral,
     LetStatement,
+    MatchStatement,
     ModuleUnit,
     NameExpression,
     ReturnStatement,
@@ -27,6 +29,7 @@ from verity.frontend.ast import (
     StringLiteral,
     TypeReference,
     UnaryExpression,
+    WildcardPattern,
     VariantConstructor,
     WhileStatement,
     module_from_ast,
@@ -84,6 +87,7 @@ class _Analyzer:
         self.type_arities: dict[str, int] = {"Option": 1, "Result": 2}
         self.function_type_parameters: frozenset[str] = frozenset()
         self.observed_effects: set[str] = set()
+        self.type_declarations: dict[str, AlgebraicTypeDeclaration] = {}
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -488,7 +492,145 @@ class _Analyzer:
             returns = self.statement(statement)
         return returns
 
+    def _match_statement(self, statement: MatchStatement) -> bool:
+        subject_type = self._typed_expression(statement.subject)
+        if subject_type is None:
+            return False
+        parent_name, subject_arguments = self._split_type_label(
+            self._type_label(subject_type)
+        )
+        builtin_parameters: tuple[str, ...] = ()
+        builtin_variants: dict[str, tuple[TypeReference, ...]] = {}
+        if parent_name == "Option":
+            builtin_parameters = ("T",)
+            builtin_variants = {
+                "None": (),
+                "Some": (TypeReference("T", (), statement.span),),
+            }
+        elif parent_name == "Result":
+            builtin_parameters = ("T", "E")
+            builtin_variants = {
+                "Ok": (TypeReference("T", (), statement.span),),
+                "Err": (TypeReference("E", (), statement.span),),
+            }
+
+        declaration = self.type_declarations.get(parent_name)
+        if declaration is None and not builtin_variants:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1035",
+                    f"match subject type '{self._type_label(subject_type)}' is not a closed sum type",
+                    statement.subject.span,
+                )
+            )
+            for case in statement.cases:
+                self.scopes.append({})
+                self.suite(case.body)
+                self.scopes.pop()
+            return False
+
+        if declaration is not None:
+            parameters = declaration.type_parameters
+            variants = {
+                variant.name: tuple(field.type for field in variant.fields)
+                for variant in declaration.variants
+            }
+        else:
+            parameters = builtin_parameters
+            variants = builtin_variants
+
+        if len(subject_arguments) != len(parameters):
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1035",
+                    f"match subject has malformed type arguments for '{parent_name}'",
+                    statement.subject.span,
+                )
+            )
+            return False
+        substitutions: dict[str, VerityType | str] = {
+            parameter: _VALUE_TYPES.get(argument, argument)
+            for parameter, argument in zip(parameters, subject_arguments)
+        }
+
+        covered: set[str] = set()
+        wildcard_seen = False
+        all_cases_return = True
+        for case in statement.cases:
+            self.scopes.append({})
+            if isinstance(case.pattern, WildcardPattern):
+                if wildcard_seen:
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1036", "duplicate wildcard match case", case.pattern.span
+                        )
+                    )
+                wildcard_seen = True
+            elif isinstance(case.pattern, ConstructorPattern):
+                pattern = case.pattern
+                if wildcard_seen:
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1036",
+                            "match case is unreachable after a wildcard case",
+                            pattern.span,
+                        )
+                    )
+                field_types = variants.get(pattern.name)
+                if field_types is None:
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1036",
+                            f"constructor '{pattern.name}' is not a variant of '{parent_name}'",
+                            pattern.span,
+                        )
+                    )
+                else:
+                    if pattern.name in covered:
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1036",
+                                f"duplicate match case for constructor '{pattern.name}'",
+                                pattern.span,
+                            )
+                        )
+                    covered.add(pattern.name)
+                    if len(pattern.bindings) != len(field_types):
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1037",
+                                f"pattern '{pattern.name}' expects {len(field_types)} "
+                                f"binding(s), got {len(pattern.bindings)}",
+                                pattern.span,
+                            )
+                        )
+                    for binding_name, field_type in zip(pattern.bindings, field_types):
+                        if binding_name == "_":
+                            continue
+                        value_type = self._instantiate_type_reference(
+                            field_type, substitutions
+                        )
+                        self._declare_typed(
+                            binding_name, value_type, False, pattern.span
+                        )
+            all_cases_return = self.suite(case.body) and all_cases_return
+            self.scopes.pop()
+
+        exhaustive = wildcard_seen or covered == set(variants)
+        if not exhaustive:
+            missing = sorted(set(variants) - covered)
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1038",
+                    "non-exhaustive match; missing case(s): " + ", ".join(missing),
+                    statement.span,
+                )
+            )
+        return exhaustive and all_cases_return
+
     def statement(self, statement: Statement) -> bool:
+        if isinstance(statement, MatchStatement):
+            return self._match_statement(statement)
         if isinstance(statement, LetStatement):
             reference = statement.type_reference
             if reference is not None:
@@ -883,6 +1025,9 @@ class _Analyzer:
             variant.name: (declaration, variant)
             for declaration in module.type_declarations
             for variant in declaration.variants
+        }
+        self.type_declarations = {
+            declaration.name: declaration for declaration in module.type_declarations
         }
         self.type_arities = {"Option": 1, "Result": 2}
         self.type_arities.update(
