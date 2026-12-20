@@ -713,3 +713,24 @@ fn task() -> Int !{IO, Network}:
 
     function = module_from_ast(root).declarations[0]
     assert function.effects == ("IO", "Network")
+
+
+def test_parser_builds_typed_match_cases_and_constructor_patterns() -> None:
+    root = parse_ast(
+        """module match_ast
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case None():
+            return 0
+"""
+    )
+    from verity.frontend.ast import ConstructorPattern, MatchStatement, module_from_ast
+
+    statement = module_from_ast(root).declarations[0].body[0]
+    assert isinstance(statement, MatchStatement)
+    assert isinstance(statement.cases[0].pattern, ConstructorPattern)
+    assert statement.cases[0].pattern.name == "Some"
+    assert statement.cases[0].pattern.bindings == ("item",)
