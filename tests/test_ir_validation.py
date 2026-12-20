@@ -1,7 +1,8 @@
 from dataclasses import replace
 
 from verity.frontend.parser import parse_ast
-from verity.ir import IRBinding, IRResult, IRReturn, IRVariable, SymbolId
+from verity.ir import IRBinding, IRLiteral, IRResult, IRReturn, IRVariable, SymbolId
+from verity.frontend.semantic import VerityType
 from verity.ir_lowering import lower_ast
 from verity.verification.ir_validation import validate_ir
 
@@ -110,3 +111,36 @@ def test_rejects_function_with_missing_return_path() -> None:
     broken_function = replace(function, body=())
     diagnostics = validate_ir(replace(module, functions=(broken_function,)))
     assert any(item.code == "V2035" for item in diagnostics)
+
+
+def test_verifier_rejects_non_boolean_precondition() -> None:
+    module = _module()
+    function = module.functions[0]
+    broken = replace(
+        function,
+        requires=(IRLiteral(1, VerityType.INT, function.span),),
+    )
+    diagnostics = validate_ir(replace(module, functions=(broken,)))
+    assert any(item.code == "V2032" for item in diagnostics)
+
+
+def test_verifier_rejects_non_boolean_postcondition() -> None:
+    module = _module()
+    function = module.functions[0]
+    broken = replace(
+        function,
+        ensures=(IRLiteral(1, VerityType.INT, function.span),),
+    )
+    diagnostics = validate_ir(replace(module, functions=(broken,)))
+    assert any(item.code == "V2033" for item in diagnostics)
+
+
+def test_verifier_rejects_result_placeholder_in_precondition() -> None:
+    module = _module()
+    function = module.functions[0]
+    broken = replace(
+        function,
+        requires=(IRResult(function.return_type, function.span),),
+    )
+    diagnostics = validate_ir(replace(module, functions=(broken,)))
+    assert any(item.code == "V2007" for item in diagnostics)
