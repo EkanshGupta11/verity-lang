@@ -8,7 +8,7 @@ theory, solver unknown, timeout, and adapter errors never become proofs.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
@@ -30,16 +30,27 @@ from verity.ir import (
 from verity.ir_v03 import ConstructorId, IRConstructorHeaderV03
 from verity.ir_v03_body import (
     IRV03Binary,
+    IRV03Assert,
+    IRV03Assign,
+    IRV03Binding,
     IRV03BodyModule,
     IRV03Borrow,
     IRV03Call,
     IRV03Compare,
     IRV03Constructor,
+    IRV03ConstructorPattern,
+    IRV03If,
     IRV03Literal,
+    IRV03Match,
+    IRV03OwnershipPhi,
+    IRV03Release,
+    IRV03Return,
     IRV03Move,
     IRV03RefinementCheck,
     IRV03Unary,
     IRV03Variable,
+    IRV03While,
+    IRV03WildcardPattern,
 )
 from verity.types import (
     AppliedType,
@@ -691,6 +702,285 @@ def verify_module(
     return ModuleVerificationReport(
         status, reports, solver_version, timeout_ms
     )
+
+
+def _contains_type_variable(type_expr: TypeExpr) -> bool:
+    if isinstance(type_expr, TypeVariable):
+        return True
+    if isinstance(type_expr, AppliedType):
+        return any(_contains_type_variable(item) for item in type_expr.arguments)
+    if isinstance(type_expr, RefinementType):
+        return _contains_type_variable(type_expr.base)
+    return False
+
+
+def _specialize_expression(
+    expression,
+    substitutions: dict[str, TypeExpr],
+):
+    if isinstance(expression, IRV03Literal):
+        return replace(expression, type=substitute_type(expression.type, substitutions))
+    if isinstance(expression, IRV03Variable):
+        return replace(expression, type=substitute_type(expression.type, substitutions))
+    if isinstance(expression, IRV03Unary):
+        return replace(
+            expression,
+            operand=_specialize_expression(expression.operand, substitutions),
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        changes = {
+            "left": _specialize_expression(expression.left, substitutions),
+            "right": _specialize_expression(expression.right, substitutions),
+        }
+        if isinstance(expression, IRV03Binary):
+            changes["result_type"] = substitute_type(
+                expression.result_type, substitutions
+            )
+        return replace(expression, **changes)
+    if isinstance(expression, IRV03Call):
+        return replace(
+            expression,
+            type_arguments=tuple(
+                substitute_type(item, substitutions)
+                for item in expression.type_arguments
+            ),
+            arguments=tuple(
+                _specialize_expression(item, substitutions)
+                for item in expression.arguments
+            ),
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    if isinstance(expression, IRV03Constructor):
+        return replace(
+            expression,
+            arguments=tuple(
+                _specialize_expression(item, substitutions)
+                for item in expression.arguments
+            ),
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    if isinstance(expression, IRV03Move):
+        return replace(
+            expression,
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    if isinstance(expression, IRV03Borrow):
+        return replace(
+            expression,
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    if isinstance(expression, IRV03RefinementCheck):
+        return replace(
+            expression,
+            value=_specialize_expression(expression.value, substitutions),
+            predicate=_specialize_expression(expression.predicate, substitutions),
+            result_type=substitute_type(expression.result_type, substitutions),
+        )
+    return expression
+
+
+def _specialize_statements(
+    statements: tuple,
+    substitutions: dict[str, TypeExpr],
+) -> tuple:
+    result = []
+    for statement in statements:
+        if isinstance(statement, IRV03Binding):
+            result.append(replace(
+                statement,
+                type=substitute_type(statement.type, substitutions),
+                value=_specialize_expression(statement.value, substitutions),
+            ))
+        elif isinstance(statement, IRV03Assign):
+            result.append(replace(
+                statement,
+                value=_specialize_expression(statement.value, substitutions),
+            ))
+        elif isinstance(statement, IRV03Assert):
+            result.append(replace(
+                statement,
+                condition=_specialize_expression(statement.condition, substitutions),
+            ))
+        elif isinstance(statement, IRV03Return):
+            result.append(replace(
+                statement,
+                value=_specialize_expression(statement.value, substitutions),
+            ))
+        elif isinstance(statement, IRV03If):
+            result.append(replace(
+                statement,
+                condition=_specialize_expression(statement.condition, substitutions),
+                then_body=_specialize_statements(statement.then_body, substitutions),
+                else_body=_specialize_statements(statement.else_body, substitutions),
+            ))
+        elif isinstance(statement, IRV03While):
+            result.append(replace(
+                statement,
+                condition=_specialize_expression(statement.condition, substitutions),
+                invariants=tuple(
+                    _specialize_expression(item, substitutions)
+                    for item in statement.invariants
+                ),
+                body=_specialize_statements(statement.body, substitutions),
+            ))
+        elif isinstance(statement, IRV03Match):
+            cases = []
+            for case in statement.cases:
+                pattern = case.pattern
+                if isinstance(pattern, IRV03ConstructorPattern):
+                    pattern = replace(
+                        pattern,
+                        binders=tuple(
+                            (symbol, substitute_type(field_type, substitutions))
+                            for symbol, field_type in pattern.binders
+                        ),
+                    )
+                elif not isinstance(pattern, IRV03WildcardPattern):
+                    raise UnsupportedSMTExpression(
+                        f"unsupported generic match pattern {type(pattern).__name__}"
+                    )
+                cases.append(replace(
+                    case,
+                    pattern=pattern,
+                    body=_specialize_statements(case.body, substitutions),
+                ))
+            result.append(replace(
+                statement,
+                subject=_specialize_expression(statement.subject, substitutions),
+                cases=tuple(cases),
+            ))
+        elif isinstance(statement, IRV03OwnershipPhi):
+            result.append(replace(
+                statement,
+                condition=_specialize_expression(statement.condition, substitutions),
+            ))
+        elif isinstance(statement, IRV03Release):
+            result.append(statement)
+        else:
+            raise UnsupportedSMTExpression(
+                f"unsupported generic statement {type(statement).__name__}"
+            )
+    return tuple(result)
+
+
+def _specialize_generic_function(
+    module: IRV03BodyModule,
+    function_id,
+    type_arguments: tuple[TypeExpr, ...],
+) -> tuple[IRV03BodyModule, object]:
+    header = next(
+        item for item in module.declarations.functions
+        if item.function_id == function_id
+    )
+    body = next(item for item in module.bodies if item.function_id == function_id)
+    if len(type_arguments) != len(header.type_parameters):
+        raise UnsupportedSMTExpression("generic call type-argument arity mismatch")
+    if any(_contains_type_variable(item) for item in type_arguments):
+        raise UnsupportedSMTExpression("generic call type arguments are not fully concrete")
+    substitutions = dict(zip(header.type_parameters, type_arguments))
+    specialized_header = replace(
+        header,
+        type_parameters=(),
+        parameter_types=tuple(
+            substitute_type(item, substitutions) for item in header.parameter_types
+        ),
+        result_type=substitute_type(header.result_type, substitutions),
+    )
+    specialized_body = replace(
+        body,
+        body=_specialize_statements(body.body, substitutions),
+        requires=tuple(
+            _specialize_expression(item, substitutions) for item in body.requires
+        ),
+        ensures=tuple(
+            _specialize_expression(item, substitutions) for item in body.ensures
+        ),
+    )
+    declarations = replace(
+        module.declarations,
+        functions=tuple(
+            specialized_header if item.function_id == function_id else item
+            for item in module.declarations.functions
+        ),
+    )
+    bodies = tuple(
+        specialized_body if item.function_id == function_id else item
+        for item in module.bodies
+    )
+    return replace(module, declarations=declarations, bodies=bodies), specialized_body
+
+
+def _iter_calls_in_expression(expression):
+    if isinstance(expression, IRV03Call):
+        yield expression
+        for argument in expression.arguments:
+            yield from _iter_calls_in_expression(argument)
+    elif isinstance(expression, (IRV03Unary, IRV03RefinementCheck)):
+        yield from _iter_calls_in_expression(
+            expression.operand if isinstance(expression, IRV03Unary) else expression.value
+        )
+        if isinstance(expression, IRV03RefinementCheck):
+            yield from _iter_calls_in_expression(expression.predicate)
+    elif isinstance(expression, (IRV03Binary, IRV03Compare)):
+        yield from _iter_calls_in_expression(expression.left)
+        yield from _iter_calls_in_expression(expression.right)
+    elif isinstance(expression, IRV03Constructor):
+        for argument in expression.arguments:
+            yield from _iter_calls_in_expression(argument)
+
+
+def _iter_calls_in_statements(statements: tuple):
+    for statement in statements:
+        if isinstance(statement, (IRV03Binding, IRV03Assign)):
+            yield from _iter_calls_in_expression(statement.value)
+        elif isinstance(statement, IRV03Assert):
+            yield from _iter_calls_in_expression(statement.condition)
+        elif isinstance(statement, IRV03Return):
+            yield from _iter_calls_in_expression(statement.value)
+        elif isinstance(statement, IRV03If):
+            yield from _iter_calls_in_expression(statement.condition)
+            yield from _iter_calls_in_statements(statement.then_body)
+            yield from _iter_calls_in_statements(statement.else_body)
+        elif isinstance(statement, IRV03While):
+            yield from _iter_calls_in_expression(statement.condition)
+            for invariant in statement.invariants:
+                yield from _iter_calls_in_expression(invariant)
+            yield from _iter_calls_in_statements(statement.body)
+        elif isinstance(statement, IRV03Match):
+            yield from _iter_calls_in_expression(statement.subject)
+            for case in statement.cases:
+                yield from _iter_calls_in_statements(case.body)
+        elif isinstance(statement, IRV03OwnershipPhi):
+            yield from _iter_calls_in_expression(statement.condition)
+
+
+def _collect_generic_call_instances(
+    module: IRV03BodyModule,
+) -> dict[object, set[tuple[TypeExpr, ...]]]:
+    headers = {item.function_id: item for item in module.declarations.functions}
+    instances: dict[object, set[tuple[TypeExpr, ...]]] = {}
+    for body in module.bodies:
+        caller = headers[body.function_id]
+        if caller.type_parameters:
+            continue
+        expressions = (*body.requires, *body.ensures)
+        calls = [
+            call
+            for expression in expressions
+            for call in _iter_calls_in_expression(expression)
+        ]
+        calls.extend(_iter_calls_in_statements(body.body))
+        for call in calls:
+            callee = headers.get(call.function_id)
+            if callee is None or not callee.type_parameters:
+                continue
+            if len(call.type_arguments) != len(callee.type_parameters):
+                continue
+            if any(_contains_type_variable(item) for item in call.type_arguments):
+                continue
+            instances.setdefault(call.function_id, set()).add(call.type_arguments)
+    return instances
 
 
 def verify_body_module_v03(
