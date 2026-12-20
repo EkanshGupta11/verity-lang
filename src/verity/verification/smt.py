@@ -313,7 +313,12 @@ def verify_function(
         return VerificationReport(
             function.name, "UNKNOWN", False, (), (str(exc),)
         )
-    z3 = _z3 if _z3 is not None else _load_z3()
+    try:
+        z3 = _z3 if _z3 is not None else _load_z3()
+    except SolverUnavailableError as exc:
+        return VerificationReport(
+            function.name, "UNKNOWN", False, (), (str(exc),)
+        )
     symbols = _collect_symbols(function)
     obligations = tuple(
         _solve_condition(condition, symbols, z3, timeout_ms)
