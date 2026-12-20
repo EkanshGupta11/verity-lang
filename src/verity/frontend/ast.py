@@ -70,6 +70,119 @@ def from_lark(tree: Tree) -> ASTNode:
     return convert(tree)
 
 @dataclass(frozen=True, slots=True)
+class IntegerLiteral:
+    value: int
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class StringLiteral:
+    lexeme: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class BooleanLiteral:
+    value: bool
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class NameExpression:
+    name: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class UnaryExpression:
+    operator: str
+    operand: "Expression"
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class BinaryExpression:
+    operator: str
+    left: "Expression"
+    right: "Expression"
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonExpression:
+    operator: str
+    left: "Expression"
+    right: "Expression"
+    span: SourceSpan
+
+
+Expression = (
+    IntegerLiteral
+    | StringLiteral
+    | BooleanLiteral
+    | NameExpression
+    | UnaryExpression
+    | BinaryExpression
+    | ComparisonExpression
+)
+
+
+def expression_from_ast(node: ASTNode) -> Expression:
+    """Convert one generic grammar expression node into a typed expression.
+
+    This is the first typed-AST migration boundary. Unsupported or malformed
+    grammar nodes fail explicitly rather than being silently reinterpreted.
+    """
+    if node.kind == "integer":
+        if len(node.children) != 1 or node.children[0].value is None:
+            raise ValueError("malformed integer literal node")
+        return IntegerLiteral(int(node.children[0].value), node.span)
+    if node.kind == "string":
+        if len(node.children) != 1 or node.children[0].value is None:
+            raise ValueError("malformed string literal node")
+        return StringLiteral(node.children[0].value, node.span)
+    if node.kind in {"true", "false"}:
+        return BooleanLiteral(node.kind == "true", node.span)
+    if node.kind == "name":
+        if len(node.children) != 1 or node.children[0].value is None:
+            raise ValueError("malformed name expression node")
+        return NameExpression(node.children[0].value, node.span)
+    if node.kind in {"negate", "logical_not"}:
+        if len(node.children) != 1:
+            raise ValueError(f"malformed {node.kind} expression node")
+        operator = "-" if node.kind == "negate" else "not"
+        return UnaryExpression(operator, expression_from_ast(node.children[0]), node.span)
+    binary_operators = {
+        "add": "+",
+        "subtract": "-",
+        "multiply": "*",
+        "floor_divide": "//",
+        "modulo": "%",
+        "and_op": "and",
+        "or_op": "or",
+    }
+    if node.kind in binary_operators:
+        if len(node.children) != 2:
+            raise ValueError(f"malformed {node.kind} expression node")
+        return BinaryExpression(
+            binary_operators[node.kind],
+            expression_from_ast(node.children[0]),
+            expression_from_ast(node.children[1]),
+            node.span,
+        )
+    if node.kind == "compare":
+        if len(node.children) != 3 or node.children[1].value is None:
+            raise ValueError("malformed comparison expression node")
+        return ComparisonExpression(
+            node.children[1].value,
+            expression_from_ast(node.children[0]),
+            expression_from_ast(node.children[2]),
+            node.span,
+        )
+    raise ValueError(f"unsupported expression node: {node.kind}")
+
+
+@dataclass(frozen=True, slots=True)
 class ImportDeclaration:
     """Structured, parser-independent view of one module import."""
 
