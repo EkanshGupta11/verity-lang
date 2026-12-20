@@ -208,3 +208,76 @@ fn identity(result: Int) -> Int:
     assert isinstance(function.body[0], IRReturn)
     assert isinstance(function.body[0].value, IRVariable)
     assert function.body[0].value.symbol_id == function.parameters[0].symbol_id
+
+
+def test_lowers_inferred_primitive_local_binding() -> None:
+    module = lower_ast(
+        parse_ast(
+            """module inferred_local
+
+fn main() -> Int:
+    let answer = 42
+    return answer
+"""
+        )
+    )
+    binding = module.functions[0].body[0]
+    assert isinstance(binding, IRBinding)
+    assert binding.type.value == "Int"
+
+
+def test_refuses_to_lower_generic_function_until_ir_supports_generics() -> None:
+    with pytest.raises(IRLoweringError, match="generic function"):
+        lower_ast(
+            parse_ast(
+                """module generic
+
+fn identity[T](value: T) -> T:
+    return value
+"""
+            )
+        )
+
+
+def test_refuses_to_lower_function_calls_until_ir_supports_calls() -> None:
+    with pytest.raises(IRLoweringError, match="function and constructor calls"):
+        lower_ast(
+            parse_ast(
+                """module calls
+
+fn identity(value: Int) -> Int:
+    return value
+
+fn main() -> Int:
+    return identity(1)
+"""
+            )
+        )
+
+
+def test_refuses_to_lower_adt_declarations_until_ir_supports_sum_types() -> None:
+    with pytest.raises(IRLoweringError, match="algebraic data type"):
+        lower_ast(
+            parse_ast(
+                """module adts
+
+type Color = Red | Blue
+
+fn main() -> Int:
+    return 1
+"""
+            )
+        )
+
+
+def test_refuses_to_drop_declared_function_effects_during_lowering() -> None:
+    with pytest.raises(IRLoweringError, match="function effects"):
+        lower_ast(
+            parse_ast(
+                """module effects
+
+fn task() -> Int !{IO}:
+    return 1
+"""
+            )
+        )
