@@ -10,12 +10,11 @@ from verity.ir_v03 import (
     IRConstructorHeaderV03,
     IRFunctionHeaderV03,
     IRModuleV03,
-)
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
-    IRV03Binary,
     IRV03Binding,
+    IRV03Binary,
     IRV03BodyModule,
     IRV03Call,
     IRV03Compare,
