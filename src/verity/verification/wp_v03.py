@@ -41,7 +41,7 @@ from verity.ir_v03_body import (
     IRV03WildcardPattern,
     validate_body_module,
 )
-from verity.types import PrimitiveType, RefinementType, TypeExpr
+from verity.types import AppliedType, PrimitiveType, RefinementType, TypeExpr
 from verity.verification.call_contracts_v03 import instantiate_pure_call_contract_v03
 from verity.verification.wp import (
     BoolConstant,
@@ -162,6 +162,13 @@ def _substitute_expression(
             expression.operator,
             _substitute_expression(expression.left, replacements),
             _substitute_expression(expression.right, replacements),
+            expression.span,
+        )
+    if isinstance(expression, IRV03Constructor):
+        return IRV03Constructor(
+            expression.constructor_id,
+            tuple(_substitute_expression(item, replacements) for item in expression.arguments),
+            expression.result_type,
             expression.span,
         )
     if isinstance(expression, IRV03RefinementCheck):
@@ -812,12 +819,18 @@ def generate_weakest_preconditions_v03(
     if header.type_parameters:
         complete = False
         unsupported.append("generic function verification is not yet implemented")
-    try:
-        for type_expr in (*header.parameter_types, header.result_type):
+    for type_expr in (*header.parameter_types, header.result_type):
+        try:
             _primitive_sort(type_expr)
-    except _UnsupportedV03 as exc:
-        complete = False
-        unsupported.append(str(exc))
+        except _UnsupportedV03 as exc:
+            if isinstance(type_expr, AppliedType) and any(
+                item.name == type_expr.constructor
+                and item.arity == len(type_expr.arguments)
+                for item in module.declarations.type_constructors
+            ):
+                continue
+            complete = False
+            unsupported.append(str(exc))
 
     remaining = list(body.body)
     parameter_refinements: list[IRV03Expression] = []
