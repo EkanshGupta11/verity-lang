@@ -7,16 +7,23 @@ from enum import Enum
 
 from verity.frontend.ast import (
     ASTNode,
+    AssignmentStatement,
+    AssertStatement,
     BinaryExpression,
     BooleanLiteral,
     ComparisonExpression,
     Expression,
+    FunctionDeclaration,
+    IfStatement,
     IntegerLiteral,
+    LetStatement,
     NameExpression,
+    ReturnStatement,
     SourceSpan,
     StringLiteral,
     UnaryExpression,
-    expression_from_ast,
+    WhileStatement,
+    module_from_ast,
 )
 
 
@@ -58,6 +65,11 @@ _TYPE_RULES = {
     "int_type": VerityType.INT,
     "bool_type": VerityType.BOOL,
     "string_type": VerityType.STRING,
+}
+_VALUE_TYPES = {
+    "Int": VerityType.INT,
+    "Bool": VerityType.BOOL,
+    "String": VerityType.STRING,
 }
 
 
@@ -189,170 +201,218 @@ class _Analyzer:
             return None
         return self._typed_expression(typed)
 
-    def suite(self, statements: tuple[ASTNode, ...] | list[ASTNode]) -> bool:
+    def _lookup_typed(self, name: str, span: SourceSpan) -> _Binding | None:
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        self.diagnostics.append(
+            SemanticDiagnostic("V1001", f"undefined name '{name}'", span)
+        )
+        return None
+
+    def _declare_typed(
+        self,
+        name: str,
+        value_type: VerityType,
+        mutable: bool,
+        span: SourceSpan,
+    ) -> None:
+        scope = self.scopes[-1]
+        if name in scope:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1002",
+                    f"name '{name}' is already declared in this scope",
+                    span,
+                )
+            )
+            return
+        scope[name] = _Binding(value_type, mutable)
+
+    def suite(self, statements: tuple) -> bool:
         returns = False
         for statement in statements:
             if returns:
-                self.error("V1011", "unreachable statement after unconditional return", statement)
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1011",
+                        "unreachable statement after unconditional return",
+                        statement.span,
+                    )
+                )
                 continue
             returns = self.statement(statement)
         return returns
 
-    def statement(self, node: ASTNode) -> bool:
-        kind = node.kind
-        if kind in {"let_stmt", "var_stmt"} and len(node.children) >= 3:
-            name_node, type_node, value_node = node.children[:3]
-            declared = self.type_from_node(type_node)
-            actual = self.expression(value_node)
-            if declared is not None and actual is not None and declared != actual:
-                self.error("V1006", f"cannot bind {actual.value} expression to {declared.value} variable", value_node)
-            if declared is not None:
-                self.declare(name_node, declared, kind == "var_stmt")
+    def statement(self, statement) -> bool:
+        if isinstance(statement, LetStatement):
+            declared = _VALUE_TYPES[statement.type_name]
+            actual = self._typed_expression(statement.value)
+            if actual is not None and declared != actual:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1006",
+                        f"cannot bind {actual.value} expression to {declared.value} variable",
+                        statement.value.span,
+                    )
+                )
+            self._declare_typed(
+                statement.name, declared, statement.mutable, statement.span
+            )
             return False
-        if kind == "assignment" and len(node.children) >= 2:
-            name_node, value_node = node.children[:2]
-            binding = self.lookup(name_node.value or "", name_node)
-            actual = self.expression(value_node)
-            if binding:
+        if isinstance(statement, AssignmentStatement):
+            binding = self._lookup_typed(statement.name, statement.span)
+            actual = self._typed_expression(statement.value)
+            if binding is not None:
                 if not binding.mutable:
-                    self.error("V1007", f"cannot assign to immutable binding '{name_node.value}'", name_node)
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1007",
+                            f"cannot assign to immutable binding '{statement.name}'",
+                            statement.span,
+                        )
+                    )
                 if actual is not None and actual != binding.type:
-                    self.error("V1008", f"assignment has type {actual.value}; '{name_node.value}' has type {binding.type.value}", value_node)
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1008",
+                            f"assignment has type {actual.value}; '{statement.name}' has type {binding.type.value}",
+                            statement.value.span,
+                        )
+                    )
             return False
-        if kind == "return_stmt":
-            if not node.children:
-                self.error("V1009", "return requires a value in the current language version", node)
+        if isinstance(statement, ReturnStatement):
+            if statement.value is None:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1009",
+                        "return requires a value in the current language version",
+                        statement.span,
+                    )
+                )
                 return True
-            actual = self.expression(node.children[0])
+            actual = self._typed_expression(statement.value)
             if actual is not None and self.return_type is not None and actual != self.return_type:
-                self.error("V1010", f"return type is {actual.value}; function declares {self.return_type.value}", node)
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1010",
+                        f"return type is {actual.value}; function declares {self.return_type.value}",
+                        statement.span,
+                    )
+                )
             return True
-        if kind == "assert_stmt":
-            if node.children:
-                self.expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "assert")
+        if isinstance(statement, AssertStatement):
+            self.expect_at(
+                self._typed_expression(statement.condition),
+                VerityType.BOOL,
+                statement.condition.span,
+                "assert",
+            )
             return False
-        if kind == "if_stmt" and node.children:
-            condition = node.children[0]
-            self.expect(self.expression(condition), VerityType.BOOL, condition, "if condition")
-            else_node = next((child for child in node.children[1:] if child.kind == "else_clause"), None)
-            then_nodes = tuple(child for child in node.children[1:] if child.kind != "else_clause")
+        if isinstance(statement, IfStatement):
+            self.expect_at(
+                self._typed_expression(statement.condition),
+                VerityType.BOOL,
+                statement.condition.span,
+                "if condition",
+            )
             self.scopes.append({})
-            then_returns = self.suite(then_nodes)
+            then_returns = self.suite(statement.then_body)
             self.scopes.pop()
-            if else_node is None:
+            if not statement.else_body:
                 return False
             self.scopes.append({})
-            else_returns = self.suite(else_node.children)
+            else_returns = self.suite(statement.else_body)
             self.scopes.pop()
             return then_returns and else_returns
-        if kind == "while_stmt" and node.children:
-            condition = node.children[0]
-            self.expect(self.expression(condition), VerityType.BOOL, condition, "while condition")
+        if isinstance(statement, WhileStatement):
+            self.expect_at(
+                self._typed_expression(statement.condition),
+                VerityType.BOOL,
+                statement.condition.span,
+                "while condition",
+            )
             self.scopes.append({})
-            loop_statements = []
-            for child in node.children[1:]:
-                if child.kind == "invariant_clause" and child.children:
-                    self.expect(self.expression(child.children[0]), VerityType.BOOL, child, "loop invariant")
-                elif child.kind != "invariant_clause":
-                    loop_statements.append(child)
-            self.suite(loop_statements)
+            for invariant in statement.invariants:
+                self.expect_at(
+                    self._typed_expression(invariant),
+                    VerityType.BOOL,
+                    invariant.span,
+                    "loop invariant",
+                )
+            self.suite(statement.body)
             self.scopes.pop()
             return False
         return False
 
-    def function(self, node: ASTNode) -> None:
-        if not node.children:
-            return
+    def function(self, function: FunctionDeclaration) -> None:
         self.scopes = [{}]
-        name_node = node.children[0]
-        parameters = next((child for child in node.children if child.kind == "parameters"), None)
-        return_type_node = next((child for child in node.children if child.kind == "type_name" or child.kind in _TYPE_RULES), None)
-        self.return_type = self.type_from_node(return_type_node) if return_type_node else None
+        self.return_type = _VALUE_TYPES[function.return_type]
+        for parameter in function.parameters:
+            self._declare_typed(
+                parameter.name,
+                _VALUE_TYPES[parameter.type_name],
+                False,
+                parameter.span,
+            )
+        for clause in function.requires:
+            self.expect_at(
+                self._typed_expression(clause),
+                VerityType.BOOL,
+                clause.span,
+                "requires clause",
+            )
+        for clause in function.ensures:
+            self.scopes.append({"result": _Binding(self.return_type, False)})
+            self.expect_at(
+                self._typed_expression(clause),
+                VerityType.BOOL,
+                clause.span,
+                "ensures clause",
+            )
+            self.scopes.pop()
 
-        if parameters:
-            for parameter in parameters.children:
-                if parameter.kind == "parameter" and len(parameter.children) >= 2:
-                    parameter_name, parameter_type_node = parameter.children[:2]
-                    parameter_type = self.type_from_node(parameter_type_node)
-                    if parameter_type:
-                        self.declare(parameter_name, parameter_type, False)
-
-        body_start = next(
-            (index + 1 for index, child in enumerate(node.children) if child.kind == "type_name" or child.kind in _TYPE_RULES),
-            1,
-        )
-        body_nodes = node.children[body_start:]
-        for clause in (child for child in body_nodes if child.kind == "requires_clause"):
-            if clause.children:
-                self.expect(self.expression(clause.children[0]), VerityType.BOOL, clause, "requires clause")
-        for clause in (child for child in body_nodes if child.kind == "ensures_clause"):
-            if clause.children:
-                self.scopes.append({"result": _Binding(self.return_type or VerityType.INT, False)})
-                self.expect(self.expression(clause.children[0]), VerityType.BOOL, clause, "ensures clause")
-                self.scopes.pop()
-
-        statements = tuple(
-            child for child in body_nodes
-            if child.kind not in {"requires_clause", "ensures_clause"}
-        )
-        if not self.suite(statements):
-            self.error("V1012", f"function '{name_node.value}' may finish without returning a value", node)
+        if not self.suite(function.body):
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1012",
+                    f"function '{function.name}' may finish without returning a value",
+                    function.span,
+                )
+            )
         self.scopes = []
         self.return_type = None
 
-    @staticmethod
-    def _import_binding(import_node: ASTNode) -> tuple[str, ASTNode] | None:
-        path_node = next(
-            (child for child in import_node.children if child.kind == "qualified_name"),
-            None,
-        )
-        if path_node is None:
-            return None
-        path_parts = [
-            child for child in path_node.children
-            if child.kind == "token:NAME" and child.value is not None
-        ]
-        if not path_parts:
-            return None
-        alias_node = next(
-            (child for child in import_node.children if child.kind == "token:NAME"),
-            None,
-        )
-        if alias_node is not None:
-            return alias_node.value or "", alias_node
-        final_part = path_parts[-1]
-        return final_part.value or "", final_part
-
-    def _validate_module_namespace(self, root: ASTNode) -> None:
-        bindings: dict[str, tuple[str, ASTNode]] = {}
-        for child in root.children:
-            if child.kind == "function_decl" and child.children:
-                name_node = child.children[0]
-                name = name_node.value or ""
-                kind = "function"
-                binding_node = name_node
-            elif child.kind == "import_decl":
-                imported = self._import_binding(child)
-                if imported is None:
-                    continue
-                name, binding_node = imported
-                kind = "import"
+    def _validate_module_namespace(self, module) -> None:
+        bindings: dict[str, str] = {}
+        for function in module.declarations:
+            previous = bindings.get(function.name)
+            if previous is not None:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1015" if previous == "function" else "V1017",
+                        f"function '{function.name}' is already declared"
+                        if previous == "function"
+                        else f"module-level name '{function.name}' conflicts with an existing {previous}",
+                        function.span,
+                    )
+                )
             else:
-                continue
+                bindings[function.name] = "function"
 
+        for imported in module.imports:
+            name = imported.alias or imported.module_path[-1]
             previous = bindings.get(name)
             if previous is not None:
-                previous_kind, _ = previous
-                if kind == "function" and previous_kind == "function":
-                    self.error("V1015", f"function '{name}' is already declared", binding_node)
-                else:
-                    self.error(
+                self.diagnostics.append(
+                    SemanticDiagnostic(
                         "V1017",
-                        f"module-level name '{name}' conflicts with an existing {previous_kind}",
-                        binding_node,
+                        f"module-level name '{name}' conflicts with an existing {previous}",
+                        imported.span,
                     )
+                )
             else:
-                bindings[name] = (kind, binding_node)
+                bindings[name] = "import"
 
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
@@ -361,13 +421,20 @@ class _Analyzer:
         module_count = sum(child.kind == "module_decl" for child in root.children)
         if module_count != 1:
             self.error("V1014", "a source file must contain exactly one module declaration", root)
-        self._validate_module_namespace(root)
-        for child in root.children:
-            if child.kind == "import_decl":
-                self.error("V1016", "imports are parsed but not yet resolved by the analyzer", child)
-                continue
-            if child.kind == "function_decl" and child.children:
-                self.function(child)
+            return SemanticResult(tuple(self.diagnostics))
+
+        module = module_from_ast(root)
+        self._validate_module_namespace(module)
+        for imported in module.imports:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1016",
+                    "imports are parsed but not yet resolved by the analyzer",
+                    imported.span,
+                )
+            )
+        for function in module.declarations:
+            self.function(function)
         return SemanticResult(tuple(self.diagnostics))
 
 
