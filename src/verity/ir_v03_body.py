@@ -285,7 +285,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                         )
                     )
                 for argument in expr.arguments:
-                    check_expr(argument, visible, enclosing_effects)
+                    check_expr(argument, visible, enclosing_effects, type_variables)
 
         def check_statements(
             statements: tuple[IRV03Statement, ...],
@@ -307,7 +307,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                         )
                     visible.add(statement.symbol_id)
                 elif isinstance(statement, IRV03Return):
-                    check_expr(statement.value, visible, function.effects)
+                    check_expr(statement.value, visible, enclosing_effects, type_variables)
                 elif isinstance(statement, IRV03If):
                     check_expr(statement.condition, visible, enclosing_effects, type_variables)
                     check_statements(statement.then_body, visible, enclosing_effects, type_variables)
