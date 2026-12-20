@@ -11,6 +11,7 @@ from verity.frontend.ast import (
     ASTNode,
     BinaryExpression,
     BooleanLiteral,
+    CallExpression,
     ComparisonExpression,
     Expression,
     FunctionDeclaration,
@@ -80,6 +81,45 @@ class _Lowerer:
                 return scope[name]
         raise IRLoweringError(f"internal error: unresolved name '{name}' reached IR lowering")
 
+    def _expression_type(self, expression: Expression) -> VerityType:
+        if isinstance(expression, IntegerLiteral):
+            return VerityType.INT
+        if isinstance(expression, StringLiteral):
+            return VerityType.STRING
+        if isinstance(expression, BooleanLiteral):
+            return VerityType.BOOL
+        if isinstance(expression, NameExpression):
+            return self._lookup(expression.name).type
+        if isinstance(expression, UnaryExpression):
+            return (
+                VerityType.BOOL
+                if expression.operator == "not"
+                else VerityType.INT
+            )
+        if isinstance(expression, BinaryExpression):
+            return (
+                VerityType.BOOL
+                if expression.operator in {"and", "or"}
+                else VerityType.INT
+            )
+        if isinstance(expression, ComparisonExpression):
+            return VerityType.BOOL
+        if isinstance(expression, CallExpression):
+            raise IRLoweringError(
+                "function and constructor calls are not representable in IR schema 0.2"
+            )
+        raise IRLoweringError(
+            f"cannot infer a core IR type for {type(expression).__name__}"
+        )
+
+    @staticmethod
+    def _declared_primitive(name: str | None, context: str) -> VerityType:
+        if name not in _VALUE_TYPES:
+            raise IRLoweringError(
+                f"{context} type '{name}' is not representable in IR schema 0.2"
+            )
+        return _VALUE_TYPES[name]
+
     def _expression(self, expression: Expression) -> IRExpression:
         if isinstance(expression, IntegerLiteral):
             return IRLiteral(expression.value, VerityType.INT, expression.span)
@@ -88,6 +128,10 @@ class _Lowerer:
             return IRLiteral(value, VerityType.STRING, expression.span)
         if isinstance(expression, BooleanLiteral):
             return IRLiteral(expression.value, VerityType.BOOL, expression.span)
+        if isinstance(expression, CallExpression):
+            raise IRLoweringError(
+                "function and constructor calls are not representable in IR schema 0.2"
+            )
         if isinstance(expression, NameExpression):
             binding = self._lookup(expression.name)
             if binding.symbol_id is None:
@@ -132,7 +176,18 @@ class _Lowerer:
     def _statement(self, statement) -> IRStatement:
         if isinstance(statement, LetStatement):
             name = statement.name
-            declared = _VALUE_TYPES[statement.type_name]
+            if statement.type_reference is not None:
+                reference = statement.type_reference
+                if reference.arguments:
+                    raise IRLoweringError(
+                        f"local type '{reference.name}' with type arguments is not "
+                        "representable in IR schema 0.2"
+                    )
+                declared = self._declared_primitive(reference.name, "local binding")
+            elif statement.type_name is not None:
+                declared = self._declared_primitive(statement.type_name, "local binding")
+            else:
+                declared = self._expression_type(statement.value)
             value = self._expression(statement.value)
             symbol_id = self._new_symbol()
             self.scopes[-1][name] = _Binding(
@@ -184,11 +239,24 @@ class _Lowerer:
         )
 
     def _function(self, function: FunctionDeclaration) -> IRFunction:
-        return_type = _VALUE_TYPES[function.return_type]
+        if function.type_parameters:
+            raise IRLoweringError(
+                f"generic function '{function.name}' is not representable in IR schema 0.2"
+            )
+        if function.effects:
+            raise IRLoweringError(
+                f"function effects on '{function.name}' are not representable in IR schema 0.2"
+            )
+        return_type = self._declared_primitive(function.return_type, "function result")
         self.scopes = [{}]
         parameters: list[IRParameter] = []
         for parameter in function.parameters:
-            parameter_type = _VALUE_TYPES[parameter.type_name]
+            if parameter.type_reference is not None and parameter.type_reference.arguments:
+                raise IRLoweringError(
+                    f"parameter '{parameter.name}' has a structural type not "
+                    "representable in IR schema 0.2"
+                )
+            parameter_type = self._declared_primitive(parameter.type_name, "parameter")
             symbol_id = self._new_symbol()
             parameters.append(
                 IRParameter(
@@ -220,6 +288,10 @@ class _Lowerer:
 
     def lower(self, root: ASTNode) -> IRModule:
         module = module_from_ast(root)
+        if module.type_declarations:
+            raise IRLoweringError(
+                "algebraic data type declarations are not representable in IR schema 0.2"
+            )
         module_name = ".".join(module.module_path)
         functions = tuple(self._function(item) for item in module.declarations)
         return IRModule(module_name, functions, module.span)
