@@ -967,3 +967,55 @@ fn identity(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1022" for item in result.diagnostics)
+
+
+def test_refinement_predicates_are_type_checked_and_emit_obligations() -> None:
+    result = _analyze(
+        """module refinements
+
+fn positive(value: Int where value > 0) -> Int where value > 0:
+    return value
+
+fn caller() -> Int:
+    let local: Int where value > 0 = 5
+    return positive(local)
+"""
+    )
+    assert result.ok, result.diagnostics
+    assert {item.kind for item in result.obligations} == {"binding", "argument", "return"}
+
+
+def test_rejects_non_boolean_refinement_predicate() -> None:
+    result = _analyze(
+        """module bad_refinement
+
+fn positive(value: Int where value + 1) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1041" for item in result.diagnostics)
+
+
+def test_rejects_effectful_calls_in_refinement_predicates() -> None:
+    result = _analyze(
+        """module impure_refinement
+
+fn external_check() -> Bool !{IO}:
+    return true
+
+fn use(value: Int where external_check()) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1040" for item in result.diagnostics)
+
+
+def test_rejects_nested_refinement_type_arguments_in_current_subset() -> None:
+    result = _analyze(
+        """module nested_refinement
+
+fn use(value: Option[Int where value > 0]) -> Int:
+    return 1
+"""
+    )
+    assert any(item.code == "V1042" for item in result.diagnostics)
