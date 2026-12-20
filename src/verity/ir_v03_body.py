@@ -152,6 +152,15 @@ class IRV03Release:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03OwnershipPhi:
+    condition: IRV03Expression
+    then_moved: tuple[SymbolId, ...]
+    else_moved: tuple[SymbolId, ...]
+    merged_moved: tuple[SymbolId, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Return:
     value: IRV03Expression
     span: SourceSpan
@@ -203,7 +212,7 @@ class IRV03Match:
 
 
 IRV03Statement: TypeAlias = (
-    IRV03Binding | IRV03Assign | IRV03Assert | IRV03Release | IRV03Return | IRV03If | IRV03While | IRV03Match
+    IRV03Binding | IRV03Assign | IRV03Assert | IRV03Release | IRV03OwnershipPhi | IRV03Return | IRV03If | IRV03While | IRV03Match
 )
 
 
