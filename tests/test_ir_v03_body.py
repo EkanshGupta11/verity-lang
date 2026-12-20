@@ -14,8 +14,8 @@ from verity.ir_v03 import (
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
-    IRV03Binding,
     IRV03Binary,
+    IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
     IRV03Constructor,
