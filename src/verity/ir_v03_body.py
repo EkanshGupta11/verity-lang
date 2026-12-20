@@ -102,9 +102,24 @@ class IRV03RefinementCheck:
     span: SourceSpan
 
 
+@dataclass(frozen=True, slots=True)
+class IRV03Move:
+    source_symbol: SymbolId
+    result_type: TypeExpr
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class IRV03Borrow:
+    owner_symbol: SymbolId
+    mutable: bool
+    result_type: TypeExpr
+    span: SourceSpan
+
+
 IRV03Expression: TypeAlias = (
     IRV03Literal | IRV03Variable | IRV03Unary | IRV03Binary
-    | IRV03Compare | IRV03Call | IRV03Constructor | IRV03RefinementCheck
+    | IRV03Compare | IRV03Call | IRV03Constructor | IRV03RefinementCheck | IRV03Move | IRV03Borrow
 )
 
 
@@ -127,6 +142,12 @@ class IRV03Assign:
 @dataclass(frozen=True, slots=True)
 class IRV03Assert:
     condition: IRV03Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class IRV03Release:
+    borrow_symbol: SymbolId
     span: SourceSpan
 
 
@@ -182,7 +203,7 @@ class IRV03Match:
 
 
 IRV03Statement: TypeAlias = (
-    IRV03Binding | IRV03Assign | IRV03Assert | IRV03Return | IRV03If | IRV03While | IRV03Match
+    IRV03Binding | IRV03Assign | IRV03Assert | IRV03Release | IRV03Return | IRV03If | IRV03While | IRV03Match
 )
 
 
