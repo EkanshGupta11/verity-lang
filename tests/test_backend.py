@@ -44,7 +44,7 @@ fn identity(value: Int) -> Int:
 """
     )
     namespace: dict[str, object] = {}
-    exec(generated.code, namespace)  # noqa: S102
+    exec(generated.code, namespace)  # noqa: S102  # noqa: S102
     with pytest.raises(AssertionError, match="postcondition"):
         namespace["identity"](4)
 
@@ -66,7 +66,7 @@ fn countdown(flag: Bool, count: Int) -> Int:
 """
     )
     namespace: dict[str, object] = {}
-    exec(generated.code, namespace)
+    exec(generated.code, namespace)  # noqa: S102
     assert namespace["countdown"](True, 2) == 0
     assert "loop invariant" in generated.code
 
