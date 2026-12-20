@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from verity.frontend.ast import module_from_ast
 from verity.frontend.parser import parse_ast
-from verity.frontend.type_environment import type_environment_from_ast
+from verity.frontend.type_environment import (
+    function_types_from_module,
+    type_environment_from_ast,
+)
 from verity.types import (
     INT,
     AppliedType,
@@ -72,5 +76,35 @@ fn identity(value: Int) -> Int:
     environment = type_environment_from_ast(parse_ast(source))
     signature = environment.constructor_signature("PositiveValue")
     assert signature.parameters == (
+        RefinementType(INT, "(value > 0)"),
+    )
+
+
+def test_source_function_signatures_preserve_generics_and_effects() -> None:
+    source = """module signatures
+
+fn identity[T](value: T) -> T !{IO}:
+    return value
+"""
+    signatures = function_types_from_module(
+        module_from_ast(parse_ast(source))
+    )
+    assert signatures["identity"] == FunctionType(
+        (TypeVariable("T"),),
+        TypeVariable("T"),
+        frozenset({"IO"}),
+    )
+
+
+def test_source_function_signatures_preserve_refinement_types() -> None:
+    source = """module refined_signatures
+
+fn positive(value: Int where value > 0) -> Int:
+    return value
+"""
+    signatures = function_types_from_module(
+        module_from_ast(parse_ast(source))
+    )
+    assert signatures["positive"].parameters == (
         RefinementType(INT, "(value > 0)"),
     )
