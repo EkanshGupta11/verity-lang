@@ -5,15 +5,18 @@ from verity.frontend.parser import parse_ast
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
+    IRV03Binding,
     IRV03BodyModule,
+    IRV03Borrow,
     IRV03Call,
     IRV03Compare,
     IRV03FunctionBody,
+    IRV03Release,
     IRV03Return,
     IRV03Variable,
 )
 from verity.ir_v03_lowering import lower_ast_v03
-from verity.types import INT, TypeVariable
+from verity.types import AppliedType, INT, TypeVariable
 from verity.verification.smt import verify_body_module_v03
 
 
@@ -646,3 +649,42 @@ def test_v03_verifies_generic_pure_calls_for_concrete_instantiations() -> None:
         (item.function, item.status, item.unsupported) for item in report.functions
     ]
     assert all(item.status == "VERIFIED" for item in report.functions)
+
+
+
+def test_v03_verifier_reports_validated_ownership_state_checks() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    borrow_type = AppliedType("Borrow", (INT,))
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "borrow_then_release", (), (INT,), INT, frozenset(), span
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Binding(
+                SymbolId(1),
+                borrow_type,
+                False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, span),
+                span,
+            ),
+            IRV03Release(SymbolId(1), span),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, span), span),
+        ),
+        result_symbol=SymbolId(2),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("ownership_proof", (), (), (header,)),
+        (body,),
+    )
+
+    report = verify_body_module_v03(module)
+
+    assert report.status == "VERIFIED", report.to_data()
+    ownership = [
+        item for item in report.functions[0].obligations
+        if item.kind == "ownership_state"
+    ]
+    assert len(ownership) == 1
+    assert ownership[0].status == "VERIFIED"
