@@ -17,8 +17,9 @@ through an alias.
 
 ADT values are currently treated as immutable structural values by the type
 model. The language does not yet expose mutable fields, heap references,
-pointers, interior mutability, or user-defined resource handles. Consequently,
-the current subset does not claim to implement a general borrow checker.
+pointers, interior mutability, or user-defined external resource handles.
+The current ownership checker therefore enforces linear move/borrow lifetimes
+for supported values, not arbitrary heap aliasing or foreign-resource rules.
 
 ## 2. Ownership model required for future resource types
 
@@ -86,8 +87,9 @@ property.
   constructs are errors.
 - The compiler must not erase effect or ownership information when lowering
   to IR or generating Python.
-- Until the ownership checker and backend representation are implemented,
-  resource-bearing FFI and mutable aggregate APIs remain unsupported.
+- Core ownership operations are represented and enforced for the supported
+  value model. Resource-bearing FFI and mutable aggregate APIs remain
+  unsupported until their separate type and interoperability contracts land.
 
 ## 7. Initial checker implementation boundary
 
