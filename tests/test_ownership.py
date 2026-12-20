@@ -82,3 +82,13 @@ def test_borrow_cannot_be_used_after_release() -> None:
     ledger.release(borrow)
     with pytest.raises(OwnershipError, match="no longer live"):
         ledger.use_borrow(borrow)
+
+
+def test_move_cannot_escape_to_an_outer_region() -> None:
+    ledger = OwnershipLedger()
+    owner = ledger.declare("resource")
+    inner = ledger.enter_region()
+    with pytest.raises(OwnershipError, match="escaping moves"):
+        ledger.move(owner, destination_region=0)
+    moved = ledger.move(owner, destination_region=inner)
+    ledger.use(moved)
