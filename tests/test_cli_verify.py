@@ -185,3 +185,58 @@ fn identity(value: Int) -> Int:
     assert main() == 2
     assert source_path.read_text(encoding="utf-8") == source
     assert "must not overwrite" in capsys.readouterr().err
+
+
+
+def test_verify_cli_exports_independently_checkable_trivial_proofs(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    evidence_path = tmp_path / "trivial.evidence.json"
+    status = _run_cli(
+        tmp_path,
+        monkeypatch,
+        """module cli_trivial_evidence
+
+fn constant() -> Int:
+    return 1
+""",
+        "--evidence",
+        str(evidence_path),
+    )
+    capsys.readouterr()
+
+    artifact = json.loads(evidence_path.read_text(encoding="utf-8"))
+    validation = validate_evidence_envelope(evidence_path.read_bytes())
+
+    assert status == 0
+    assert artifact["functions"][0]["obligations"]
+    assert all(
+        item["proof_object"] is not None
+        for item in artifact["functions"][0]["obligations"]
+    )
+    assert validation.status == "CHECKED"
+
+
+def test_evidence_checker_rejects_tampered_boolean_proof_object(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    evidence_path = tmp_path / "trivial-tampered.evidence.json"
+    _run_cli(
+        tmp_path,
+        monkeypatch,
+        """module cli_tampered_evidence
+
+fn constant() -> Int:
+    return 1
+""",
+        "--evidence",
+        str(evidence_path),
+    )
+    capsys.readouterr()
+
+    artifact = json.loads(evidence_path.read_text(encoding="utf-8"))
+    artifact["functions"][0]["obligations"][0]["proof_object"]["formula_sha256"] = "0" * 64
+    validation = validate_evidence_envelope(json.dumps(artifact))
+
+    assert validation.status == "REJECTED"
+    assert "does not match its formula" in (validation.reason or "")
