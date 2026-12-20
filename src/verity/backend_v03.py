@@ -218,18 +218,30 @@ class _Emitter:
         ensures=(),
     ) -> None:
         for node in nodes:
-            if isinstance(node, (IRV03Binding, IRV03Assign)):
+            if isinstance(node, IRV03Binding):
                 self.emit(
-                    f"{self.symbol(symbols, node.symbol_id)} = {self.expression(node.value, symbols)}",
+                    f"{self.symbol(symbols, node.symbol_id)} = __verity_cell({self.expression(node.value, symbols)})",
+                    depth,
+                    node.span,
+                )
+            elif isinstance(node, IRV03Assign):
+                self.emit(
+                    f"{self.symbol(symbols, node.symbol_id)}.set({self.expression(node.value, symbols)})",
                     depth,
                     node.span,
                 )
             elif isinstance(node, IRV03Assert):
                 self.check(node.condition, symbols, depth, "Verity assertion failed", node.span)
+            elif isinstance(node, IRV03Release):
+                self.emit(
+                    f"{self.symbol(symbols, node.borrow_symbol)}.get().release()",
+                    depth,
+                    node.span,
+                )
             elif isinstance(node, IRV03Return):
                 if ensures:
                     self.emit(
-                        f"__verity_result = {self.expression(node.value, symbols)}",
+                        f"__verity_result = __verity_cell({self.expression(node.value, symbols)})",
                         depth,
                         node.span,
                     )
@@ -238,7 +250,7 @@ class _Emitter:
                             clause, symbols, depth,
                             "Verity postcondition failed", clause.span,
                         )
-                    self.emit("return __verity_result", depth, node.span)
+                    self.emit("return __verity_result.get()", depth, node.span)
                 else:
                     self.emit(
                         f"return {self.expression(node.value, symbols)}",
@@ -308,7 +320,7 @@ class _Emitter:
                     if isinstance(case.pattern, IRV03ConstructorPattern):
                         for field_index, (symbol_id, _field_type) in enumerate(case.pattern.binders):
                             self.emit(
-                                f"{self.symbol(symbols, symbol_id)} = {temporary}.fields[{field_index}]",
+                                f"{self.symbol(symbols, symbol_id)} = __verity_cell({temporary}.fields[{field_index}])",
                                 depth + 1,
                                 case.pattern.span,
                             )
