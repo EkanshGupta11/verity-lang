@@ -16,7 +16,15 @@ from verity.ir_v03 import (
     IRModuleV03,
     validate_module_v03,
 )
-from verity.types import (\n    AppliedType,\n    PrimitiveType,\n    TypeAlgebraError,\n    TypeExpr,\n    TypeVariable,\n    substitute_type,\n    unify_types,\n    validate_type,\n)
+from verity.types import (
+    AppliedType,
+    PrimitiveType,
+    TypeAlgebraError,
+    TypeExpr,
+    substitute_type,
+    unify_types,
+    validate_type,
+)
 
 
 @dataclass(frozen=True, slots=True)
