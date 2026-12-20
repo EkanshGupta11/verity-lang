@@ -249,6 +249,35 @@ class WhileStatement:
     span: SourceSpan
 
 
+@dataclass(frozen=True, slots=True)
+class ConstructorPattern:
+    name: str
+    bindings: tuple[str, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class WildcardPattern:
+    span: SourceSpan
+
+
+Pattern = ConstructorPattern | WildcardPattern
+
+
+@dataclass(frozen=True, slots=True)
+class MatchCase:
+    pattern: Pattern
+    body: tuple[Statement, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class MatchStatement:
+    subject: Expression
+    cases: tuple[MatchCase, ...]
+    span: SourceSpan
+
+
 Statement = (
     LetStatement
     | AssignmentStatement
@@ -256,6 +285,7 @@ Statement = (
     | AssertStatement
     | IfStatement
     | WhileStatement
+    | MatchStatement
 )
 
 
@@ -293,6 +323,26 @@ def _type_name(node: ASTNode) -> str:
         return names[node.children[0].kind]
     except KeyError as exc:
         raise ValueError("unsupported type annotation") from exc
+
+
+def _pattern_from_ast(node: ASTNode) -> Pattern:
+    if node.kind != "constructor_pattern" or not node.children:
+        raise ValueError("malformed constructor pattern")
+    name = _name_token(node.children[0], "pattern")
+    if name == "_":
+        if len(node.children) != 1:
+            raise ValueError("wildcard pattern cannot bind fields")
+        return WildcardPattern(node.span)
+    bindings_node = next(
+        (child for child in node.children[1:] if child.kind == "pattern_bindings"),
+        None,
+    )
+    bindings = (
+        tuple(_name_token(child, "pattern binding") for child in bindings_node.children)
+        if bindings_node is not None
+        else ()
+    )
+    return ConstructorPattern(name, bindings, node.span)
 
 
 def statement_from_ast(node: ASTNode) -> Statement:
@@ -358,6 +408,18 @@ def statement_from_ast(node: ASTNode) -> Statement:
             if child.kind != "invariant_clause"
         )
         return WhileStatement(condition, invariants, body, node.span)
+    if node.kind == "match_stmt" and node.children:
+        subject = expression_from_ast(node.children[0])
+        cases: list[MatchCase] = []
+        for case_node in node.children[1:]:
+            if case_node.kind != "match_case" or not case_node.children:
+                raise ValueError("malformed match case")
+            pattern = _pattern_from_ast(case_node.children[0])
+            body = tuple(
+                statement_from_ast(child) for child in case_node.children[1:]
+            )
+            cases.append(MatchCase(pattern, body, case_node.span))
+        return MatchStatement(subject, tuple(cases), node.span)
     raise ValueError(f"unsupported or malformed statement node: {node.kind}")
 
 
