@@ -216,6 +216,20 @@ direction](architecture/ai-first-and-systems-language-direction.md).
 **Exit gate:** core libraries have stable typed interfaces, documented security properties, and reproducible dependency management.
 
 
+## M10 — Documentation and release engineering
+
+**Priority: High**
+
+- [ ] Stable language and formal-semantics specifications.
+- [ ] Standard-library and compiler documentation.
+- [ ] Installation instructions and cross-platform packages.
+- [ ] Tutorial series and maintained example projects.
+- [ ] Migration, compatibility, and language-versioning policies.
+- [ ] Alpha, beta, and stable release criteria with release test gates.
+- [ ] Security disclosure and vulnerability-response process.
+
+**Exit gate:** users can install, learn, upgrade, and report vulnerabilities through documented and repeatable processes.
+
 ## M11 — Native systems and operating-system development
 
 **Priority: Long-term; dependent on M4–M6 foundations**
@@ -239,20 +253,6 @@ systems-language direction](architecture/ai-first-and-systems-language-direction
 programs under an emulator with reproducible artifacts, explicit runtime
 assumptions, and tested memory/ABI behavior. OS-kernel suitability is a
 separate claim and requires kernel-level evidence.
-
-## M10 — Documentation and release engineering
-
-**Priority: High**
-
-- [ ] Stable language and formal-semantics specifications.
-- [ ] Standard-library and compiler documentation.
-- [ ] Installation instructions and cross-platform packages.
-- [ ] Tutorial series and maintained example projects.
-- [ ] Migration, compatibility, and language-versioning policies.
-- [ ] Alpha, beta, and stable release criteria with release test gates.
-- [ ] Security disclosure and vulnerability-response process.
-
-**Exit gate:** users can install, learn, upgrade, and report vulnerabilities through documented and repeatable processes.
 
 ## Engineering rules
 
