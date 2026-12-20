@@ -399,10 +399,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
             function_defined_symbols: set[SymbolId] = defined_symbols,
-            moved_state: set[SymbolId] = moved_state,
-            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrow_state,
-            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owner_state,
-            released_borrow_state: set[SymbolId] = released_borrow_state,
+            moved_state: set[SymbolId] = moved_symbols,
+            active_borrow_state: dict[SymbolId, dict[SymbolId, bool]] = active_borrows,
+            borrow_owner_state: dict[SymbolId, tuple[SymbolId, bool]] = borrow_owners,
+            released_borrow_state: set[SymbolId] = released_borrows,
         ) -> TypeExpr | None:
             declared_type = (
                 expr.type if isinstance(expr, (IRV03Literal, IRV03Variable))
