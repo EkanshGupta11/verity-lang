@@ -127,9 +127,17 @@ class _FunctionLowerer:
         self,
         declaration: FunctionDeclaration,
         functions: dict[str, IRFunctionHeaderV03],
+        constructors: dict[str, IRConstructorHeaderV03],
+        type_constructors: dict[str, TypeConstructorInfo],
     ) -> None:
         self.declaration = declaration
         self.functions = functions
+        self.constructors = constructors
+        self.type_constructors = type_constructors
+        self.type_parameters = frozenset(declaration.type_parameters)
+        self.result_type = _type_from_reference(
+            declaration.return_type_reference, self.type_parameters
+        )
         self.scopes: list[dict[str, _Local]] = [{}]
         self.next_symbol = 0
 
@@ -144,7 +152,7 @@ class _FunctionLowerer:
                 return scope[name]
         raise IRV03LoweringError(f"unresolved source name '{name}' reached IR v0.3 lowering")
 
-    def expression(self, expression):
+    def expression(self, expression, expected_type: TypeExpr | None = None):
         span = expression.span
         if isinstance(expression, IntegerLiteral):
             return IRV03Literal(expression.value, INT, span), INT
@@ -165,29 +173,102 @@ class _FunctionLowerer:
             return IRV03Variable(local.symbol, local.type, span), local.type
         if isinstance(expression, CallExpression):
             target = self.functions.get(expression.name)
-            if target is None:
-                raise IRV03LoweringError(
-                    f"call to '{expression.name}' is not a supported declared function call"
-                )
-            if target.type_parameters:
-                raise IRV03LoweringError("generic function calls are not yet supported by this lowering slice")
-            arguments = []
-            for argument in expression.arguments:
-                lowered_argument, argument_type = self.expression(argument)
-                arguments.append(lowered_argument)
-                index = len(arguments) - 1
-                if index < len(target.parameter_types) and argument_type != target.parameter_types[index]:
+            if target is not None:
+                if len(expression.arguments) != len(target.parameter_types):
                     raise IRV03LoweringError(
-                        f"argument {index + 1} to '{expression.name}' has an incompatible type"
+                        f"call to '{expression.name}' has the wrong number of arguments"
                     )
-            if len(arguments) != len(target.parameter_types):
-                raise IRV03LoweringError(
-                    f"call to '{expression.name}' has the wrong number of arguments"
+                substitutions = {}
+                arguments = []
+                for index, (argument, parameter_type) in enumerate(
+                    zip(expression.arguments, target.parameter_types)
+                ):
+                    instantiated = substitute_type(parameter_type, substitutions)
+                    lowered_argument, argument_type = self.expression(argument, instantiated)
+                    try:
+                        substitutions = unify_types(
+                            parameter_type, argument_type, substitutions
+                        )
+                    except TypeAlgebraError as exc:
+                        raise IRV03LoweringError(
+                            f"argument {index + 1} to '{expression.name}' has an incompatible type"
+                        ) from exc
+                    arguments.append(lowered_argument)
+                if expected_type is not None:
+                    try:
+                        substitutions = unify_types(
+                            target.result_type, _base_type(expected_type), substitutions
+                        )
+                    except TypeAlgebraError as exc:
+                        raise IRV03LoweringError(
+                            f"call to '{expression.name}' has an incompatible expected result type"
+                        ) from exc
+                missing = set(target.type_parameters) - substitutions.keys()
+                if missing:
+                    raise IRV03LoweringError(
+                        f"cannot infer type parameter(s) {', '.join(sorted(missing))} "
+                        f"for call to '{expression.name}'"
+                    )
+                type_arguments = tuple(
+                    substitutions[name] for name in target.type_parameters
                 )
-            return IRV03Call(
-                target.function_id, (), tuple(arguments), target.result_type,
-                target.effects, span,
-            ), target.result_type
+                result_type = substitute_type(target.result_type, substitutions)
+                return IRV03Call(
+                    target.function_id, type_arguments, tuple(arguments), result_type,
+                    target.effects, span,
+                ), result_type
+
+            constructor = self.constructors.get(expression.name)
+            if constructor is None:
+                raise IRV03LoweringError(
+                    f"call to '{expression.name}' is neither a declared function nor a constructor"
+                )
+            if len(expression.arguments) != len(constructor.field_types):
+                raise IRV03LoweringError(
+                    f"constructor '{expression.name}' has the wrong number of arguments"
+                )
+            parent_info = self.type_constructors.get(constructor.parent_type)
+            if parent_info is None:
+                raise IRV03LoweringError(
+                    f"constructor '{expression.name}' has an unknown parent type"
+                )
+            result_template = AppliedType(
+                constructor.parent_type,
+                tuple(TypeVariable(name) for name in parent_info.type_parameters),
+            )
+            substitutions = {}
+            if expected_type is not None:
+                try:
+                    substitutions = unify_types(
+                        result_template, _base_type(expected_type), substitutions
+                    )
+                except TypeAlgebraError:
+                    substitutions = {}
+            arguments = []
+            for index, (argument, field_type) in enumerate(
+                zip(expression.arguments, constructor.field_types)
+            ):
+                instantiated = substitute_type(field_type, substitutions)
+                lowered_argument, argument_type = self.expression(argument, instantiated)
+                try:
+                    substitutions = unify_types(
+                        field_type, argument_type, substitutions
+                    )
+                except TypeAlgebraError as exc:
+                    raise IRV03LoweringError(
+                        f"argument {index + 1} to constructor '{expression.name}' has an incompatible type"
+                    ) from exc
+                arguments.append(lowered_argument)
+            missing = set(parent_info.type_parameters) - substitutions.keys()
+            if missing:
+                raise IRV03LoweringError(
+                    f"cannot infer type parameter(s) {', '.join(sorted(missing))} "
+                    f"for constructor '{expression.name}'"
+                )
+            result_type = substitute_type(result_template, substitutions)
+            return IRV03Constructor(
+                constructor.constructor_id, tuple(arguments), result_type, span
+            ), result_type
         if isinstance(expression, UnaryExpression):
             operand, operand_type = self.expression(expression.operand)
             if expression.operator == "-":
