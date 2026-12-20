@@ -460,9 +460,27 @@ class _Analyzer:
                 )
                 declared: VerityType | str = self._reference_label(reference)
                 declared = _VALUE_TYPES.get(declared, declared)
-            else:
+            elif statement.type_name is not None:
                 declared = _VALUE_TYPES[statement.type_name]
-            actual = self._typed_expression(statement.value, declared)
+            else:
+                diagnostics_before = len(self.diagnostics)
+                actual = self._typed_expression(statement.value)
+                if actual is None:
+                    if len(self.diagnostics) == diagnostics_before:
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1030",
+                                f"cannot infer the type of binding '{statement.name}'",
+                                statement.span,
+                            )
+                        )
+                    return False
+                declared = actual
+            actual = (
+                self._typed_expression(statement.value, declared)
+                if reference is not None or statement.type_name is not None
+                else declared
+            )
             if actual is not None and declared != actual:
                 self.diagnostics.append(
                     SemanticDiagnostic(
