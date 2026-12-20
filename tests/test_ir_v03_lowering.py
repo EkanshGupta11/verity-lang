@@ -4,6 +4,7 @@ import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.ir_v03_body import (
+    IRV03Assert,
     IRV03Assign,
     IRV03Binary,
     IRV03Binding,
@@ -195,3 +196,17 @@ fn invalid(value: Int) -> Int:
 """
     with pytest.raises(IRV03LoweringError, match="V1003|unresolved"):
         lower_ast_v03(parse_ast(source))
+
+
+
+def test_lowers_assertion_statement() -> None:
+    source = """module assertions
+
+fn require_positive(value: Int) -> Int:
+    assert value > 0
+    return value
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    assertion = module.bodies[0].body[0]
+    assert isinstance(assertion, IRV03Assert)
