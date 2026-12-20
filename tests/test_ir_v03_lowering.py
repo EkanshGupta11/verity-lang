@@ -194,7 +194,7 @@ fn invalid(value: Int) -> Int:
         let inner: Int = value
     return inner
 """
-    with pytest.raises(IRV03LoweringError, match="V1003|unresolved"):
+    with pytest.raises(IRV03LoweringError, match="V1001|undefined name"):
         lower_ast_v03(parse_ast(source))
 
 
