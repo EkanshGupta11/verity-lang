@@ -938,7 +938,24 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                 zip(parent_info.type_parameters, subject_type.arguments)
                             )
                     case_returns: list[bool] = []
+                    moved_before_match = set(moved_symbols)
+                    borrows_before_match = {
+                        owner: dict(items) for owner, items in active_borrows.items()
+                    }
+                    owners_before_match = dict(borrow_owners)
+                    released_before_match = set(released_borrows)
+                    case_ownership_states = []
                     for case in statement.cases:
+                        moved_symbols.clear()
+                        moved_symbols.update(moved_before_match)
+                        active_borrows.clear()
+                        active_borrows.update({
+                            owner: dict(items) for owner, items in borrows_before_match.items()
+                        })
+                        borrow_owners.clear()
+                        borrow_owners.update(owners_before_match)
+                        released_borrows.clear()
+                        released_borrows.update(released_before_match)
                         local_scope = set(visible)
                         if wildcard_seen:
                             diagnostics.append(
@@ -1008,6 +1025,33 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                                         body_symbol_types[symbol_id] = expected_binder
                                     body_symbol_mutability[symbol_id] = False
                         case_returns.append(check_statements(case.body, local_scope))
+                        case_ownership_states.append((
+                            set(moved_symbols),
+                            {owner: dict(items) for owner, items in active_borrows.items()},
+                            set(released_borrows),
+                        ))
+                    if case_ownership_states:
+                        active_states = [item[1] for item in case_ownership_states]
+                        if any(item != active_states[0] for item in active_states[1:]):
+                            diagnostics.append(IRV03BodyDiagnostic(
+                                "V3195", "ownership borrow state differs across match cases",
+                                statement.span,
+                            ))
+                            active_borrows.clear()
+                            active_borrows.update(borrows_before_match)
+                        else:
+                            active_borrows.clear()
+                            active_borrows.update(active_states[0])
+                        moved_symbols.clear()
+                        for state in case_ownership_states:
+                            moved_symbols.update(state[0])
+                        borrow_owners.clear()
+                        borrow_owners.update(owners_before_match)
+                        released_borrows.clear()
+                        released_intersection = set.intersection(
+                            *(item[2] for item in case_ownership_states)
+                        )
+                        released_borrows.update(released_intersection)
                     match_exhaustive = wildcard_seen or (
                         bool(expected_tags) and seen == expected_tags
                     )
