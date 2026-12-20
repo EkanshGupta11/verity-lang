@@ -101,10 +101,13 @@ readiness or a formal soundness proof.
   types, binding initializer types, return types, Boolean conditions, explicit
   generic call instantiation and argument types, constructor result/field
   types, instantiated pattern-binder types, function-wide symbol identity
-  uniqueness, and unreachable cases after wildcard patterns. This remains a transitional
-  representation: it does not yet establish complete control-flow/return
-  correctness, infer generic arguments, model ownership, carry refinement
-  proof obligations, integrate WP verification, or generate executable Python.
+  uniqueness, and unreachable cases after wildcard patterns. It also checks
+  return coverage through straight-line code, conditionals, and exhaustive
+  closed-ADT matches, and rejects statements after guaranteed returns. This
+  remains a transitional representation: it does not yet establish full
+  control-flow correctness for all future constructs, infer generic arguments,
+  model ownership, carry refinement proof obligations, integrate WP
+  verification, or generate executable Python.
   Executable-body nodes now have strict deterministic JSON serialization and
   deserialization, including duplicate-key rejection and full post-decode
   invariant validation. The v0.2 executable IR remains the production
