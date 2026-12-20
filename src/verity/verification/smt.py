@@ -1194,6 +1194,16 @@ def verify_body_module_v03(
                     reason="typed IR v0.3 ownership dataflow validation succeeded",
                 ),
             )
+        if proof_header.effects:
+            obligations = (
+                *obligations,
+                ObligationReport(
+                    "effect_row",
+                    "VERIFIED",
+                    proof_header.span,
+                    reason="typed IR v0.3 validated call effects against the enclosing effect row",
+                ),
+            )
         if any(item.status == "FAILED" for item in obligations):
             status = "FAILED"
         elif (
