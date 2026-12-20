@@ -29,7 +29,7 @@ from verity.types import INT, STRING, AppliedType, TypeConstructorInfo
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
 
 
-def _module(body):
+def _module(body, parameter_type=INT):
     declarations = IRModuleV03(
         "sample",
         (TypeConstructorInfo("Maybe", 1, ("T",)),),
@@ -39,7 +39,7 @@ def _module(body):
         ),
         (
             IRFunctionHeaderV03(
-                FunctionId(0), "identity", (), (INT,), INT, frozenset(), SPAN
+                FunctionId(0), "identity", (), (parameter_type,), INT, frozenset(), SPAN
             ),
         ),
     )
@@ -88,7 +88,7 @@ def test_accepts_exhaustive_closed_adt_match() -> None:
         ),
         SPAN,
     )
-    assert validate_body_module(_module((match,))) == ()
+    assert validate_body_module(_module((match,), AppliedType("Maybe", (INT,)))) == ()
 
 
 def test_rejects_non_exhaustive_closed_adt_match() -> None:
@@ -100,7 +100,7 @@ def test_rejects_non_exhaustive_closed_adt_match() -> None:
         ),),
         SPAN,
     )
-    assert "V3122" in {item.code for item in validate_body_module(_module((match,)))}
+    assert "V3122" in {item.code for item in validate_body_module(_module((match,), AppliedType("Maybe", (INT,))))}
 
 
 def test_rejects_constructor_argument_arity_mismatch() -> None:
