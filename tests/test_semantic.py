@@ -1126,3 +1126,27 @@ fn inspect(flag: Bool, resource: Int) -> Int:
 """
     )
     assert any(item.code == "V1062" for item in result.diagnostics)
+
+
+def test_function_cannot_exit_with_live_borrow() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    let reference = borrow(resource)
+    return 0
+"""
+    )
+    assert any(item.code == "V1063" for item in result.diagnostics)
+
+
+def test_borrowed_reference_cannot_be_returned() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Borrow[Int]:
+    let reference = borrow(resource)
+    return reference
+"""
+    )
+    assert any(item.code == "V1064" for item in result.diagnostics)
