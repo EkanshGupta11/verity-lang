@@ -83,6 +83,7 @@ class _Analyzer:
         self.constructors: dict[str, tuple[AlgebraicTypeDeclaration, VariantConstructor]] = {}
         self.type_arities: dict[str, int] = {"Option": 1, "Result": 2}
         self.function_type_parameters: frozenset[str] = frozenset()
+        self.observed_effects: set[str] = set()
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -239,6 +240,7 @@ class _Analyzer:
                         argument.span,
                     )
                 )
+        self.observed_effects.update(function.effects)
         if function.return_type_reference is not None:
             return self._instantiate_type_reference(
                 function.return_type_reference, substitutions
@@ -585,6 +587,7 @@ class _Analyzer:
     def function(self, function: FunctionDeclaration) -> None:
         self.scopes = [{}]
         self.function_type_parameters = frozenset(function.type_parameters)
+        self.observed_effects = set()
         self.return_type = (
             _VALUE_TYPES[function.return_type]
             if function.return_type in _VALUE_TYPES
@@ -631,9 +634,20 @@ class _Analyzer:
                     function.span,
                 )
             )
+        undeclared_effects = self.observed_effects - set(function.effects)
+        if undeclared_effects:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1031",
+                    f"function '{function.name}' uses undeclared effect(s): "
+                    + ", ".join(sorted(undeclared_effects)),
+                    function.span,
+                )
+            )
         self.scopes = []
         self.return_type = None
         self.function_type_parameters = frozenset()
+        self.observed_effects = set()
 
     def _validate_module_namespace(self, module: ModuleUnit) -> None:
         value_bindings: dict[str, str] = {
@@ -767,7 +781,26 @@ class _Analyzer:
         for declaration in module.type_declarations:
             type_arities.setdefault(declaration.name, len(declaration.type_parameters))
 
+        supported_effects = {"IO", "State", "Network", "Unsafe"}
         for function in module.declarations:
+            if len(set(function.effects)) != len(function.effects):
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1033",
+                        f"function '{function.name}' declares duplicate effects",
+                        function.span,
+                    )
+                )
+            unknown_effects = set(function.effects) - supported_effects
+            if unknown_effects:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1032",
+                        f"function '{function.name}' declares unknown effect(s): "
+                        + ", ".join(sorted(unknown_effects)),
+                        function.span,
+                    )
+                )
             if len(set(function.type_parameters)) != len(function.type_parameters):
                 self.diagnostics.append(
                     SemanticDiagnostic(
