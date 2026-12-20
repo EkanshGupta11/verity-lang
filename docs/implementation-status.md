@@ -171,6 +171,24 @@ readiness or a formal soundness proof.
   invariant-based loops. The default `verity verify` path now consumes v0.3;
   `--ir-version 0.2` retains the legacy proof profile. Unsupported theories
   and constructs remain `UNKNOWN`.
+- Deterministic call-graph extraction, SCC recursion detection, callee-before-
+  caller proof order, SymbolId-based call-contract instantiation, and WP
+  composition for verified pure callees. Generic functions are specialized
+  for concrete type arguments at monomorphic call sites; generic-to-generic
+  call chains and recursive functions remain unsupported.
+- SMT datatype encoding and match WP rules for finite, non-recursive ADTs,
+  including user-declared generic ADT instances and built-in Option/Result.
+  Recursive ADTs and unsupported field theories remain `UNKNOWN`.
+- Ownership dataflow validation remains the trusted static ownership check;
+  verification reports expose an `ownership_state` result when move/borrow/
+  release/ownership-join operations are present. This is not a separate SMT
+  ownership-state theorem.
+- `verity verify --evidence <path>` exports a hash-bound evidence envelope.
+  The reader independently validates IR, function signature/body/contract
+  hashes and a tiny Boolean-constant proof profile. Only trivial functions
+  with no contracts/effects and a single well-typed Int/Bool literal return
+  can receive independent `CHECKED`; nontrivial solver proofs remain
+  `UNKNOWN`.
 
 ### Developer tooling and tests
 
@@ -185,11 +203,14 @@ readiness or a formal soundness proof.
 
 ## Not implemented
 
-- Proof certificates, independently checkable proof artifacts, and translation
-  validation between typed IR and generated Python.
-- WP/SMT rules for generic function calls, ADT constructors and matches,
-  effectful operations, ownership state, and non-primitive theories. These
-  remain `UNKNOWN` rather than being approximated by the current solver.
+- General proof certificates and independently checkable arithmetic proof
+  artifacts. Only the narrow Boolean-constant/trivial-return evidence profile
+  is independently checked; translation validation between typed IR and
+  generated Python is also not implemented.
+- WP/SMT support for effectful calls, recursive ADTs, generic-to-generic
+  specialization, calls inside function contracts and loop guards/invariants,
+  and general ownership-state theorem composition. These remain `UNKNOWN`
+  rather than being approximated by the current solver.
 - Import resolution, interprocedural verification, and definite-assignment
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
