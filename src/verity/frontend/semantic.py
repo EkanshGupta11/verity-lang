@@ -8,8 +8,8 @@ from enum import Enum
 from verity.frontend.ast import (
     AlgebraicTypeDeclaration,
     AssertStatement,
-    ASTNode,
     AssignmentStatement,
+    ASTNode,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
