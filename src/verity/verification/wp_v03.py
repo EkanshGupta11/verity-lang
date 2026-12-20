@@ -546,7 +546,7 @@ def _primitive_sort(type_expr: TypeExpr) -> PrimitiveType:
     current = type_expr.base if isinstance(type_expr, RefinementType) else type_expr
     if not isinstance(current, PrimitiveType) or current.name not in {"Int", "Bool"}:
         raise _UnsupportedV03(
-            f"type {current!r} is outside the v0.3 Int/Bool proof profile"
+            f"String theory and type {current!r} are outside the v0.3 Int/Bool proof profile"
         )
     return current
 
