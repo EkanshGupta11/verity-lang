@@ -1263,3 +1263,14 @@ fn inspect(flag: Bool, resource: Int) -> Int:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_ownership_operations_are_forbidden_in_refinement_predicates() -> None:
+    result = _analyze(
+        """module ownership
+
+fn positive(value: Int where move(value) > 0) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1067" for item in result.diagnostics)
