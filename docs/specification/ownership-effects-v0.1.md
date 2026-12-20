@@ -100,12 +100,16 @@ machine in `verity.ownership`. It enforces:
 - explicit borrow release;
 - lexical region exit only after all borrows created in that region are
   released; and
-- rejection of moves that target an outer lexical region.
+- rejection of moves that target an outer lexical region;
+- forkable ownership snapshots for independent control-flow successors; and
+- exact ownership-state equality checks at branch joins and loop back-edges.
 
 This is an executable checker component with positive and negative tests, but
 it is not yet integrated into source syntax or semantic control-flow analysis.
-In particular, there is no source-level `move`, `&T`, or `&mut T` syntax,
-no path-sensitive branch/loop dataflow, and no resource-bearing source type.
+The join API is conservative: it rejects divergent branch-local moves/borrows
+and loop back-edges that change ownership state rather than attempting an
+unsound merge. There is no source-level `move`, `&T`, or `&mut T` syntax, no
+ownership-phi representation, and no resource-bearing source type.
 Do not treat resource-bearing values as supported until those integrations
 and backend/FFI rules are complete.
 
