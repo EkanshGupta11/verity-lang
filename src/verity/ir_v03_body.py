@@ -146,7 +146,7 @@ class IRV03BodyDiagnostic:
     span: SourceSpan
 
 
-def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, ...]:
+def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, ...]:
     """Validate executable IR identities, expression types, effects and ADT cases.
 
     This is a structural validator, not a theorem prover. It rejects any
@@ -548,6 +548,28 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                 )
             )
     return tuple(diagnostics)
+
+
+def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, ...]:
+    """Validate an in-memory body module without leaking malformed-node exceptions.
+
+    The dataclasses are intentionally lightweight interchange structures, so
+    callers can construct malformed instances despite their type hints. Treat
+    malformed shapes as invalid IR and fail closed rather than crashing CLI,
+    tooling, or serializers.
+    """
+    try:
+        if not isinstance(module, IRV03BodyModule):
+            raise TypeError("expected an IRV03BodyModule")
+        return _validate_body_module_unchecked(module)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
+        return (
+            IRV03BodyDiagnostic(
+                "V3199",
+                f"malformed IR v0.3 body structure: {type(exc).__name__}: {exc}",
+                SourceSpan(1, 1, 1, 1, 0, 0),
+            ),
+        )
 
 
 _BODY_SCHEMA_VERSION = "0.3-body"
