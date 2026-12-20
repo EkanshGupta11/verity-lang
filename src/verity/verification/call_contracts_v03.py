@@ -91,6 +91,8 @@ def _substitute_contract_expression(
 def instantiate_pure_call_contract_v03(
     module: IRV03BodyModule,
     call: IRV03Call,
+    *,
+    result_expression: IRV03Expression | None = None,
 ) -> InstantiatedCallContractV03:
     """Instantiate a declared pure callee contract using SymbolId substitution.
 
@@ -140,7 +142,7 @@ def instantiate_pure_call_contract_v03(
 
     replacements = dict(zip(callee_body.parameter_symbols, call.arguments))
     if callee_body.result_symbol is not None:
-        replacements[callee_body.result_symbol] = call
+        replacements[callee_body.result_symbol] = result_expression or call
 
     requires = tuple(
         _substitute_contract_expression(item, replacements)
