@@ -94,6 +94,13 @@ class NameExpression:
 
 
 @dataclass(frozen=True, slots=True)
+class CallExpression:
+    name: str
+    arguments: tuple[Expression, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class UnaryExpression:
     operator: str
     operand: Expression
@@ -121,6 +128,7 @@ Expression = (
     | StringLiteral
     | BooleanLiteral
     | NameExpression
+    | CallExpression
     | UnaryExpression
     | BinaryExpression
     | ComparisonExpression
@@ -147,6 +155,12 @@ def expression_from_ast(node: ASTNode) -> Expression:
         if len(node.children) != 1 or node.children[0].value is None:
             raise ValueError("malformed name expression node")
         return NameExpression(node.children[0].value, node.span)
+    if node.kind == "call":
+        if not node.children or node.children[0].value is None:
+            raise ValueError("malformed function call expression node")
+        arguments_node = next((child for child in node.children[1:] if child.kind == "arguments"), None)
+        arguments = tuple(expression_from_ast(child) for child in arguments_node.children) if arguments_node else ()
+        return CallExpression(node.children[0].value, arguments, node.span)
     if node.kind in {"negate", "logical_not"}:
         if len(node.children) != 1:
             raise ValueError(f"malformed {node.kind} expression node")
