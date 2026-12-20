@@ -7,8 +7,8 @@ import ast as python_ast
 from verity.frontend.ast import ASTNode
 from verity.frontend.semantic import VerityType, analyze_ast
 from verity.ir import (
-    IRAssignment,
     IRAssert,
+    IRAssignment,
     IRBinary,
     IRBinding,
     IRExpression,
