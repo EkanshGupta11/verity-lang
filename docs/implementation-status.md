@@ -1,49 +1,117 @@
 # Implementation Status
 
-This page distinguishes implemented behavior from design intent.
+This page distinguishes behavior present in the repository from design intent.
+A checked item describes implemented code and tests, not a claim of production
+readiness or a formal soundness proof.
 
 ## Implemented
 
-- Project metadata and installable Python package layout.
-- Indentation-sensitive parser for the initial language subset.
+### Front end and static semantics
+
+- Installable Python package and command-line entry point.
+- Indentation-sensitive parser for the documented initial syntax subset.
 - Parser-independent AST nodes with source spans and token lexemes.
 - Public `parse_ast` entry point for downstream semantic passes.
-- Name resolution and static type checks for the initial expression and statement subset.
-- Immutable/mutable binding checks and conservative function return-path analysis.
-- Typed, source-located IR schema v0.2 for literals, symbol-resolved variables, a distinct postcondition-result node, operators, bindings, assignments, control flow, contracts, and functions.
-- Deterministic module-local `SymbolId` allocation for parameters and local declarations; variable references and assignments target identities rather than names.
-- Python code generation keyed by symbol identity, preserving lexical shadowing in generated code.
-- Generated Python includes runtime contract, assertion, and loop-invariant checks; manifests remain explicitly `UNVERIFIED`.
-- Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
-- Verifier-side IR validation that independently checks schema version, unique module identities, visible references, lexical scope, declaration metadata, mutability, expression/statement types, postcondition-result placement, source spans, unreachable statements, and guaranteed return paths.
-- Simultaneous capture-free expression substitution keyed by SymbolId, with a separate postcondition-result substitution channel and strict replacement type checks.
-- Initial definedness-aware weakest-precondition generator for returns, assignments, initialized declarations, assertions, conditionals, and loops with invariants.
-- Source-located verification conditions for function contracts, precondition definedness, loop-guard definedness, invariant preservation, and loop exit.
-- Explicit non-zero predicates for floor division and modulo; missing loop invariants, string-theory use, and returns inside loops are marked incomplete rather than treated as verified.
+- Syntax errors expose optional structured one-based source coordinates;
+  JSON diagnostics convert available ranges to zero-based line/character
+  coordinates. File I/O and decoding errors have no source range.
+- Name resolution and static type checks for the initial expression and
+  statement subset.
+- Immutable/mutable binding checks and conservative function return-path
+  analysis.
+
+### IR and Python backend
+
+- Typed, source-located IR schema v0.2 for literals, symbol-resolved
+  variables, a distinct postcondition-result node, operators, bindings,
+  assignments, control flow, contracts, and functions.
+- Deterministic module-local `SymbolId` allocation for parameters and local
+  declarations; variable references and assignments target identities rather
+  than names.
+- Python code generation keyed by symbol identity, preserving lexical
+  shadowing in generated code.
+- Generated Python includes runtime contract, assertion, and loop-invariant
+  checks; manifests remain explicitly `UNVERIFIED`.
+- Backend structural validation for duplicate/unknown symbol identities,
+  inconsistent symbol metadata, immutable assignment targets, and unsupported
+  IR schema versions.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
-- `verity analyze <file>` command with source-located diagnostics.
-- `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
-- `verity compile <file> -o <path>` command for Python output, manifest, and optional source map.
-- Syntax diagnostics with filename, line, and column.
-- CLI command: `verity check <file>`.
-- Parser and AST tests for functions, contracts, bindings, invalid declarations, tab indentation, and source locations.
-- Semantic tests for name resolution, primitive type rules, mutability, contracts, branch return paths, and diagnostics.
-- CLI tests for successful/failing static analysis and typed-IR inspection.
-- GitHub Actions test workflow configuration.
+- `verity ir <file>` for deterministic typed-IR inspection.
+- `verity compile <file> -o <path>` for Python output, build manifest, and
+  optional source map.
+
+### Verification infrastructure (not a proof engine yet)
+
+- Verifier-side IR validation checks schema version, unique module identities,
+  visible references, lexical scope, declaration metadata, mutability,
+  expression/statement types, postcondition-result placement, source spans,
+  unreachable statements, and guaranteed return paths.
+- Simultaneous capture-free expression substitution keyed by `SymbolId`,
+  with a separate postcondition-result substitution channel and strict
+  replacement type checks.
+- Initial definedness-aware weakest-precondition generation for returns,
+  assignments, initialized declarations, assertions, conditionals, and
+  invariant-based loops.
+- Source-located verification conditions for function contracts,
+  precondition definedness, loop-guard definedness, invariant preservation,
+  and loop exit.
+- Explicit non-zero predicates for floor division and modulo. Missing loop
+  invariants, string-theory use, and returns inside loops make the result
+  incomplete rather than verified.
+
+### Developer tooling and tests
+
+- `verity check <file>` performs syntax parsing only.
+- `verity analyze <file>` performs name resolution and static type checks.
+- `check` and `analyze` support `--diagnostics-format text|json`.
+- JSON diagnostics use schema version `1.0`, stable diagnostic codes, severity,
+  message, source path, and LSP-compatible zero-based ranges when available.
+- Parser, AST, semantic, IR, backend, substitution, WP, and CLI test suites.
+- GitHub Actions CI configuration.
+- `.editorconfig` and editor-neutral command-line usage documentation.
 
 ## Not implemented
 
-- Capture-free substitution over `SymbolId` identities.
-- SMT integration, proof certificates, and counterexample extraction.
-- CLI verification/reporting command.
-- Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
-- Contract purity checking.
-- SMT integration or proof certificates.
-- Security/taint analysis.
-- Python FFI.
+- Contract expression typing and purity enforcement specifically at the
+  verifier boundary.
+- SMT solver adapter, proof certificates, counterexample extraction, or
+  function-level `VERIFIED` / `FAILED` / `UNKNOWN` verdict reporting.
+- A user-facing CLI command that generates and solves verification conditions.
+- Function-call and import resolution, interprocedural typing, and
+  definite-assignment analysis.
+- Refinement types, algebraic data types, generics, collections, and pattern
+  matching.
+- Security/taint analysis, trust-boundary types, sanitizer/sink models,
+  information-flow analysis, and resource lifecycle analysis.
+- Typed Python FFI and declared contracts for external Python functions.
+- Language Server Protocol implementation, completion, hover,
+  go-to-definition, references, and editor integrations.
+- Formatter, debugger, package manager, standard library, and stable release
+  process.
+- Independent proof checking and translation validation between Verity IR and
+  generated Python.
 
-A successful `verity check` means only that the file parses according to the implemented grammar. It does not mean that the program is well-typed, executable, verified, or secure.
+## Important command semantics
+
+A successful `verity check` means only that the file parses according to the
+implemented grammar. It does not mean that the program is well-typed,
+executable, verified, or secure.
+
+A successful `verity analyze` means the implemented name-resolution and
+static type checks passed. It does not mean that contracts were proved or that
+security properties were established.
+
+The JSON diagnostic format is editor-neutral output, not an LSP server.
+
+Generated Python manifests intentionally remain `UNVERIFIED`. Runtime contract
+checks are runtime checks, not formal proof evidence.
 
 ## Current development gate
 
-The immediate M4 gate is independent testing of the generated formulas, control-flow completeness checks, then a restricted SMT adapter. WP generation only constructs obligations: there is no solver, proof verdict, or executable assurance, and a complete WP result is not a proof. Imports and function calls remain rejected until their semantics are defined.
+The immediate verification gate is to independently validate the generated
+formulas and control-flow completeness, then implement a restricted SMT
+adapter for the explicitly specified integer/Boolean theory. Solver
+`unknown`, timeouts, unsupported constructs, and incomplete proof profiles
+must never be reported as verified. Before adding broader language syntax,
+function calls and imports need specified evaluation, typing, effect, and
+verification semantics.
