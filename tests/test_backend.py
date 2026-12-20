@@ -27,7 +27,7 @@ fn increment(value: Int) -> Int:
 """
     )
     namespace: dict[str, object] = {}
-    exec(compile(generated.code, "<generated>", "exec"), namespace)
+    exec(compile(generated.code, "<generated>", "exec"), namespace)  # noqa: S102
     function = namespace["increment"]
     assert function(4) == 5
     with pytest.raises(AssertionError, match="precondition"):
@@ -44,7 +44,7 @@ fn identity(value: Int) -> Int:
 """
     )
     namespace: dict[str, object] = {}
-    exec(generated.code, namespace)
+    exec(generated.code, namespace)  # noqa: S102
     with pytest.raises(AssertionError, match="postcondition"):
         namespace["identity"](4)
 
