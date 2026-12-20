@@ -1,0 +1,223 @@
+"""Fail-closed lowering from the validated source AST into typed IR v0.3.
+
+This first integration slice deliberately supports only primitive signatures,
+literal/name expressions, local bindings, returns, and conditionals. It does
+not replace the v0.2 compiler. Every source construct outside this exact
+profile is rejected rather than erased or approximated.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from verity.frontend.ast import (
+    BooleanLiteral,
+    FunctionDeclaration,
+    IfStatement,
+    IntegerLiteral,
+    LetStatement,
+    ModuleUnit,
+    NameExpression,
+    ReturnStatement,
+    StringLiteral,
+    module_from_ast,
+)
+from verity.frontend.semantic import analyze_ast
+from verity.ir import SymbolId
+from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03_body import (
+    IRV03Binding,
+    IRV03BodyModule,
+    IRV03FunctionBody,
+    IRV03If,
+    IRV03Literal,
+    IRV03Return,
+    IRV03Variable,
+    validate_body_module,
+)
+from verity.types import BOOL, INT, STRING, TypeExpr
+
+
+class IRV03LoweringError(ValueError):
+    """Raised when source semantics cannot be represented faithfully in IR v0.3."""
+
+
+_PRIMITIVES: dict[str, TypeExpr] = {"Int": INT, "Bool": BOOL, "String": STRING}
+
+
+@dataclass(frozen=True, slots=True)
+class _Local:
+    symbol: SymbolId
+    type: TypeExpr
+
+
+class _FunctionLowerer:
+    def __init__(self, declaration: FunctionDeclaration) -> None:
+        self.declaration = declaration
+        self.scopes: list[dict[str, _Local]] = [{}]
+        self.next_symbol = 0
+
+    def symbol(self) -> SymbolId:
+        result = SymbolId(self.next_symbol)
+        self.next_symbol += 1
+        return result
+
+    def lookup(self, name: str) -> _Local:
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        raise IRV03LoweringError(f"unresolved source name '{name}' reached IR v0.3 lowering")
+
+    def expression(self, expression):
+        span = expression.span
+        if isinstance(expression, IntegerLiteral):
+            return IRV03Literal(expression.value, INT, span), INT
+        if isinstance(expression, BooleanLiteral):
+            return IRV03Literal(expression.value, BOOL, span), BOOL
+        if isinstance(expression, StringLiteral):
+            # Source strings retain their source lexeme in the typed AST.
+            import ast
+            try:
+                value = ast.literal_eval(expression.lexeme)
+            except (SyntaxError, ValueError) as exc:
+                raise IRV03LoweringError("invalid string literal reached lowering") from exc
+            if not isinstance(value, str):
+                raise IRV03LoweringError("string literal did not decode to String")
+            return IRV03Literal(value, STRING, span), STRING
+        if isinstance(expression, NameExpression):
+            local = self.lookup(expression.name)
+            return IRV03Variable(local.symbol, local.type, span), local.type
+        raise IRV03LoweringError(
+            f"expression '{type(expression).__name__}' is not yet representable in IR v0.3"
+        )
+
+    def statements(self, statements):
+        lowered = []
+        for statement in statements:
+            if isinstance(statement, LetStatement):
+                if statement.name in self.scopes[-1]:
+                    raise IRV03LoweringError(
+                        f"duplicate local '{statement.name}' reached IR v0.3 lowering"
+                    )
+                value, inferred = self.expression(statement.value)
+                declared = inferred
+                if statement.type_reference is not None:
+                    declared = _PRIMITIVES.get(statement.type_reference.name)
+                    if declared is None or statement.type_reference.arguments or statement.type_reference.predicate:
+                        raise IRV03LoweringError(
+                            f"local type '{statement.type_name}' is outside the primitive IR v0.3 lowering profile"
+                        )
+                elif statement.type_name is not None:
+                    declared = _PRIMITIVES.get(statement.type_name)
+                    if declared is None:
+                        raise IRV03LoweringError(
+                            f"local type '{statement.type_name}' is outside the primitive IR v0.3 lowering profile"
+                        )
+                if declared != inferred:
+                    raise IRV03LoweringError(
+                        f"local '{statement.name}' initializer type disagrees with its annotation"
+                    )
+                symbol = self.symbol()
+                self.scopes[-1][statement.name] = _Local(symbol, declared)
+                lowered.append(IRV03Binding(symbol, declared, statement.mutable, value, statement.span))
+            elif isinstance(statement, ReturnStatement):
+                if statement.value is None:
+                    raise IRV03LoweringError("bare return is not representable in typed IR v0.3")
+                value, _ = self.expression(statement.value)
+                lowered.append(IRV03Return(value, statement.span))
+            elif isinstance(statement, IfStatement):
+                condition, condition_type = self.expression(statement.condition)
+                if condition_type != BOOL:
+                    raise IRV03LoweringError("conditional expression must have type Bool")
+                self.scopes.append({})
+                then_body = self.statements(statement.then_body)
+                self.scopes.pop()
+                self.scopes.append({})
+                else_body = self.statements(statement.else_body)
+                self.scopes.pop()
+                lowered.append(IRV03If(condition, then_body, else_body, statement.span))
+            else:
+                raise IRV03LoweringError(
+                    f"statement '{type(statement).__name__}' is not yet representable in IR v0.3"
+                )
+        return tuple(lowered)
+
+    def lower(self, function_id: FunctionId) -> IRV03FunctionBody:
+        parameter_symbols = []
+        for parameter in self.declaration.parameters:
+            reference = parameter.type_reference
+            name = reference.name if reference is not None else parameter.type_name
+            value_type = _PRIMITIVES.get(name)
+            if value_type is None or (reference is not None and (reference.arguments or reference.predicate)):
+                raise IRV03LoweringError(
+                    f"parameter '{parameter.name}' type is outside the primitive IR v0.3 lowering profile"
+                )
+            symbol = self.symbol()
+            self.scopes[0][parameter.name] = _Local(symbol, value_type)
+            parameter_symbols.append(symbol)
+        body = self.statements(self.declaration.body)
+        return IRV03FunctionBody(function_id, tuple(parameter_symbols), body)
+
+
+def lower_ast_v03(root) -> IRV03BodyModule:
+    """Lower a semantically valid primitive subset of a source module to IR v0.3.
+
+    The source analyzer runs first. Unsupported imports, ADTs, generic/refined
+    types, effects, calls, operators, mutation, loops, assertions, and matches
+    are rejected by this deliberately narrow integration boundary.
+    """
+    semantic = analyze_ast(root)
+    if semantic.diagnostics:
+        first = semantic.diagnostics[0]
+        raise IRV03LoweringError(f"{first.code}: {first.message}")
+    module: ModuleUnit = module_from_ast(root)
+    if module.imports:
+        raise IRV03LoweringError("module imports are not supported by IR v0.3 lowering")
+    if module.type_declarations:
+        raise IRV03LoweringError("ADT declarations are not yet supported by this IR v0.3 lowering slice")
+
+    headers = []
+    bodies = []
+    for index, declaration in enumerate(module.declarations):
+        if declaration.type_parameters or declaration.effects:
+            raise IRV03LoweringError(
+                f"function '{declaration.name}' uses generics or effects outside this lowering slice"
+            )
+        parameter_types = []
+        for parameter in declaration.parameters:
+            reference = parameter.type_reference
+            name = reference.name if reference is not None else parameter.type_name
+            value_type = _PRIMITIVES.get(name)
+            if value_type is None or (reference is not None and (reference.arguments or reference.predicate)):
+                raise IRV03LoweringError(
+                    f"function '{declaration.name}' has an unsupported parameter type"
+                )
+            parameter_types.append(value_type)
+        result_reference = declaration.return_type_reference
+        result_name = result_reference.name if result_reference is not None else declaration.return_type
+        result_type = _PRIMITIVES.get(result_name)
+        if result_type is None or (
+            result_reference is not None and (result_reference.arguments or result_reference.predicate)
+        ):
+            raise IRV03LoweringError(
+                f"function '{declaration.name}' has an unsupported return type"
+            )
+        if declaration.requires or declaration.ensures:
+            raise IRV03LoweringError(
+                f"function '{declaration.name}' has contracts not yet representable in body IR v0.3"
+            )
+        function_id = FunctionId(index)
+        headers.append(IRFunctionHeaderV03(
+            function_id, declaration.name, (), tuple(parameter_types),
+            result_type, frozenset(), declaration.span,
+        ))
+        bodies.append(_FunctionLowerer(declaration).lower(function_id))
+
+    result = IRV03BodyModule(
+        IRModuleV03(module.module_path[-1], (), (), tuple(headers)),
+        tuple(bodies),
+    )
+    diagnostics = validate_body_module(result)
+    if diagnostics:
+        first = diagnostics[0]
+        raise IRV03LoweringError(f"{first.code}: {first.message}")
+    return result
