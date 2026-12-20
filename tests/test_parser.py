@@ -215,3 +215,54 @@ def test_module_ast_rejects_non_compilation_unit() -> None:
     span = SourceSpan(1, 1, 1, 1, 0, 0)
     with pytest.raises(ValueError, match="compilation-unit"):
         module_from_ast(ASTNode("not_start", (), span))
+
+
+
+def test_builds_typed_expression_nodes_with_source_spans() -> None:
+    from verity.frontend.ast import (
+        BinaryExpression,
+        ComparisonExpression,
+        IntegerLiteral,
+        NameExpression,
+        UnaryExpression,
+        expression_from_ast,
+    )
+
+    root = parse_ast(
+        """module expressions
+
+fn calculate(value: Int) -> Bool:
+    return -(value + 2) <= 0
+"""
+    )
+    nodes = []
+
+    def walk(node):
+        nodes.append(node)
+        for child in node.children:
+            walk(child)
+
+    walk(root)
+    comparison = next(node for node in nodes if node.kind == "compare")
+    typed = expression_from_ast(comparison)
+    assert isinstance(typed, ComparisonExpression)
+    assert typed.operator == "<="
+    assert isinstance(typed.left, UnaryExpression)
+    assert typed.left.operator == "-"
+    assert isinstance(typed.left.operand, BinaryExpression)
+    assert typed.left.operand.operator == "+"
+    assert isinstance(typed.left.operand.left, NameExpression)
+    assert typed.left.operand.left.name == "value"
+    assert isinstance(typed.left.operand.right, IntegerLiteral)
+    assert typed.span.start_line == 4
+    assert typed.left.span.start_line == 4
+
+
+def test_typed_expression_conversion_rejects_non_expression_nodes() -> None:
+    import pytest
+
+    from verity.frontend.ast import expression_from_ast
+
+    root = parse_ast("module sample\n")
+    with pytest.raises(ValueError, match="unsupported expression"):
+        expression_from_ast(root)
