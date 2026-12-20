@@ -113,6 +113,10 @@ class TypeEnvironment:
             raise TypeAlgebraError("type constructor names must be unique")
         if any(not _IDENTIFIER.fullmatch(item) for item in self.type_variables):
             raise TypeAlgebraError("invalid type variable name")
+        if any(len(item.type_parameters) != item.arity for item in self.constructors):
+            raise TypeAlgebraError(
+                "type constructor parameter count must match its arity in an environment"
+            )
         if any(item.name in BUILTIN_CONSTRUCTORS for item in self.constructors):
             raise TypeAlgebraError("built-in type constructors cannot be redeclared")
         variant_names = [item.name for item in self.data_constructors]
@@ -146,6 +150,10 @@ class TypeEnvironment:
 
     def constructor_signature(self, name: str) -> FunctionType:
         """Return a generic constructor function type, preserving ADT variables."""
+        builtin = _BUILTIN_VARIANT_SIGNATURES.get(name)
+        if builtin is not None:
+            return builtin
+        self.validate()
         variant = next(
             (item for item in self.data_constructors if item.name == name), None
         )
@@ -168,6 +176,19 @@ STRING = PrimitiveType("String")
 BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "Option": TypeConstructorInfo("Option", 1, ("T",)),
     "Result": TypeConstructorInfo("Result", 2, ("T", "E")),
+}
+
+_BUILTIN_VARIANT_SIGNATURES: dict[str, FunctionType] = {
+    "None": FunctionType((), AppliedType("Option", (TypeVariable("T"),))),
+    "Some": FunctionType(
+        (TypeVariable("T"),), AppliedType("Option", (TypeVariable("T"),))
+    ),
+    "Ok": FunctionType(
+        (TypeVariable("T"),), AppliedType("Result", (TypeVariable("T"), TypeVariable("E")))
+    ),
+    "Err": FunctionType(
+        (TypeVariable("E"),), AppliedType("Result", (TypeVariable("T"), TypeVariable("E")))
+    ),
 }
 
 
