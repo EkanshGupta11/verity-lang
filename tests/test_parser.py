@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import VeritySyntaxError, parse_ast, parse_source
+from verity.frontend.semantic import analyze_ast
 
 
 def test_parses_simple_typed_function() -> None:
@@ -85,8 +86,6 @@ fn add(value: Int) -> Int:
     assert parameter_name.span.start_line == 3
     assert function.span.start_offset < function.span.end_offset
 
-
-from verity.frontend.semantic import analyze_ast
 
 
 def _analyze(source: str):
