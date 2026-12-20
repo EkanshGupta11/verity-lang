@@ -931,14 +931,45 @@ class _Analyzer:
                 statement.condition.span,
                 "if condition",
             )
+            moved_before = set(self.moved_bindings)
+            borrows_before = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+            borrow_names_before = dict(self.borrow_bindings)
+            released_before = set(self.released_borrows)
             self.scopes.append({})
             then_returns = self.suite(statement.then_body)
+            then_moved = set(self.moved_bindings)
+            then_borrows = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+            then_borrow_names = dict(self.borrow_bindings)
+            then_released = set(self.released_borrows)
             self.scopes.pop()
-            if not statement.else_body:
-                return False
-            self.scopes.append({})
-            else_returns = self.suite(statement.else_body)
-            self.scopes.pop()
+            self.moved_bindings = set(moved_before)
+            self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+            self.borrow_bindings = dict(borrow_names_before)
+            self.released_borrows = set(released_before)
+            if statement.else_body:
+                self.scopes.append({})
+                else_returns = self.suite(statement.else_body)
+                else_moved = set(self.moved_bindings)
+                else_borrows = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+                else_borrow_names = dict(self.borrow_bindings)
+                else_released = set(self.released_borrows)
+                self.scopes.pop()
+            else:
+                else_returns = False
+                else_moved = set(moved_before)
+                else_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+                else_borrow_names = dict(borrow_names_before)
+                else_released = set(released_before)
+            if then_borrows != else_borrows or then_borrow_names != else_borrow_names or then_released != else_released:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1061",
+                    "ownership state differs across conditional branches; branch-dependent borrows/releases are unsupported",
+                    statement.span,
+                ))
+            self.moved_bindings = then_moved | else_moved
+            self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+            self.borrow_bindings = dict(borrow_names_before)
+            self.released_borrows = then_released | else_released
             return then_returns and else_returns
         if isinstance(statement, WhileStatement):
             self.expect_at(
@@ -947,6 +978,10 @@ class _Analyzer:
                 statement.condition.span,
                 "while condition",
             )
+            moved_before = set(self.moved_bindings)
+            borrows_before = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+            borrow_names_before = dict(self.borrow_bindings)
+            released_before = set(self.released_borrows)
             self.scopes.append({})
             for invariant in statement.invariants:
                 self.expect_at(
@@ -956,7 +991,21 @@ class _Analyzer:
                     "loop invariant",
                 )
             self.suite(statement.body)
+            loop_moved = set(self.moved_bindings)
+            loop_borrows = {owner: dict(items) for owner, items in self.owner_borrows.items()}
+            loop_borrow_names = dict(self.borrow_bindings)
+            loop_released = set(self.released_borrows)
             self.scopes.pop()
+            if loop_borrows != borrows_before or loop_borrow_names != borrow_names_before or loop_released != released_before:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1062",
+                    "ownership state changes across loop iterations; borrow/release flow is unsupported",
+                    statement.span,
+                ))
+            self.moved_bindings = moved_before | loop_moved
+            self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+            self.borrow_bindings = dict(borrow_names_before)
+            self.released_borrows = released_before | loop_released
             return False
         return False
 
