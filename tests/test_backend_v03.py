@@ -151,3 +151,58 @@ fn choose(condition: Bool, left: Int, right: Int) -> Int:
     )
     assert namespace["choose"](True, 13, 17) == 13
     assert namespace["choose"](False, 13, 17) == 17
+
+
+
+def test_generates_executable_python_for_generic_functions_and_nested_types() -> None:
+    namespace = _execute(
+        """module generic_calls
+
+type Box[T] = Empty | Full(value: T)
+
+fn identity[T](value: T) -> T:
+    return value
+
+fn box[T](value: T) -> Box[T]:
+    return Full(identity(value))
+
+fn main(value: Int) -> Int:
+    match box(value):
+        case Full(item):
+            return item
+        case Empty:
+            return 0
+"""
+    )
+    assert namespace["main"](41) == 41
+
+
+def test_generates_executable_python_for_option_and_result() -> None:
+    namespace = _execute(
+        """module standard_sum_types
+
+fn maybe(value: Int) -> Option[Int]:
+    return Some(value)
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case None:
+            return 0
+
+fn success(value: Int) -> Result[Int, String]:
+    return Ok(value)
+
+fn result_value(value: Result[Int, String]) -> Int:
+    match value:
+        case Ok(item):
+            return item
+        case Err(error):
+            return 0
+
+fn main(value: Int) -> Int:
+    return unwrap(maybe(result_value(success(value))))
+"""
+    )
+    assert namespace["main"](37) == 37
