@@ -53,7 +53,11 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   diagnostics.
 - [x] Specify ownership, borrowing, aliasing, and effect boundaries before
   introducing resource-bearing values; see
-  `docs/specification/ownership-effects-v0.1.md`. Enforcement remains pending.
+  `docs/specification/ownership-effects-v0.1.md`.
+- [x] Implement and test the parser-independent lexical ownership state
+  machine: unique owners, moves, shared/exclusive borrows, release, and
+  non-escaping lexical regions. Source syntax/dataflow integration remains
+  pending.
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
   advanced constructs at the IR boundary rather than silently erasing them.
