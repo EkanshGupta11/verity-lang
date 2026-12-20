@@ -6,9 +6,10 @@ a type check, proof, or security assessment.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
-import re
+from typing import ClassVar
 
 from lark import Lark, UnexpectedInput
 from lark.indenter import Indenter
@@ -20,8 +21,8 @@ class VerityIndenter(Indenter):
     """Indentation processor for Verity's space-indented block syntax."""
 
     NL_type = "_NL"
-    OPEN_PAREN_types: list[str] = []
-    CLOSE_PAREN_types: list[str] = []
+    OPEN_PAREN_types: ClassVar[list[str]] = []
+    CLOSE_PAREN_types: ClassVar[list[str]] = []
     INDENT_type = "_INDENT"
     DEDENT_type = "_DEDENT"
     tab_len = 8
