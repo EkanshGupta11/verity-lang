@@ -25,6 +25,9 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
+    IRV03OwnershipPhi,
+    IRV03Borrow,
+    IRV03Release,
     IRV03Move,
     IRV03RefinementCheck,
     IRV03Return,
@@ -823,3 +826,183 @@ def test_rejects_ownership_operations_in_refinement_predicates() -> None:
         parameter_type=BOOL,
     )
     assert "V3165" in {item.code for item in validate_body_module(module)}
+
+
+
+def test_validates_move_use_after_move_and_mutable_reinitialization() -> None:
+    moved = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), INT, False,
+                IRV03Move(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        )
+    )
+    assert "V3170" in {item.code for item in validate_body_module(moved)}
+
+    reinitialized = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), INT, False,
+                IRV03Move(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03Assign(SymbolId(0), IRV03Literal(9, INT, SPAN), SPAN),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        )
+    )
+    mutable_module = IRV03BodyModule(
+        reinitialized.declarations,
+        (
+            IRV03FunctionBody(
+                FunctionId(0), (SymbolId(0),),
+                (
+                    IRV03Binding(
+                        SymbolId(9), INT, True,
+                        IRV03Literal(1, INT, SPAN), SPAN,
+                    ),
+                    IRV03Binding(
+                        SymbolId(1), INT, False,
+                        IRV03Move(SymbolId(9), INT, SPAN), SPAN,
+                    ),
+                    IRV03Assign(SymbolId(9), IRV03Literal(9, INT, SPAN), SPAN),
+                    IRV03Return(IRV03Variable(SymbolId(9), INT, SPAN), SPAN),
+                ),
+            ),
+        ),
+    )
+    assert validate_body_module(mutable_module) == ()
+
+
+def test_validates_shared_and_exclusive_borrow_lifetimes() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    shared = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Binding(
+                SymbolId(2), borrow_type, False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Release(SymbolId(1), SPAN),
+            IRV03Release(SymbolId(2), SPAN),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        )
+    )
+    assert validate_body_module(shared) == ()
+
+    exclusive_conflict = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), True, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Binding(
+                SymbolId(2), borrow_type, False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Release(SymbolId(1), SPAN),
+            IRV03Release(SymbolId(2), SPAN),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        )
+    )
+    assert "V3184" in {
+        item.code for item in validate_body_module(exclusive_conflict)
+    }
+
+
+def test_rejects_owner_access_and_move_while_mutably_borrowed() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    owner_access = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), True, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        )
+    )
+    assert "V3176" in {item.code for item in validate_body_module(owner_access)}
+
+    move_while_borrowed = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), True, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Binding(
+                SymbolId(2), INT, False,
+                IRV03Move(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03Release(SymbolId(1), SPAN),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        )
+    )
+    assert "V3180" in {
+        item.code for item in validate_body_module(move_while_borrowed)
+    }
+
+
+def test_requires_correct_ownership_phi_after_branch_dependent_moves() -> None:
+    declarations = IRModuleV03(
+        "ownership_phi",
+        (),
+        (),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "choose", (), (BOOL, INT, INT), INT,
+                frozenset(), SPAN,
+            ),
+        ),
+    )
+    condition = IRV03Variable(SymbolId(0), BOOL, SPAN)
+    branch = IRV03If(
+        condition,
+        (
+            IRV03Binding(
+                SymbolId(3), INT, False,
+                IRV03Move(SymbolId(1), INT, SPAN), SPAN,
+            ),
+        ),
+        (
+            IRV03Binding(
+                SymbolId(4), INT, False,
+                IRV03Move(SymbolId(2), INT, SPAN), SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    valid_phi = IRV03OwnershipPhi(
+        condition,
+        (SymbolId(1),),
+        (SymbolId(2),),
+        (SymbolId(1), SymbolId(2)),
+        SPAN,
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0), SymbolId(1), SymbolId(2)),
+        (branch, valid_phi, IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)),
+    )
+    assert validate_body_module(IRV03BodyModule(declarations, (body,))) == ()
+
+    invalid_phi = IRV03OwnershipPhi(
+        condition,
+        (SymbolId(1),),
+        (SymbolId(2),),
+        (SymbolId(1),),
+        SPAN,
+    )
+    malformed = IRV03BodyModule(
+        declarations,
+        (
+            IRV03FunctionBody(
+                FunctionId(0),
+                (SymbolId(0), SymbolId(1), SymbolId(2)),
+                (branch, invalid_phi, IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)),
+            ),
+        ),
+    )
+    assert "V3197" in {item.code for item in validate_body_module(malformed)}
