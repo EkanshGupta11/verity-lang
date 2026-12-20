@@ -749,3 +749,5 @@ def test_v03_verifies_scalar_effectful_calls_with_declared_effect_rows() -> None
 
     assert report.status == "VERIFIED", report.to_data()
     assert all(item.status == "VERIFIED" for item in report.functions)
+    caller = next(item for item in report.functions if item.function == "io_caller")
+    assert any(item.kind == "effect_row" for item in caller.obligations)
