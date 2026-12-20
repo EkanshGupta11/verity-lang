@@ -264,3 +264,31 @@ fn main(value: Int) -> Int:
 """
     with pytest.raises(IRV03LoweringError, match="V1024|unknown function|not a supported"):
         lower_ast_v03(parse_ast(source))
+
+
+
+def test_lowers_option_and_result_constructors_and_matches() -> None:
+    source = """module builtins
+
+fn present(value: Int) -> Option[Int]:
+    return Some(value)
+
+fn absent() -> Option[Int]:
+    return None()
+
+fn unwrap(value: Option[Int]) -> Int:
+    match value:
+        case Some(item):
+            return item
+        case None:
+            return 0
+
+fn success(value: Int) -> Result[Int, String]:
+    return Ok(value)
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    assert isinstance(module.bodies[0].body[0].value, IRV03Constructor)
+    assert isinstance(module.bodies[1].body[0].value, IRV03Constructor)
+    assert isinstance(module.bodies[2].body[0], IRV03Match)
+    assert isinstance(module.bodies[3].body[0].value, IRV03Constructor)
