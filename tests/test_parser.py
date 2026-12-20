@@ -134,8 +134,8 @@ fn second() -> Int:
     "source",
     [
         "module sample\\n\\nfn empty() -> Int:\\n",
-        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    if value > 0:\\n        return value\\n",
-        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    while value > 0:\\n        value = value - 1\\n",
+        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    if value > 0:\\n    return value\\n",
+        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    while value > 0:\\n    return value\\n",
     ],
 )
 def test_rejects_empty_required_suite(source: str) -> None:
