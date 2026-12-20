@@ -291,6 +291,7 @@ def validate_evidence_envelope(
         "contract_sha256", "signature", "body", "contract",
         "solver_status", "complete", "obligations", "unsupported", "proof_object",
     }
+    all_functions_checked = bool(value["functions"])
     for function in value["functions"]:
         if not isinstance(function, dict) or set(function) != function_keys:
             return EvidenceEnvelopeResult("REJECTED", reason="malformed evidence function record")
@@ -307,6 +308,42 @@ def validate_evidence_envelope(
             return EvidenceEnvelopeResult("REJECTED", reason="function obligations and unsupported must be arrays")
         if function["proof_object"] is not None and not isinstance(function["proof_object"], dict):
             return EvidenceEnvelopeResult("REJECTED", reason="proof_object must be an object or null")
+
+        function_checked = (
+            function["solver_status"] == "VERIFIED"
+            and function["complete"]
+            and not function["unsupported"]
+            and bool(function["obligations"])
+        )
+        for obligation in function["obligations"]:
+            if not isinstance(obligation, dict):
+                return EvidenceEnvelopeResult("REJECTED", reason="malformed proof obligation")
+            proof = obligation.get("proof_object")
+            formula = obligation.get("formula")
+            formula_hash = obligation.get("formula_sha256")
+            if proof is None:
+                function_checked = False
+                continue
+            if (
+                obligation.get("status") != "VERIFIED"
+                or not isinstance(formula, dict)
+                or formula != {"kind": "boolean_constant", "value": True}
+                or not isinstance(formula_hash, str)
+                or not _SHA256.fullmatch(formula_hash)
+                or set(proof) != {"kind", "formula_sha256"}
+                or proof.get("kind") != "boolean-constant"
+            ):
+                return EvidenceEnvelopeResult(
+                    "REJECTED", reason="unsupported or malformed independent proof object"
+                )
+            expected_formula_hash = hashlib.sha256(
+                _canonical_json(formula).encode("utf-8")
+            ).hexdigest()
+            if formula_hash != expected_formula_hash or proof.get("formula_sha256") != formula_hash:
+                return EvidenceEnvelopeResult(
+                    "REJECTED", reason="boolean proof object does not match its formula"
+                )
+        all_functions_checked = all_functions_checked and function_checked
 
         signature = header_by_id.get(function_id)
         body_record = body_by_id.get(function_id)
@@ -331,11 +368,17 @@ def validate_evidence_envelope(
         if any(function[key] != digest for key, digest in expected_hashes.items()):
             return EvidenceEnvelopeResult("REJECTED", reason="function evidence hash mismatch")
 
+    if all_functions_checked:
+        return EvidenceEnvelopeResult(
+            "CHECKED",
+            artifact=value,
+            reason="all exported Boolean-constant proof objects passed independent checking",
+        )
     return EvidenceEnvelopeResult(
         "UNKNOWN",
         artifact=value,
         reason=(
-            "IR and function hashes verified; independent mathematical proof checking "
-            "is not implemented"
+            "IR and function hashes verified; no supported independent proof object "
+            "covers every obligation"
         ),
     )
