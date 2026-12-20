@@ -1,9 +1,11 @@
-"""Fail-closed lowering from the validated source AST into typed IR v0.3.
+"""Fail-closed lowering from validated source AST into typed IR v0.3.
 
-This first integration slice deliberately supports only primitive signatures,
-literal/name/operator/comparison expressions, local bindings, mutable assignments, assertions, loops, returns, and conditionals. It does
-not replace the v0.2 compiler. Every source construct outside this exact
-profile is rejected rather than erased or approximated.
+The implemented M2 slice preserves structural and generic types, ADT
+constructors and matches, direct generic calls, refinements, contracts,
+effects, assertions, loops/invariants, mutation, and ownership operations.
+Imports and source constructs outside the typed IR's explicit model are
+rejected rather than erased or approximated. The v0.2 path remains available
+only as a compatibility target; the CLI defaults to v0.3.
 """
 from __future__ import annotations
 
@@ -743,8 +745,11 @@ class _FunctionLowerer:
 def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid source module into validated typed IR v0.3.
 
-    Imports and refinement/contract obligations remain rejected until their
-    proof metadata has a faithful representation in the executable IR.
+    Imports remain outside this module-local M2 boundary. Refinement checks and
+    contracts are preserved as explicit IR predicates and runtime checks; they
+    remain UNVERIFIED until the formal verification engine discharges them.
+    Ownership operations are represented explicitly and independently checked
+    by the executable-body validator.
     """
     semantic = analyze_ast(root)
     if semantic.diagnostics:
