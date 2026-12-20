@@ -18,6 +18,7 @@ from verity.ir_v03_body import (
     IRV03Constructor,
     IRV03ConstructorPattern,
     IRV03FunctionBody,
+    IRV03If,
     IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
@@ -27,7 +28,7 @@ from verity.ir_v03_body import (
     serialize_body_module_v03,
     validate_body_module,
 )
-from verity.types import INT, STRING, AppliedType, TypeConstructorInfo
+from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
 
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
@@ -317,3 +318,45 @@ def test_accepts_constructor_with_matching_field_type() -> None:
         IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
     )
     assert validate_body_module(_module(body)) == ()
+
+
+def test_rejects_function_without_return_on_all_paths() -> None:
+    assert "V3139" in {
+        item.code for item in validate_body_module(_module(()))
+    }
+
+
+def test_accepts_if_with_return_in_both_branches() -> None:
+    body = (
+        IRV03If(
+            IRV03Literal(True, BOOL, SPAN),
+            (IRV03Return(IRV03Literal(1, INT, SPAN), SPAN),),
+            (IRV03Return(IRV03Literal(2, INT, SPAN), SPAN),),
+            SPAN,
+        ),
+    )
+    assert validate_body_module(_module(body)) == ()
+
+
+def test_rejects_if_with_one_fallthrough_branch() -> None:
+    body = (
+        IRV03If(
+            IRV03Literal(True, __import__("verity.types", fromlist=["BOOL"]).BOOL, SPAN),
+            (IRV03Return(IRV03Literal(1, INT, SPAN), SPAN),),
+            (),
+            SPAN,
+        ),
+    )
+    assert "V3139" in {
+        item.code for item in validate_body_module(_module(body))
+    }
+
+
+def test_rejects_statement_after_return() -> None:
+    body = (
+        IRV03Return(IRV03Literal(1, INT, SPAN), SPAN),
+        IRV03Return(IRV03Literal(2, INT, SPAN), SPAN),
+    )
+    assert "V3138" in {
+        item.code for item in validate_body_module(_module(body))
+    }
