@@ -1,7 +1,10 @@
 # Core Static Semantics v0.1
 
-This document records the behavior implemented by the first semantic analyzer.
-It is a specification of the current subset, not a claim of formal verification.
+This document records the original M1 primitive-core behavior. M2 extends
+that subset with generics, ADTs, constructor expressions, refinement
+obligations, effects, and exhaustive matching; see
+[Advanced Static Semantics v0.2](advanced-static-semantics-v0.2.md) for current
+behavior. Neither document claims formal verification.
 
 ## Primitive types
 
