@@ -283,4 +283,6 @@ assurance goal.
 - taint, information-flow, and other security properties;
 - proof of the generated Python translation.
 
+The next M3 call-verification design is specified in [Modular Pure-Call Verification](../verification/modular-pure-call-verification.md). Its rules are design constraints only; calls remain outside the implemented proof profile until the implementation and regression gates pass.
+
 These are future language/verifier milestones, not implicit guarantees.
