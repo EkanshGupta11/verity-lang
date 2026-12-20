@@ -841,8 +841,8 @@ def test_v03_z3_verifies_direct_recursive_adt_matching() -> None:
 
 type List[T] = Nil | Cons(head: T, tail: List[T])
 
-fn head_of_five(value: List[Int]) -> Int:
-    requires value == Cons(5, Nil())
+fn head_of_five(value: List[Int], tail: List[Int]) -> Int:
+    requires value == Cons(5, tail)
     ensures result == 5
     match value:
         case Cons(item, rest):
