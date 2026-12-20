@@ -1319,3 +1319,20 @@ fn guarded(value: Int) -> Int:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_rejects_effectful_call_in_loop_invariant() -> None:
+    result = _analyze(
+        """module contracts
+
+fn external_check() -> Bool !{IO}:
+    return true
+
+fn guarded(value: Int) -> Int:
+    while false:
+        invariant external_check()
+        value = value - 1
+    return value
+"""
+    )
+    assert any(item.code == "V1040" for item in result.diagnostics)
