@@ -74,6 +74,7 @@ therefore not needed for this subset.
 | V1013 | Analyzer input is not a module |
 | V1014 | Module declaration count is not one |
 | V1015 | Duplicate function declaration |
+| V1016 | Import not yet resolved by the analyzer |
 
 ## Explicit limitations
 
