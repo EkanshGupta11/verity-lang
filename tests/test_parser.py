@@ -533,11 +533,6 @@ fn partial() -> Int:
 @pytest.mark.parametrize(
     "source",
     [
-        """module calls
-
-fn invalid(value: Int) -> Int:
-    return helper(value)
-""",
         """module attributes
 
 fn invalid(value: Int) -> Int:
@@ -667,3 +662,22 @@ import helper.tools as tools
 def test_rejects_malformed_generic_adt_syntax() -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source("module broken\n\ntype List[T] = Cons(value: T, )\n")
+
+
+def test_parser_accepts_function_call_expressions() -> None:
+    root = parse_ast(
+        """module calls
+
+fn identity[T](value: T) -> T:
+    return value
+
+fn main() -> Int:
+    return identity(42)
+"""
+    )
+    from verity.frontend.ast import CallExpression, module_from_ast
+
+    call = module_from_ast(root).declarations[1].body[0].value
+    assert isinstance(call, CallExpression)
+    assert call.name == "identity"
+    assert len(call.arguments) == 1
