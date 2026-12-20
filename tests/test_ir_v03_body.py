@@ -891,6 +891,7 @@ def test_validates_shared_and_exclusive_borrow_lifetimes() -> None:
         )
     )
     assert validate_body_module(shared) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(shared)) == shared
 
     exclusive_conflict = _module(
         (
@@ -985,7 +986,9 @@ def test_requires_correct_ownership_phi_after_branch_dependent_moves() -> None:
         (SymbolId(0), SymbolId(1), SymbolId(2)),
         (branch, valid_phi, IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)),
     )
-    assert validate_body_module(IRV03BodyModule(declarations, (body,))) == ()
+    valid_module = IRV03BodyModule(declarations, (body,))
+    assert validate_body_module(valid_module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(valid_module)) == valid_module
 
     invalid_phi = IRV03OwnershipPhi(
         condition,
