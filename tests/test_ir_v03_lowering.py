@@ -83,16 +83,20 @@ fn negate_and(flag: Bool, other: Bool) -> Bool:
     assert isinstance(expression.left, IRV03Unary)
 
 
-def test_rejects_contracts_until_body_ir_preserves_them() -> None:
+def test_lowers_pure_function_contracts_with_result_identity() -> None:
     source = """module contracted
 
-fn positive(value: Int) -> Int:
+fn increment(value: Int) -> Int:
     requires value > 0
-    ensures result > 0
-    return value
+    ensures result > value
+    return value + 1
 """
-    with pytest.raises(IRV03LoweringError, match="contracts"):
-        lower_ast_v03(parse_ast(source))
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    body = module.bodies[0]
+    assert len(body.requires) == 1
+    assert len(body.ensures) == 1
+    assert body.result_symbol is not None
 
 
 def test_lowers_generic_function_calls_with_explicit_type_arguments() -> None:
