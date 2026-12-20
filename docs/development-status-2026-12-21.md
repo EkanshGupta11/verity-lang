@@ -1,5 +1,15 @@
 # Development Status Snapshot — 2026-12-21
 
+> **Update:** This snapshot predates the latest M3 commits. Current main now
+> includes modular pure-call WP composition (including concrete generic
+> specializations), finite non-recursive ADT/Option/Result matching, ownership
+> dataflow reporting, and `verity verify --evidence` with hash validation and a
+> narrow independent Boolean-constant checker. It does **not** complete M3:
+> effectful-call semantics, recursive ADTs, generic-to-generic specialization,
+> calls in contracts/loop conditions, and general arithmetic proof certificates
+> remain unsupported. Consult `docs/implementation-status.md` for the current
+> implemented/unsupported boundary.
+
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
 remains unimplemented. A design document is not a supported feature.
