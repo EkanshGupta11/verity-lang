@@ -882,3 +882,27 @@ fn count_down(value: Int) -> Int:
     caller = next(item for item in report.functions if item.function == "count_down")
     assert caller.status == "VERIFIED"
     assert any(item.kind == "loop_guard_definedness" for item in caller.obligations)
+
+
+def test_v03_composes_pure_calls_inside_function_contracts() -> None:
+    report = _verify(
+        """module v03_contract_calls
+
+fn is_positive(value: Int) -> Bool:
+    ensures result == (value > 0)
+    return value > 0
+
+fn positive_identity(value: Int) -> Int:
+    requires is_positive(value)
+    ensures is_positive(result)
+    return value
+
+fn caller(value: Int) -> Int:
+    requires value > 0
+    ensures is_positive(result)
+    return positive_identity(value)
+"""
+    )
+    assert report.status == "VERIFIED", [
+        (item.function, item.status, item.unsupported) for item in report.functions
+    ]
