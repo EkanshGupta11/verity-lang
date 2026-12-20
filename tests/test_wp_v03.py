@@ -55,11 +55,8 @@ def test_v03_wp_marks_calls_incomplete_instead_of_erasing_them() -> None:
     _, result = _wp(
         """module wp_call
 
-fn increment(value: Int) -> Int:
-    return value + 1
-
 fn caller(value: Int) -> Int:
-    return increment(value)
+    return caller(value)
 """
     )
 
