@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import pytest
-
 from verity.frontend.parser import parse_ast
 from verity.ir import (
     IRAssert,
