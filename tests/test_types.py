@@ -312,3 +312,8 @@ def test_unification_does_not_mutate_input_substitutions() -> None:
     inferred = unify_types(TypeVariable("U"), INT, initial)
     assert initial == {"T": TypeVariable("U")}
     assert inferred == {"T": INT, "U": INT}
+
+
+def test_unification_rejects_cyclic_initial_substitution() -> None:
+    with pytest.raises(TypeAlgebraError, match="cyclic type substitution"):
+        unify_types(INT, INT, {"T": option_type(TypeVariable("T"))})
