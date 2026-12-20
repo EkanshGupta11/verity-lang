@@ -1,7 +1,7 @@
 """Fail-closed lowering from the validated source AST into typed IR v0.3.
 
 This first integration slice deliberately supports only primitive signatures,
-literal/name/operator expressions, local bindings, returns, and conditionals. It does
+literal/name/operator/comparison expressions, local bindings, returns, and conditionals. It does
 not replace the v0.2 compiler. Every source construct outside this exact
 profile is rejected rather than erased or approximated.
 """
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from verity.frontend.ast import (
     BinaryExpression,
     BooleanLiteral,
+    ComparisonExpression,
     FunctionDeclaration,
     IfStatement,
     IntegerLiteral,
@@ -29,6 +30,7 @@ from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
+    IRV03Compare,
     IRV03FunctionBody,
     IRV03Binary,
     IRV03If,
@@ -103,6 +105,20 @@ class _FunctionLowerer:
             raise IRV03LoweringError(
                 f"unary operator '{expression.operator}' is not supported by IR v0.3"
             )
+        if isinstance(expression, ComparisonExpression):
+            left, left_type = self.expression(expression.left)
+            right, right_type = self.expression(expression.right)
+            if left_type != right_type:
+                raise IRV03LoweringError("comparison operands must have identical types")
+            if expression.operator in {"<", "<=", ">", ">="} and left_type not in {INT, STRING}:
+                raise IRV03LoweringError(
+                    "ordered comparisons require Int or String operands"
+                )
+            if expression.operator not in {"==", "!=", "<", "<=", ">", ">="}:
+                raise IRV03LoweringError(
+                    f"comparison operator '{expression.operator}' is not supported by IR v0.3"
+                )
+            return IRV03Compare(expression.operator, left, right, span), BOOL
         if isinstance(expression, BinaryExpression):
             left, left_type = self.expression(expression.left)
             right, right_type = self.expression(expression.right)
@@ -197,7 +213,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, comparisons, mutation, loops, assertions, and matches
+    types, effects, calls, mutation, loops, assertions, and matches
     are rejected by this deliberately narrow integration boundary.
     """
     semantic = analyze_ast(root)
