@@ -54,10 +54,9 @@ fn increment(value: Int) -> Int:
     monkeypatch.setattr(sys, "argv", ["verity", "ir", str(source)])
 
     assert main() == 0
-    output = capsys.readouterr().out
-    assert "module sample" in output
-    assert "fn increment(value#0: Int) -> Int:" in output
-    assert "return (value#0 + 1)" in output
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ir"]["schema_version"] == "0.3"
+    assert payload["bodies"][0]["function_id"] == 0
 
 
 def test_ir_command_refuses_semantically_invalid_source(tmp_path, monkeypatch, capsys) -> None:
@@ -211,7 +210,7 @@ def test_advanced_m2_example_analyzes_with_unverified_refinement_obligation(
     assert "REFINEMENT OBLIGATIONS: 1" in output
 
 
-def test_advanced_m2_example_is_not_silently_lowered_to_primitive_ir(
+def test_advanced_m2_example_compiles_through_typed_ir_v03(
     monkeypatch, capsys, tmp_path
 ) -> None:
     source = Path(__file__).parent.parent / "examples" / "advanced_types.vpy"
@@ -220,6 +219,11 @@ def test_advanced_m2_example_is_not_silently_lowered_to_primitive_ir(
         sys, "argv", ["verity", "compile", str(source), "--output", str(output)]
     )
 
-    assert main() == 1
-    assert "algebraic data type declarations are not representable" in capsys.readouterr().err
-    assert not output.exists()
+    assert main() == 0
+    assert output.exists()
+    manifest = json.loads(
+        output.with_suffix(".py.manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["backend"] == "typed-ir-v0.3"
+    assert manifest["verification_status"] == "UNVERIFIED"
+    assert "COMPILED" in capsys.readouterr().out
