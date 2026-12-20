@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from verity.frontend.parser import parse_ast
+from verity.ir_v03_lowering import lower_ast_v03
+from verity.verification.smt import verify_body_module_v03
+
+
+def _verify(source: str):
+    return verify_body_module_v03(lower_ast_v03(parse_ast(source)))
+
+
+def test_v03_z3_verifies_primitive_contracts() -> None:
+    report = _verify(
+        """module v03_identity
+
+fn identity(value: Int) -> Int:
+    requires value >= 0
+    ensures result == value
+    return value
+"""
+    )
+    assert report.status == "VERIFIED"
+    assert report.functions[0].status == "VERIFIED"
+
+
+def test_v03_z3_finds_false_postcondition_counterexample() -> None:
+    report = _verify(
+        """module v03_false
+
+fn wrong(value: Int) -> Int:
+    ensures result > value
+    return value
+"""
+    )
+    function = report.functions[0]
+    assert function.status == "FAILED"
+    failed = next(
+        item for item in function.obligations
+        if item.kind == "function_contract"
+    )
+    assert failed.status == "FAILED"
+    assert failed.counterexample
+    assert any("symbol 0" in name for name, _ in failed.counterexample)
+
+
+def test_v03_z3_uses_refined_parameter_types_as_preconditions() -> None:
+    report = _verify(
+        """module v03_refined_parameter
+
+fn positive(value: Int where value > 0) -> Int:
+    requires value > 0
+    ensures result > 0
+    return value
+"""
+    )
+    assert report.status == "VERIFIED"
+
+
+def test_v03_z3_discharges_local_refinement_obligations() -> None:
+    valid = _verify(
+        """module v03_local_refinement
+
+fn positive(value: Int) -> Int:
+    requires value > 0
+    let checked: Int where value > 0 = value
+    return checked
+"""
+    )
+    invalid = _verify(
+        """module v03_local_refinement_bad
+
+fn positive(value: Int) -> Int:
+    let checked: Int where value > 0 = value
+    return checked
+"""
+    )
+    assert valid.status == "VERIFIED"
+    assert invalid.status == "FAILED"
+
+
+def test_v03_z3_proves_invariant_based_mutable_loops() -> None:
+    report = _verify(
+        """module v03_countdown
+
+fn countdown(value: Int) -> Int:
+    requires value >= 0
+    var count: Int = value
+    while count > 0:
+        invariant count >= 0
+        count = count - 1
+    return count
+"""
+    )
+    assert report.status == "VERIFIED"
+    assert {
+        item.kind
+        for item in report.functions[0].obligations
+    } >= {
+        "loop_guard_definedness",
+        "loop_invariant_preservation",
+        "loop_exit",
+    }
+
+
+def test_v03_z3_keeps_calls_and_adt_matches_unknown() -> None:
+    call = _verify(
+        """module v03_calls
+
+fn increment(value: Int) -> Int:
+    return value + 1
+
+fn main(value: Int) -> Int:
+    return increment(value)
+"""
+    )
+    match = _verify(
+        """module v03_match
+
+type Maybe[T] = Empty | Full(value: T)
+
+fn unwrap(value: Maybe[Int]) -> Int:
+    match value:
+        case Full(item):
+            return item
+        case Empty:
+            return 0
+"""
+    )
+    assert call.status == "UNKNOWN"
+    assert match.status == "UNKNOWN"
+
+
+def test_v03_z3_keeps_string_theory_unknown() -> None:
+    report = _verify(
+        """module v03_string
+
+fn identity(value: String) -> String:
+    ensures result == value
+    return value
+"""
+    )
+    assert report.status == "UNKNOWN"
+    assert not report.functions[0].complete
