@@ -68,3 +68,89 @@ def from_lark(tree: Tree) -> ASTNode:
         )
 
     return convert(tree)
+
+@dataclass(frozen=True, slots=True)
+class ImportDeclaration:
+    """Structured, parser-independent view of one module import."""
+
+    module_path: tuple[str, ...]
+    alias: str | None
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleUnit:
+    """Structured view of a parsed compilation unit.
+
+    Function declarations remain ASTNode values until their own typed AST
+    representation is introduced. Imports and the module identity are exposed
+    explicitly so downstream tools do not need to understand Lark trees.
+    """
+
+    module_path: tuple[str, ...]
+    imports: tuple[ImportDeclaration, ...]
+    declarations: tuple[ASTNode, ...]
+    span: SourceSpan
+
+
+def _qualified_name(node: ASTNode) -> tuple[str, ...]:
+    return tuple(
+        child.value
+        for child in node.children
+        if child.kind == "token:NAME" and child.value is not None
+    )
+
+
+def module_from_ast(root: ASTNode) -> ModuleUnit:
+    """Expose module/import structure from a parser-independent AST.
+
+    Raises ValueError when the supplied AST is not a well-formed compilation
+    unit. This validates AST shape only; it does not resolve imported modules.
+    """
+    if root.kind != "start":
+        raise ValueError("expected a compilation-unit AST")
+    module_nodes = [child for child in root.children if child.kind == "module_decl"]
+    if len(module_nodes) != 1:
+        raise ValueError("a compilation unit must contain exactly one module declaration")
+
+    module_node = module_nodes[0]
+    module_name = next(
+        (child for child in module_node.children if child.kind == "qualified_name"),
+        None,
+    )
+    if module_name is None:
+        raise ValueError("module declaration is missing its qualified name")
+
+    imports: list[ImportDeclaration] = []
+    declarations: list[ASTNode] = []
+    for child in root.children:
+        if child.kind == "import_decl":
+            path_node = next(
+                (item for item in child.children if item.kind == "qualified_name"),
+                None,
+            )
+            if path_node is None:
+                raise ValueError("import declaration is missing its module path")
+            alias_node = next(
+                (
+                    item for item in child.children
+                    if item.kind == "token:NAME" and item.value not in _qualified_name(path_node)
+                ),
+                None,
+            )
+            imports.append(
+                ImportDeclaration(
+                    module_path=_qualified_name(path_node),
+                    alias=alias_node.value if alias_node else None,
+                    span=child.span,
+                )
+            )
+        elif child.kind == "function_decl":
+            declarations.append(child)
+
+    return ModuleUnit(
+        module_path=_qualified_name(module_name),
+        imports=tuple(imports),
+        declarations=tuple(declarations),
+        span=root.span,
+    )
