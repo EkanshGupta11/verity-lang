@@ -55,7 +55,7 @@ fn increment(value: Int) -> Int:
 
     assert main() == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["schema_version"] == "0.3"
+    assert payload["schema_version"] == "0.3-body"
     assert payload["bodies"][0]["function_id"] == 0
 
 
