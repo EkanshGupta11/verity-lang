@@ -1,7 +1,7 @@
 """Fail-closed lowering from the validated source AST into typed IR v0.3.
 
 This first integration slice deliberately supports only primitive signatures,
-literal/name expressions, local bindings, returns, and conditionals. It does
+literal/name/operator expressions, local bindings, returns, and conditionals. It does
 not replace the v0.2 compiler. Every source construct outside this exact
 profile is rejected rather than erased or approximated.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from verity.frontend.ast import (
+    BinaryExpression,
     BooleanLiteral,
     FunctionDeclaration,
     IfStatement,
@@ -19,6 +20,7 @@ from verity.frontend.ast import (
     NameExpression,
     ReturnStatement,
     StringLiteral,
+    UnaryExpression,
     module_from_ast,
 )
 from verity.frontend.semantic import analyze_ast
@@ -28,9 +30,11 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03FunctionBody,
+    IRV03Binary,
     IRV03If,
     IRV03Literal,
     IRV03Return,
+    IRV03Unary,
     IRV03Variable,
     validate_body_module,
 )
@@ -86,6 +90,37 @@ class _FunctionLowerer:
         if isinstance(expression, NameExpression):
             local = self.lookup(expression.name)
             return IRV03Variable(local.symbol, local.type, span), local.type
+        if isinstance(expression, UnaryExpression):
+            operand, operand_type = self.expression(expression.operand)
+            if expression.operator == "-":
+                if operand_type != INT:
+                    raise IRV03LoweringError("unary '-' requires an Int operand")
+                return IRV03Unary("-", operand, INT, span), INT
+            if expression.operator == "not":
+                if operand_type != BOOL:
+                    raise IRV03LoweringError("'not' requires a Bool operand")
+                return IRV03Unary("not", operand, BOOL, span), BOOL
+            raise IRV03LoweringError(
+                f"unary operator '{expression.operator}' is not supported by IR v0.3"
+            )
+        if isinstance(expression, BinaryExpression):
+            left, left_type = self.expression(expression.left)
+            right, right_type = self.expression(expression.right)
+            if expression.operator in {"+", "-", "*", "//", "%"}:
+                if left_type != INT or right_type != INT:
+                    raise IRV03LoweringError(
+                        f"arithmetic operator '{expression.operator}' requires Int operands"
+                    )
+                return IRV03Binary(expression.operator, left, right, INT, span), INT
+            if expression.operator in {"and", "or"}:
+                if left_type != BOOL or right_type != BOOL:
+                    raise IRV03LoweringError(
+                        f"boolean operator '{expression.operator}' requires Bool operands"
+                    )
+                return IRV03Binary(expression.operator, left, right, BOOL, span), BOOL
+            raise IRV03LoweringError(
+                f"binary operator '{expression.operator}' is not supported by IR v0.3"
+            )
         raise IRV03LoweringError(
             f"expression '{type(expression).__name__}' is not yet representable in IR v0.3"
         )
@@ -162,7 +197,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, operators, mutation, loops, assertions, and matches
+    types, effects, calls, comparisons, mutation, loops, assertions, and matches
     are rejected by this deliberately narrow integration boundary.
     """
     semantic = analyze_ast(root)
