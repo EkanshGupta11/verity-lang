@@ -247,7 +247,7 @@ class _Emitter:
                 )
                 for index, case in enumerate(node.cases):
                     if isinstance(case.pattern, IRV03WildcardPattern):
-                        keyword_text = "else:"
+                        keyword_text = "if True:" if index == 0 else "else:"
                     else:
                         pattern = case.pattern
                         keyword_text = (
