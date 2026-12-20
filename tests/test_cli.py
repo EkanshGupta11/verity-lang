@@ -149,3 +149,50 @@ def test_syntax_error_can_be_emitted_as_json(tmp_path, monkeypatch, capsys) -> N
     assert diagnostic["range"]["end"]["character"] == (
         diagnostic["range"]["start"]["character"] + 1
     )
+
+
+def test_analyze_reports_unverified_refinement_obligations(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "refined.vpy"
+    source.write_text(
+        """module refined
+
+fn positive(value: Int where value > 0) -> Int:
+    return value
+
+fn caller() -> Int:
+    return positive(5)
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "analyze", str(source)])
+
+    assert main() == 0
+    output = capsys.readouterr().out
+    assert "REFINEMENT OBLIGATIONS: 1" in output
+    assert "UNVERIFIED" in output
+
+
+def test_analyze_json_serializes_refinement_obligations(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "refined.vpy"
+    source.write_text(
+        """module refined_json
+
+fn positive(value: Int where value > 0) -> Int:
+    return value
+
+fn caller() -> Int:
+    return positive(5)
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["verity", "analyze", str(source), "--diagnostics-format", "json"]
+    )
+
+    assert main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    obligation = payload["proof_obligations"][0]
+    assert obligation["kind"] == "argument"
+    assert obligation["predicate"] == "(value > 0)"
+    assert obligation["value"] == "5"
+    assert obligation["status"] == "UNVERIFIED"
