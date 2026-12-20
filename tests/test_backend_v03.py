@@ -90,3 +90,17 @@ fn identity(value: Int) -> Int:
     )
     with pytest.raises(CodegenV03Error, match="invalid typed IR"):
         generate_python_v03(invalid)
+
+
+
+def test_generated_python_enforces_refinement_obligations() -> None:
+    namespace = _execute(
+        """module refinements
+
+fn positive(value: Int where value > 0) -> Int where value > 0:
+    return value
+"""
+    )
+    assert namespace["positive"](5) == 5
+    with pytest.raises(AssertionError, match="refinement"):
+        namespace["positive"](0)
