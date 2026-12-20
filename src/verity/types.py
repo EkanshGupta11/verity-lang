@@ -54,7 +54,7 @@ TypeExpr: TypeAlias = (
 )
 
 
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\\Z")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
 class TypeAlgebraError(ValueError):
@@ -70,8 +70,8 @@ class TypeConstructorInfo:
     type_parameters: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.name:
-            raise TypeAlgebraError("type constructor name cannot be empty")
+        if not _IDENTIFIER.fullmatch(self.name):
+            raise TypeAlgebraError("invalid type constructor name")
         if self.arity < 0:
             raise TypeAlgebraError("type constructor arity cannot be negative")
         if self.type_parameters and len(self.type_parameters) != self.arity:
