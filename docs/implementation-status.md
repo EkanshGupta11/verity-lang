@@ -119,10 +119,15 @@ readiness or a formal soundness proof.
   the strict body serializer. A separate source-to-v0.3 lowering entry point
   integrates semantic validation and lowers a deliberately narrow primitive
   subset (primitive signatures, literals, names, unary/binary operators,
-  comparisons, local bindings, returns, and conditionals) into validated body
-  IR. It rejects calls, contracts, effects, ADTs, generics, refinements,
-  mutation, loops, assertions, and matches until those constructs are
-  represented faithfully.
+  comparisons, local bindings, mutable assignments, returns, and conditionals)
+  into validated body IR. Assignment nodes target stable symbol identities;
+  the body validator independently enforces lexical visibility, mutable
+  binding targets, and exact value-type compatibility. Assignment nodes are
+  included in strict deterministic serialization and round-trip tests. The
+  lowerer preserves outer mutable identities across branch scopes and rejects
+  immutable/parameter assignment through source semantic analysis. It still
+  rejects calls, contracts, effects, ADTs, generics, refinements, loops,
+  assertions, and matches until those constructs are represented faithfully.
   The v0.2 executable IR remains the production lowering path; v0.3 is not yet
   connected to the CLI or Python backend.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
