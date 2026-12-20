@@ -326,6 +326,7 @@ def validate_evidence_envelope(
                 continue
             if (
                 obligation.get("status") != "VERIFIED"
+                or not isinstance(proof, dict)
                 or not isinstance(formula, dict)
                 or formula != {"kind": "boolean_constant", "value": True}
                 or not isinstance(formula_hash, str)
