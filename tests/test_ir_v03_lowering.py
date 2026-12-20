@@ -14,6 +14,7 @@ from verity.ir_v03_body import (
     IRV03ConstructorPattern,
     IRV03If,
     IRV03Match,
+    IRV03RefinementCheck,
     IRV03Return,
     IRV03Unary,
     IRV03While,
@@ -296,3 +297,33 @@ fn success(value: Int) -> Result[Int, String]:
     assert isinstance(module.bodies[1].body[0].value, IRV03Constructor)
     assert isinstance(module.bodies[2].body[0], IRV03Match)
     assert isinstance(module.bodies[3].body[0].value, IRV03Constructor)
+
+
+
+def test_lowers_refinement_types_to_explicit_proof_obligations() -> None:
+    source = """module refinements
+
+fn positive(value: Int where value > 0) -> Int:
+    let checked: Int where value > 0 = value
+    return checked
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    parameter_guard = module.bodies[0].body[0]
+    local_binding = module.bodies[0].body[1]
+    assert isinstance(parameter_guard, IRV03Binding)
+    assert isinstance(parameter_guard.value, IRV03RefinementCheck)
+    assert isinstance(local_binding, IRV03Binding)
+    assert isinstance(local_binding.value, IRV03RefinementCheck)
+
+
+def test_lowers_refined_function_return_obligation() -> None:
+    source = """module refined_return
+
+fn positive(value: Int) -> Int where value > 0:
+    return value
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    returned = module.bodies[0].body[0].value
+    assert isinstance(returned, IRV03RefinementCheck)
