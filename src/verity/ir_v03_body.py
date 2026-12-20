@@ -848,9 +848,45 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                             "V3134", PrimitiveType("Bool"), condition_type,
                             statement.condition.span,
                         )
-                    # Each branch receives an independent lexical/type scope.
+                    # Branches fork ownership state and must join exactly for borrows.
+                    moved_before = set(moved_symbols)
+                    borrows_before = {owner: dict(items) for owner, items in active_borrows.items()}
+                    owners_before = dict(borrow_owners)
+                    released_before = set(released_borrows)
                     then_returns = check_statements(statement.then_body, set(visible))
+                    then_moved = set(moved_symbols)
+                    then_borrows = {owner: dict(items) for owner, items in active_borrows.items()}
+                    then_released = set(released_borrows)
+                    moved_symbols.clear()
+                    moved_symbols.update(moved_before)
+                    active_borrows.clear()
+                    active_borrows.update({owner: dict(items) for owner, items in borrows_before.items()})
+                    borrow_owners.clear()
+                    borrow_owners.update(owners_before)
+                    released_borrows.clear()
+                    released_borrows.update(released_before)
                     else_returns = check_statements(statement.else_body, set(visible))
+                    else_moved = set(moved_symbols)
+                    else_borrows = {owner: dict(items) for owner, items in active_borrows.items()}
+                    else_released = set(released_borrows)
+                    if then_borrows != else_borrows:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3193", "ownership borrow state differs across conditional branches",
+                            statement.span,
+                        ))
+                        active_borrows.clear()
+                        active_borrows.update(borrows_before)
+                    else:
+                        active_borrows.clear()
+                        active_borrows.update(then_borrows)
+                    moved_symbols.clear()
+                    moved_symbols.update(then_moved | else_moved)
+                    borrow_owners.clear()
+                    borrow_owners.update(owners_before)
+                    released_borrows.clear()
+                    released_borrows.update(
+                        released_before | (then_released & else_released)
+                    )
                     if then_returns and else_returns:
                         terminated = True
                 elif isinstance(statement, IRV03While):
@@ -861,9 +897,28 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         invariant_type = expression_type(invariant, visible)
                         if invariant_type is not None:
                             report_type_error("V3154", PrimitiveType("Bool"), invariant_type, invariant.span)
-                    # A loop may execute zero times; its body cannot establish
-                    # definite return for the enclosing function.
+                    # A loop may execute zero times; borrows must be restored on
+                    # every back-edge, while moves are conservatively joined.
+                    moved_before = set(moved_symbols)
+                    borrows_before = {owner: dict(items) for owner, items in active_borrows.items()}
+                    owners_before = dict(borrow_owners)
+                    released_before = set(released_borrows)
                     check_statements(statement.body, set(visible))
+                    moved_after = set(moved_symbols)
+                    borrows_after = {owner: dict(items) for owner, items in active_borrows.items()}
+                    if borrows_after != borrows_before:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3194", "borrow state is not restored on the loop back-edge",
+                            statement.span,
+                        ))
+                    moved_symbols.clear()
+                    moved_symbols.update(moved_before | moved_after)
+                    active_borrows.clear()
+                    active_borrows.update(borrows_before)
+                    borrow_owners.clear()
+                    borrow_owners.update(owners_before)
+                    released_borrows.clear()
+                    released_borrows.update(released_before)
                 elif isinstance(statement, IRV03Match):
                     subject_type = expression_type(statement.subject, visible)
                     seen: set[ConstructorId] = set()
