@@ -142,5 +142,10 @@ def test_syntax_error_can_be_emitted_as_json(tmp_path, monkeypatch, capsys) -> N
 
     assert main() == 1
     payload = json.loads(capsys.readouterr().out)
-    assert payload["diagnostics"][0]["code"] == "V0001"
-    assert payload["diagnostics"][0]["range"] is None
+    diagnostic = payload["diagnostics"][0]
+    assert diagnostic["code"] == "V0001"
+    assert diagnostic["range"]["start"]["line"] == 1
+    assert diagnostic["range"]["start"]["character"] >= 0
+    assert diagnostic["range"]["end"]["character"] == (
+        diagnostic["range"]["start"]["character"] + 1
+    )
