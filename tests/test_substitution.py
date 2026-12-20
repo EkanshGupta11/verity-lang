@@ -1,10 +1,8 @@
-from dataclasses import replace
-
 import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.frontend.semantic import VerityType
-from verity.ir import IRBinary, IRLiteral, IRResult, IRVariable
+from verity.ir import IRAssert, IRBinding, IRBinary, IRIf, IRLiteral, IRResult, IRVariable
 from verity.ir_lowering import lower_ast
 from verity.verification.substitution import SubstitutionError, substitute_expression
 
@@ -28,10 +26,14 @@ fn choose(flag: Bool, value: Int) -> Int:
     function = module.functions[0]
     outer = function.body[0]
     branch = function.body[1]
+    assert isinstance(outer, IRBinding)
+    assert isinstance(branch, IRIf)
     inner = branch.then_body[0]
-    reference = branch.then_body[1].condition.left
+    assertion = branch.then_body[1]
+    assert isinstance(inner, IRBinding)
+    assert isinstance(assertion, IRAssert)
+    reference = assertion.condition.left
 
-    assert isinstance(outer, object)
     assert outer.name == inner.name == reference.name == "total"
     assert outer.symbol_id != inner.symbol_id
 
@@ -99,5 +101,5 @@ fn identity(value: Int) -> Int:
     assert isinstance(result, IRResult)
     replacement = IRLiteral(12, VerityType.INT, result.span)
 
-    assert substitute_expression(result, {}). == result
+    assert substitute_expression(result, {}) == result
     assert substitute_expression(result, {}, result_replacement=replacement) == replacement
