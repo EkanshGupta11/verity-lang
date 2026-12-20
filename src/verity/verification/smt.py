@@ -166,6 +166,25 @@ def _collect_symbols(function: IRFunction) -> dict[SymbolId, _Symbol]:
     return symbols
 
 
+def _python_floor_division(left, right, z3):
+    """Encode Python's floor-division rule over Z3's integer arithmetic.
+
+    SMT integer div/mod use a non-negative remainder convention. Python's
+    quotient rounds toward negative infinity, so adjust the truncating/Euclidean
+    quotient when the operands have opposite signs and the remainder is nonzero.
+    """
+    quotient = left / right
+    remainder = left % right
+    opposite_signs = z3.Xor(left < 0, right < 0)
+    return z3.If(z3.And(opposite_signs, remainder != 0), quotient - 1, quotient)
+
+
+def _python_modulo(left, right, z3):
+    """Encode Python modulo so the remainder has the divisor's sign."""
+    quotient = _python_floor_division(left, right, z3)
+    return left - quotient * right
+
+
 def _translate_expression(expression: IRExpression | object, symbols: dict[SymbolId, object], z3, values):
     if isinstance(expression, IRV03Literal):
         base = expression.type.base if isinstance(expression.type, RefinementType) else expression.type
@@ -212,8 +231,8 @@ def _translate_expression(expression: IRExpression | object, symbols: dict[Symbo
             "+": lambda: left + right,
             "-": lambda: left - right,
             "*": lambda: left * right,
-            "//": lambda: left / right,
-            "%": lambda: left % right,
+            "//": lambda: _python_floor_division(left, right, z3),
+            "%": lambda: _python_modulo(left, right, z3),
             "and": lambda: z3.And(left, right),
             "or": lambda: z3.Or(left, right),
             "==": lambda: left == right,
