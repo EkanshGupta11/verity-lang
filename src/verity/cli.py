@@ -18,6 +18,10 @@ from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
+from verity.verification.smt import (
+    SolverUnavailableError,
+    verify_module,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,6 +52,14 @@ def build_parser() -> argparse.ArgumentParser:
     compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
     compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
     compile_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
+
+    verify = subparsers.add_parser(
+        "verify",
+        help="verify the restricted Int/Bool proof profile using Z3",
+    )
+    verify.add_argument("file", help="path to a Verity source file")
+    verify.add_argument("--timeout-ms", type=int, default=5_000)
+    verify.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
     return parser
 
 
@@ -148,7 +160,7 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
-    if args.command in {"check", "analyze", "ir", "compile"}:
+    if args.command in {"check", "analyze", "ir", "compile", "verify"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
                 source_text = source_file.read()
@@ -158,6 +170,49 @@ def main() -> int:
             _emit_parse_error(exc, filename=args.file, output_format=output_format)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
+        if args.command == "verify":
+            try:
+                module = lower_ast(tree, filename=args.file)
+                report = verify_module(module, timeout_ms=args.timeout_ms)
+            except (IRLoweringError, SolverUnavailableError, ValueError) as exc:
+                payload = {
+                    "status": "UNKNOWN",
+                    "functions": [],
+                    "unsupported": [str(exc)],
+                }
+                if args.diagnostics_format == "json":
+                    payload.update({"tool": "verity verify", "source": args.file})
+                    print(json.dumps(payload, ensure_ascii=False))
+                else:
+                    print(f"UNKNOWN: {exc}")
+                return 2
+            if args.diagnostics_format == "json":
+                payload = report.to_data()
+                payload.update({"tool": "verity verify", "source": args.file})
+                print(json.dumps(payload, ensure_ascii=False))
+            else:
+                for function_report in report.functions:
+                    print(f"{function_report.status}: {function_report.function}")
+                    for obligation in function_report.obligations:
+                        if obligation.status != "VERIFIED":
+                            location = (
+                                f"{obligation.span.start_line}:"
+                                f"{obligation.span.start_column}"
+                            )
+                            print(
+                                f"  {obligation.status} {obligation.kind} at {location}"
+                                + (f": {obligation.reason}" if obligation.reason else "")
+                            )
+                            if obligation.counterexample:
+                                print(f"    counterexample: {dict(obligation.counterexample)}")
+                    for unsupported in function_report.unsupported:
+                        print(f"  unsupported: {unsupported}")
+                print(f"VERIFICATION {report.status}")
+            return {
+                "VERIFIED": 0,
+                "FAILED": 1,
+                "UNKNOWN": 2,
+            }[report.status]
         if args.command in {"ir", "compile"}:
             if args.ir_version == "0.3":
                 try:
