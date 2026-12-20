@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from verity.frontend.ast import ASTNode, ModuleUnit, TypeReference, module_from_ast
 from verity.types import (
-    AppliedType,
     BOOL,
+    INT,
+    STRING,
+    AppliedType,
     DataConstructorField,
     DataConstructorInfo,
-    INT,
     PrimitiveType,
-    STRING,
     TypeConstructorInfo,
     TypeEnvironment,
     TypeExpr,
