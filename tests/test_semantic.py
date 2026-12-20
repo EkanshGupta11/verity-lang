@@ -563,7 +563,7 @@ fn make() -> Option[Int]:
     assert result.ok, result.diagnostics
 
 
-def test_types_result_err_constructor_from_its_error() -> None:
+def test_types_result_err_constructor_from_expected_result_type() -> None:
     result = _analyze(
         """module result_err
 
@@ -571,7 +571,7 @@ fn make() -> Result[Int, String]:
     return Err("failure")
 """
     )
-    assert any(item.code == "V1029" for item in result.diagnostics)
+    assert result.ok, result.diagnostics
 
 
 def test_rejects_uninferrable_nullary_generic_adt_constructor() -> None:
@@ -585,3 +585,49 @@ fn make() -> Empty[Int]:
 """
     )
     assert any(item.code == "V1029" for item in result.diagnostics)
+
+
+def test_infers_nullary_option_constructor_from_expected_type() -> None:
+    result = _analyze(
+        """module option_none
+
+fn make() -> Option[Int]:
+    return None()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_infers_nullary_generic_adt_constructor_from_expected_type() -> None:
+    result = _analyze(
+        """module empty_generic
+
+type Empty[T] = EmptyValue
+
+fn make() -> Empty[Int]:
+    return EmptyValue()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_contextual_constructor_type_still_checks_field_types() -> None:
+    result = _analyze(
+        """module option_wrong_value
+
+fn make() -> Option[Int]:
+    return Some(true)
+"""
+    )
+    assert any(item.code == "V1027" for item in result.diagnostics)
+
+
+def test_types_result_ok_constructor_using_expected_type() -> None:
+    result = _analyze(
+        """module result_ok
+
+fn make() -> Result[Int, String]:
+    return Ok(42)
+"""
+    )
+    assert result.ok, result.diagnostics
