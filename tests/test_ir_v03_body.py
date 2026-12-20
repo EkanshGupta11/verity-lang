@@ -360,3 +360,33 @@ def test_rejects_statement_after_return() -> None:
     assert "V3138" in {
         item.code for item in validate_body_module(_module(body))
     }
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        IRV03BodyModule(None, ()),
+        IRV03BodyModule(
+            _module(()).declarations,
+            (IRV03FunctionBody(FunctionId(0), None, ()),),
+        ),
+        IRV03BodyModule(
+            _module(()).declarations,
+            (
+                IRV03FunctionBody(
+                    FunctionId(0), (SymbolId(0),),
+                    (IRV03Return(None, SPAN),),
+                ),
+            ),
+        ),
+        IRV03BodyModule(
+            _module(()).declarations,
+            (IRV03FunctionBody(FunctionId(0), (SymbolId(0),), None),),
+        ),
+    ],
+)
+def test_malformed_in_memory_body_shapes_fail_closed(module) -> None:
+    diagnostics = validate_body_module(module)
+    assert diagnostics
+    assert diagnostics[0].code == "V3199"
+    assert "malformed IR v0.3 body structure" in diagnostics[0].message
