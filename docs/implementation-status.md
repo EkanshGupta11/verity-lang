@@ -100,7 +100,8 @@ readiness or a formal soundness proof.
   The body validator now checks literal/type agreement, variable identity
   types, binding initializer types, return types, Boolean conditions, explicit
   generic call instantiation and argument types, constructor result/field
-  types, instantiated pattern-binder types, function-wide symbol identity\n  uniqueness, and unreachable cases after wildcard patterns. This remains a transitional
+  types, instantiated pattern-binder types, function-wide symbol identity
+  uniqueness, and unreachable cases after wildcard patterns. This remains a transitional
   representation: it does not yet establish complete control-flow/return
   correctness, infer generic arguments, model ownership, carry refinement
   proof obligations, integrate WP verification, serialize bodies, or generate
