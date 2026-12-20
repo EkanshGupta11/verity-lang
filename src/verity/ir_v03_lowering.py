@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from verity.frontend.ast import (
     AssertStatement,
     AssignmentStatement,
+    ExpressionStatement,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
@@ -55,7 +56,10 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
+    IRV03Move,
+    IRV03Borrow,
     IRV03RefinementCheck,
+    IRV03Release,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -254,6 +258,22 @@ class _FunctionLowerer:
             local = self.lookup(expression.name)
             return IRV03Variable(local.symbol, local.type, span), local.type
         if isinstance(expression, CallExpression):
+            if expression.name in {"move", "borrow", "borrow_mut"}:
+                if len(expression.arguments) != 1 or not isinstance(
+                    expression.arguments[0], NameExpression
+                ):
+                    raise IRV03LoweringError(
+                        f"{expression.name} requires exactly one binding name"
+                    )
+                owner = self.lookup(expression.arguments[0].name)
+                if expression.name == "move":
+                    return IRV03Move(owner.symbol, owner.type, span), owner.type
+                mutable = expression.name == "borrow_mut"
+                borrow_type = AppliedType("Borrow", (owner.type,))
+                return (
+                    IRV03Borrow(owner.symbol, mutable, borrow_type, span),
+                    borrow_type,
+                )
             target = self.functions.get(expression.name)
             if target is not None:
                 if len(expression.arguments) != len(target.parameter_types):
@@ -464,6 +484,26 @@ class _FunctionLowerer:
                         f"assignment to '{statement.name}' has a mismatched type"
                     )
                 lowered.append(IRV03Assign(local.symbol, value, statement.span))
+            elif isinstance(statement, ExpressionStatement):
+                expression = statement.expression
+                if not (
+                    isinstance(expression, CallExpression)
+                    and expression.name == "release"
+                    and len(expression.arguments) == 1
+                    and isinstance(expression.arguments[0], NameExpression)
+                ):
+                    raise IRV03LoweringError(
+                        "only release(borrow_name) is supported as an expression statement"
+                    )
+                borrow = self.lookup(expression.arguments[0].name)
+                if not (
+                    isinstance(borrow.type, AppliedType)
+                    and borrow.type.constructor == "Borrow"
+                ):
+                    raise IRV03LoweringError(
+                        "release target is not a Borrow[T] binding"
+                    )
+                lowered.append(IRV03Release(borrow.symbol, statement.span))
             elif isinstance(statement, AssertStatement):
                 condition, condition_type = self.expression(statement.condition)
                 if _base_type(condition_type) != BOOL:
