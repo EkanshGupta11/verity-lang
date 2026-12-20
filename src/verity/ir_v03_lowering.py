@@ -55,6 +55,7 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
+    IRV03RefinementCheck,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -112,6 +113,47 @@ def _base_type(value: TypeExpr) -> TypeExpr:
     from verity.types import RefinementType
 
     return value.base if isinstance(value, RefinementType) else value
+
+
+def _refinement_predicates(module: ModuleUnit) -> dict[str, object]:
+    from verity.frontend.ast import expression_label
+
+    references = []
+    for declaration in module.type_declarations:
+        for variant in declaration.variants:
+            references.extend(field.type for field in variant.fields)
+    for function in module.declarations:
+        references.extend(
+            parameter.type_reference
+            for parameter in function.parameters
+            if parameter.type_reference is not None
+        )
+        if function.return_type_reference is not None:
+            references.append(function.return_type_reference)
+
+        def collect_statements(statements) -> None:
+            for statement in statements:
+                if isinstance(statement, LetStatement) and statement.type_reference is not None:
+                    references.append(statement.type_reference)
+                elif isinstance(statement, IfStatement):
+                    collect_statements(statement.then_body)
+                    collect_statements(statement.else_body)
+                elif isinstance(statement, WhileStatement):
+                    collect_statements(statement.body)
+                elif isinstance(statement, MatchStatement):
+                    for case in statement.cases:
+                        collect_statements(case.body)
+
+        collect_statements(function.body)
+
+    predicates = {}
+    pending = list(references)
+    while pending:
+        reference = pending.pop()
+        if reference.predicate is not None:
+            predicates[expression_label(reference.predicate)] = reference.predicate
+        pending.extend(reference.arguments)
+    return predicates
 
 
 @dataclass(frozen=True, slots=True)
