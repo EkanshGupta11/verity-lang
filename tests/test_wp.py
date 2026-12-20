@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir import IRBinary, IRLiteral, IRReturn, IRVariable, SymbolId
+from verity.ir import IRBinary, IRLiteral, IRVariable, SymbolId
 from verity.ir_lowering import lower_ast
 from verity.verification.wp import (
     Conjunction,
