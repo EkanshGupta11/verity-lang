@@ -840,3 +840,22 @@ def test_v03_verifies_transitive_generic_call_specializations() -> None:
     assert report.status == "VERIFIED", [
         (item.function, item.status, item.unsupported) for item in report.functions
     ]
+
+
+def test_v03_z3_verifies_direct_recursive_adt_matching() -> None:
+    report = _verify(
+        """module v03_recursive_list_match
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+
+fn head_of_five(value: List[Int]) -> Int:
+    requires value == Cons(5, Nil)
+    ensures result == 5
+    match value:
+        case Cons(item, rest):
+            return item
+        case Nil:
+            return 0
+"""
+    )
+    assert report.status == "VERIFIED", report.to_data()
