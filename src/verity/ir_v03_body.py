@@ -323,6 +323,19 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
             symbol_mutability[symbol] = False
+        if body.result_symbol is not None:
+            if body.result_symbol in defined_symbols:
+                diagnostics.append(IRV03BodyDiagnostic(
+                    "V3156", "contract result symbol collides with a parameter", function.span
+                ))
+            else:
+                defined_symbols.add(body.result_symbol)
+                symbol_types[body.result_symbol] = function.result_type
+                symbol_mutability[body.result_symbol] = False
+        if body.ensures and body.result_symbol is None:
+            diagnostics.append(IRV03BodyDiagnostic(
+                "V3157", "postconditions require a result symbol", function.span
+            ))
 
         def expression_type(
             expr: IRV03Expression,
@@ -527,6 +540,42 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             for argument in expr.arguments[len(target_constructor.field_types):]:
                 expression_type(argument, visible)
             return expr.result_type
+
+        def contains_effectful_call(expression: IRV03Expression) -> bool:
+            if isinstance(expression, IRV03Call):
+                return bool(expression.effects) or any(
+                    contains_effectful_call(item) for item in expression.arguments
+                )
+            if isinstance(expression, IRV03Constructor):
+                return any(contains_effectful_call(item) for item in expression.arguments)
+            if isinstance(expression, IRV03Unary):
+                return contains_effectful_call(expression.operand)
+            if isinstance(expression, IRV03Binary):
+                return contains_effectful_call(expression.left) or contains_effectful_call(expression.right)
+            if isinstance(expression, IRV03Compare):
+                return contains_effectful_call(expression.left) or contains_effectful_call(expression.right)
+            return False
+
+        contract_visible = set(body.parameter_symbols)
+        for clause in body.requires:
+            actual = expression_type(clause, contract_visible)
+            if actual is not None:
+                report_type_error("V3158", PrimitiveType("Bool"), actual, clause.span)
+            if contains_effectful_call(clause):
+                diagnostics.append(IRV03BodyDiagnostic(
+                    "V3159", "preconditions must be pure", clause.span
+                ))
+        postcondition_visible = set(contract_visible)
+        if body.result_symbol is not None:
+            postcondition_visible.add(body.result_symbol)
+        for clause in body.ensures:
+            actual = expression_type(clause, postcondition_visible)
+            if actual is not None:
+                report_type_error("V3160", PrimitiveType("Bool"), actual, clause.span)
+            if contains_effectful_call(clause):
+                diagnostics.append(IRV03BodyDiagnostic(
+                    "V3161", "postconditions must be pure", clause.span
+                ))
 
         def check_statements(
             statements: tuple[IRV03Statement, ...],
