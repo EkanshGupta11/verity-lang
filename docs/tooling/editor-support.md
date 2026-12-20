@@ -31,6 +31,17 @@ The latter form is intended as a portable fallback for IDE tasks, external
 tool configurations, terminal panes, and build scripts. It does not depend on
 a particular editor's task system.
 
+For editor integrations that consume structured diagnostics, use:
+
+```sh
+verity analyze path/to/file.vpy --diagnostics-format json
+```
+
+The JSON output has a `schema_version`, source path, tool identifier, and
+individual diagnostics with stable codes, severity, message, and zero-based
+ranges. It is designed as a small editor-neutral contract; LSP conversion can
+be layered over it without making the compiler depend on an editor.
+
 ## Formatting conventions
 
 The repository includes an `.editorconfig` so compatible editors can apply
@@ -58,7 +69,10 @@ runtime or compiler dependency.
 
 - Syntax highlighting, completion, hover, and live diagnostics are not yet
   provided by a Verity language server.
-- The CLI currently reports diagnostics for humans; a stable JSON diagnostic
-  schema is a future milestone.
+- `verity analyze FILE --diagnostics-format json` emits schema-versioned,
+  editor-neutral JSON diagnostics. Positions are zero-based and use the
+  LSP-compatible `line` / `character` shape. Syntax errors from `verity check`
+  can also be emitted as JSON; their range is currently `null` because the
+  parser exception does not yet expose a stable structured span.
 - Verity's compiler and verifier remain the source of truth. Editor plugins
   must not independently reimplement parsing or type checking.
