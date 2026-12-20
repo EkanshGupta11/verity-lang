@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -54,7 +55,8 @@ def main() -> int:
     if args.command in {"check", "analyze", "ir", "compile"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
-                tree = parse_ast(source_file.read(), filename=args.file)
+                source_text = source_file.read()
+            tree = parse_ast(source_text, filename=args.file)
         except (OSError, UnicodeError, VeritySyntaxError) as exc:
             print(f"verity: error: {exc}", file=sys.stderr)
             return 1
