@@ -128,6 +128,7 @@ class ModuleVerificationReport:
     functions: tuple[VerificationReport, ...]
     solver_version: str | None = None
     timeout_ms: int = 5_000
+    ir_version: str = "0.2"
 
     def to_data(self) -> dict[str, object]:
         return {
@@ -136,6 +137,7 @@ class ModuleVerificationReport:
             "solver": "Z3",
             "solver_version": self.solver_version,
             "timeout_ms": self.timeout_ms,
+            "ir_version": self.ir_version,
             "functions": [item.to_data() for item in self.functions],
         }
 
@@ -457,7 +459,9 @@ def verify_module(
     if type(timeout_ms) is not int or timeout_ms <= 0:
         raise ValueError("timeout_ms must be a positive integer")
     if not module.functions:
-        return ModuleVerificationReport("UNKNOWN", (), timeout_ms=timeout_ms)
+        return ModuleVerificationReport(
+            "UNKNOWN", (), timeout_ms=timeout_ms, ir_version="0.3"
+        )
     try:
         z3 = _load_z3()
         solver_version = z3.get_version_string()
@@ -520,7 +524,7 @@ def verify_body_module_v03(
             for body in module.bodies
         )
         return ModuleVerificationReport(
-            "UNKNOWN", reports, timeout_ms=timeout_ms
+            "UNKNOWN", reports, timeout_ms=timeout_ms, ir_version="0.3"
         )
 
     reports: list[VerificationReport] = []
@@ -575,5 +579,5 @@ def verify_body_module_v03(
     else:
         status = "VERIFIED"
     return ModuleVerificationReport(
-        status, tuple(reports), solver_version, timeout_ms
+        status, tuple(reports), solver_version, timeout_ms, "0.3"
     )
