@@ -760,6 +760,15 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3132", statement.type, actual, statement.span)
+                    if contains_borrow_expression(statement.value) and not isinstance(statement.value, IRV03Borrow):
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3186", "borrow must directly initialize an immutable binding",
+                            statement.span,
+                        ))
+                    if isinstance(statement.value, IRV03Borrow) and statement.mutable:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3187", "borrow handles must be immutable bindings", statement.span
+                        ))
                     if statement.symbol_id in body_defined_symbols:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
@@ -772,6 +781,12 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         visible.add(statement.symbol_id)
                         body_symbol_types[statement.symbol_id] = statement.type
                         body_symbol_mutability[statement.symbol_id] = statement.mutable
+                        if isinstance(statement.value, IRV03Borrow):
+                            owner = statement.value.owner_symbol
+                            active_borrows.setdefault(owner, {})[statement.symbol_id] = statement.value.mutable
+                            borrow_owners[statement.symbol_id] = (
+                                owner, statement.value.mutable
+                            )
                 elif isinstance(statement, IRV03Assign):
                     if statement.symbol_id not in visible:
                         diagnostics.append(IRV03BodyDiagnostic(
