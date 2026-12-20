@@ -240,3 +240,29 @@ fn constant() -> Int:
 
     assert validation.status == "REJECTED"
     assert "does not match its formula" in (validation.reason or "")
+
+
+
+def test_evidence_checker_rejects_function_payload_not_bound_to_module_ir(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    evidence_path = tmp_path / "tampered-body.evidence.json"
+    _run_cli(
+        tmp_path,
+        monkeypatch,
+        """module cli_tampered_body
+
+fn constant() -> Int:
+    return 1
+""",
+        "--evidence",
+        str(evidence_path),
+    )
+    capsys.readouterr()
+
+    artifact = json.loads(evidence_path.read_text(encoding="utf-8"))
+    artifact["functions"][0]["body"][0]["value"]["value"] = 99
+    validation = validate_evidence_envelope(json.dumps(artifact))
+
+    assert validation.status == "REJECTED"
+    assert "does not match bound IR" in (validation.reason or "")
