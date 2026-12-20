@@ -1,9 +1,9 @@
-# Verification Model v0.1 — Design, Not Yet Implemented
+# Verification Model v0.1 — Specification and Partial Implementation
 
-This document defines the first intended proof fragment for Verity. It is a
-design contract for the verifier, not evidence that any source program can
-currently be proved. The current compiler still emits runtime checks only and
-marks generated artifacts `UNVERIFIED`.
+This document defines the first proof fragment for Verity. Structural IR validation,
+identity-based expression substitution, and an initial weakest-precondition/VC
+generator are implemented. There is no SMT solver, proof verdict, or proof
+certificate yet; generated Python continues to be marked `UNVERIFIED`.
 
 The design is deliberately smaller than general-purpose program verification.
 It establishes a sound, testable starting point before solver integration.
@@ -169,6 +169,13 @@ their own obligations under the path conditions established by the enclosing
 proof. A loop without an invariant is not guessed or silently unrolled: its
 proof result is `UNKNOWN`/unsupported for this fragment.
 
+The implementation emits guard-definedness, preservation, and exit VCs. The
+invariant initiation condition is carried by the enclosing function-contract
+WP, so the statements preceding the loop must establish the invariant. A loop
+without an invariant is marked incomplete. A return inside a loop body is
+currently outside the supported control-flow fragment and also marks the WP
+result incomplete.
+
 These obligations establish partial correctness, not loop termination.
 
 ## 6. Binding identity is a prerequisite
@@ -191,10 +198,15 @@ identity, and preserve lexical scope and source locations. The IR revision
 removes the name-aliasing obstacle; it does not itself constitute a proof
 engine or establish verifier soundness.
 
+The initial generator emits source-located formulas for the supported subset.
+It explicitly adds non-zero predicates for floor division and modulo. String
+theory is marked unsupported. Formula generation is not a proof and must not
+be reported as `VERIFIED`.
+
 ## 7. Solver profile and verdicts
 
-The first SMT adapter should support only the explicitly encoded `Int` and
-`Bool` fragment. It must not silently coerce unsupported strings or future
+The future SMT adapter should support only the explicitly encoded `Int` and
+`Bool` fragment. No solver adapter is currently implemented. It must not silently coerce unsupported strings or future
 types into uninterpreted values.
 
 Each obligation is a proof query: ask whether its negation is satisfiable.
