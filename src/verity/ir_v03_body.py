@@ -6,6 +6,7 @@ are integrated with semantic lowering, verification, and code generation.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from typing import TypeAlias
 
 from verity.frontend.ast import SourceSpan
@@ -14,6 +15,8 @@ from verity.ir_v03 import (
     ConstructorId,
     FunctionId,
     IRModuleV03,
+    module_v03_from_data,
+    module_v03_to_data,
     validate_module_v03,
 )
 from verity.types import (
@@ -22,6 +25,8 @@ from verity.types import (
     TypeAlgebraError,
     TypeExpr,
     substitute_type,
+    type_from_data,
+    type_to_data,
     unify_types,
     validate_type,
 )
