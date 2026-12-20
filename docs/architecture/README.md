@@ -81,7 +81,7 @@ Security analysis is a separate pass over typed IR and explicit boundary specifi
 
 ## 7. Back end
 
-The first backend emits Python source and source maps. The backend must reject unsupported IR rather than emit placeholders or silently weaken semantics. Generated artifacts should include:
+The first backend emits Python source, source maps, and a build manifest. Contracts and loop invariants become explicit runtime checks, not formal proofs. The manifest records `UNVERIFIED`. The backend must reject unsupported IR rather than emit placeholders or silently weaken semantics. Generated artifacts should include:
 - generated Python;
 - source mapping;
 - compiler version;
