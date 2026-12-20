@@ -232,7 +232,7 @@ class _Lowerer:
         return IRModule(module_name, functions, root.span)
 
 
-def lower_ast(root: ASTNode) -> IRModule:
+def lower_ast(root: ASTNode, *, filename: str = "<string>") -> IRModule:
     """Validate and lower a source AST to typed IR.
 
     Lowering is deliberately unavailable for programs that fail static analysis.
