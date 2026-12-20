@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from verity.cli import main
 
@@ -196,3 +197,29 @@ fn caller() -> Int:
     assert obligation["predicate"] == "(value > 0)"
     assert obligation["value"] == "5"
     assert obligation["status"] == "UNVERIFIED"
+
+
+def test_advanced_m2_example_analyzes_with_unverified_refinement_obligation(
+    monkeypatch, capsys
+) -> None:
+    source = Path(__file__).parent.parent / "examples" / "advanced_types.vpy"
+    monkeypatch.setattr(sys, "argv", ["verity", "analyze", str(source)])
+
+    assert main() == 0
+    output = capsys.readouterr().out
+    assert "ANALYSIS OK" in output
+    assert "REFINEMENT OBLIGATIONS: 1" in output
+
+
+def test_advanced_m2_example_is_not_silently_lowered_to_primitive_ir(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    source = Path(__file__).parent.parent / "examples" / "advanced_types.vpy"
+    output = tmp_path / "advanced.py"
+    monkeypatch.setattr(
+        sys, "argv", ["verity", "compile", str(source), "--output", str(output)]
+    )
+
+    assert main() == 1
+    assert "algebraic data type declarations are not representable" in capsys.readouterr().err
+    assert not output.exists()
