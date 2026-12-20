@@ -6,9 +6,9 @@ checker are implemented; it never upgrades solver claims to CHECKED.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
-from dataclasses import dataclass
 from typing import Any
 
 
@@ -26,7 +26,7 @@ _REQUIRED_KEYS = {
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class EvidenceEnvelopeResult:
     status: str
     artifact: dict[str, Any] | None = None
