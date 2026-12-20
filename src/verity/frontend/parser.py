@@ -41,8 +41,9 @@ function_decl: "fn" NAME "(" [parameters] ")" "->" type_name ":" _NL _INDENT
 parameters: parameter ("," parameter)*
 parameter: NAME ":" type_name
 
-contract_clause: "requires" expression _NL
-               | "ensures" expression _NL
+contract_clause: requires_clause | ensures_clause
+requires_clause: "requires" expression _NL
+ensures_clause: "ensures" expression _NL
 
 ?statement: let_stmt
           | var_stmt
@@ -59,7 +60,8 @@ return_stmt: "return" [expression] _NL
 assert_stmt: "assert" expression _NL
 
 if_stmt: "if" expression ":" _NL _INDENT statement+ _DEDENT
-         ["else" ":" _NL _INDENT statement+ _DEDENT]
+         [else_clause]
+else_clause: "else" ":" _NL _INDENT statement+ _DEDENT
 
 while_stmt: "while" expression ":" _NL _INDENT
             invariant_clause*
