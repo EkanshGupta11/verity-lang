@@ -14,6 +14,11 @@ Verity is an experimental programming-language research project. It aims to comb
 - Hoare-style contracts, verification-condition generation, and restricted Z3 solving for the documented Int/Bool proof profile.
 - Security properties expressed as specifications and checked against explicit models.
 - Conservative reporting: `UNKNOWN` is never treated as `VERIFIED`.
+- AI-agent-friendly tooling is a design goal: stable machine-readable diagnostics and IR, project-context discovery, deterministic builds, LSP, and structured test/verification results.
+- Python ecosystem interoperability is a core direction for AI/ML, cybersecurity, and application projects; external Python code remains an explicit trust boundary.
+- A future native/freestanding target is planned for systems programming and potential OS development. The current Python backend does not support kernel or bare-metal development.
+
+See the [AI-first and systems-language direction](docs/architecture/ai-first-and-systems-language-direction.md) for the staged requirements and boundaries.
 
 ## Repository status
 
@@ -37,7 +42,7 @@ See:
 
 ## Non-goals for the initial prototype
 
-Verity is not a replacement for Rust, CPython, a general-purpose theorem prover, or a security scanner. It will not claim that arbitrary Python dependencies are verified. Native machine-code generation, full Python compatibility, and automatic proofs of arbitrary programs are out of scope for the initial versions.
+Verity is not a replacement for Rust, CPython, a general-purpose theorem prover, or a security scanner. It will not claim that arbitrary Python dependencies are verified. Native machine-code generation, full Python compatibility, and automatic proofs of arbitrary programs are out of scope for the initial versions. They remain longer-term research directions with separate acceptance gates, not current capabilities.
 
 ## License
 
