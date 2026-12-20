@@ -80,16 +80,7 @@ exists. The typed IR/backend must either preserve each supported M2 construct
 or reject it explicitly; no unsupported type feature may silently degrade to
 `Any` or unchecked Python behavior.
 
-## M3 — Python backend
-- [x] Typed core IR and source-preserving IR inspection command.
-- [x] Restricted Python code generation for supported IR.
-- [x] Source maps and build manifest.
-- [ ] Differential tests against reference examples (initial runtime tests exist; broader corpus remains).
-- [ ] Explicit unsupported-feature errors.
-
-**Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
-
-## M4 — Contract verification
+## M3 — Complete formal verification engine
 - [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
 - [x] Introduce deterministic module-local `SymbolId` identities for parameters and declarations; make references and assignments identity-based.
 - [x] Add verifier-side IR validation for schema version, declaration/reference identity, lexical visibility, metadata consistency, mutability, node types, and source spans.
@@ -102,6 +93,15 @@ or reject it explicitly; no unsupported type feature may silently degrade to
 - [ ] VERIFIED / FAILED / UNKNOWN / UNVERIFIED reporting.
 
 **Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
+
+## M4 — Python backend
+- [x] Typed core IR and source-preserving IR inspection command.
+- [x] Restricted Python code generation for supported IR.
+- [x] Source maps and build manifest.
+- [ ] Differential tests against reference examples (initial runtime tests exist; broader corpus remains).
+- [ ] Explicit unsupported-feature errors.
+
+**Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
 
 ## M5 — Security semantics
 - [ ] Explicit trust-boundary types.
