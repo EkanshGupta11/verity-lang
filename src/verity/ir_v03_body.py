@@ -158,9 +158,6 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
     type_constructors = {
         item.name: item for item in module.declarations.type_constructors
     }
-    constructor_by_name = {
-        item.name: item for item in module.declarations.data_constructors
-    }
     fallback_span = (
         module.declarations.functions[0].span
         if module.declarations.functions
