@@ -17,6 +17,9 @@ This page distinguishes implemented behavior from design intent.
 - Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
 - Verifier-side IR validation that independently checks schema version, unique module identities, visible references, lexical scope, declaration metadata, mutability, expression/statement types, postcondition-result placement, and source spans.
 - Simultaneous capture-free expression substitution keyed by SymbolId, with a separate postcondition-result substitution channel and strict replacement type checks.
+- Initial definedness-aware weakest-precondition generator for returns, assignments, initialized declarations, assertions, conditionals, and loops with invariants.
+- Source-located verification conditions for function contracts, precondition definedness, loop-guard definedness, invariant preservation, and loop exit.
+- Explicit non-zero predicates for floor division and modulo; missing loop invariants, string-theory use, and returns inside loops are marked incomplete rather than treated as verified.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
 - `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
@@ -31,7 +34,8 @@ This page distinguishes implemented behavior from design intent.
 ## Not implemented
 
 - Capture-free substitution over `SymbolId` identities.
-- Weakest-precondition and verification-condition generation.
+- SMT integration, proof certificates, and counterexample extraction.
+- CLI verification/reporting command.
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
 - Contract purity checking.
 - SMT integration or proof certificates.
@@ -42,4 +46,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate M4 gate is definedness-aware weakest-precondition generation and source-located verification conditions. The verifier validator is an input-integrity check, and substitution is a pure identity-based transformation; neither proves program correctness. Imports and function calls remain rejected until their semantics are defined.
+The immediate M4 gate is independent testing of the generated formulas, control-flow completeness checks, then a restricted SMT adapter. WP generation only constructs obligations: there is no solver, proof verdict, or executable assurance, and a complete WP result is not a proof. Imports and function calls remain rejected until their semantics are defined.
