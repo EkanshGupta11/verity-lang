@@ -222,6 +222,13 @@ class _Analyzer:
             )
         substitutions: dict[str, VerityType | str] = {}
         variables = frozenset(function.type_parameters)
+        if expected_type is not None and function.return_type_reference is not None:
+            self._match_type_reference(
+                function.return_type_reference,
+                expected_type,
+                variables,
+                substitutions,
+            )
         for index, argument in enumerate(expression.arguments):
             if index >= len(function.parameters):
                 self._typed_expression(argument)
@@ -259,6 +266,16 @@ class _Analyzer:
                         argument.span,
                     )
                 )
+        unresolved = sorted(variables - substitutions.keys())
+        if unresolved:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1034",
+                    f"cannot infer type parameter(s) {', '.join(unresolved)} "
+                    f"for function '{expression.name}'",
+                    expression.span,
+                )
+            )
         self.observed_effects.update(function.effects)
         if function.return_type_reference is not None:
             return self._instantiate_type_reference(
