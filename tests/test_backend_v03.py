@@ -275,4 +275,4 @@ fn positive(value: Int where value > 0) -> Int where value > 0:
     assert obligations
     assert all(item["status"] == "UNVERIFIED" for item in obligations)
     assert all(item["kind"] == "refinement" for item in obligations)
-    assert any(item["predicate"] == "value > 0" for item in obligations)
+    assert any(item["predicate"] == "(value > 0)" for item in obligations)
