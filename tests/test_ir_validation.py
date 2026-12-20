@@ -1,8 +1,8 @@
 from dataclasses import replace
 
 from verity.frontend.parser import parse_ast
-from verity.ir import IRBinding, IRLiteral, IRResult, IRReturn, IRVariable, SymbolId
 from verity.frontend.semantic import VerityType
+from verity.ir import IRBinding, IRLiteral, IRResult, IRReturn, IRVariable, SymbolId
 from verity.ir_lowering import lower_ast
 from verity.verification.ir_validation import validate_ir
 
