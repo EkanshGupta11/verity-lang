@@ -3,9 +3,9 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir_v03_body import IRV03If, IRV03Return, validate_body_module
+from verity.ir_v03_body import IRV03Binding, IRV03If, IRV03Return, validate_body_module
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
-from verity.types import BOOL, INT
+from verity.types import INT
 
 
 def test_lowers_primitive_function_to_valid_typed_ir_v03() -> None:
@@ -19,9 +19,7 @@ fn identity(value: Int) -> Int:
     assert validate_body_module(module) == ()
     assert module.declarations.functions[0].name == "identity"
     assert module.declarations.functions[0].parameter_types == (INT,)
-    assert isinstance(module.bodies[0].body[0], __import__(
-        "verity.ir_v03_body", fromlist=["IRV03Binding"]
-    ).IRV03Binding)
+    assert isinstance(module.bodies[0].body[0], IRV03Binding)
     assert isinstance(module.bodies[0].body[1], IRV03Return)
 
 
