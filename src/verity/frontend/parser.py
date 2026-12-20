@@ -45,6 +45,8 @@ constructor_field: NAME ":" type_ref
 type_ref: NAME ["[" type_ref_list "]"]
 type_ref_list: type_ref ("," type_ref)*
 
+arguments: expression ("," expression)*
+
 parameters: parameter ("," parameter)*
 parameter: NAME ":" type_ref
 
@@ -89,7 +91,8 @@ invariant_clause: "invariant" expression _NL
 ?unary: atom
       | "-" unary                            -> negate
       | "not" unary                          -> logical_not
-?atom: INTEGER                                -> integer
+?atom: NAME "(" [arguments] ")"       -> call
+     | INTEGER                                -> integer
      | ESCAPED_STRING                         -> string
      | "true"                                -> true
      | "false"                               -> false
