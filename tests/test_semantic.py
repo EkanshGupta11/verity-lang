@@ -1032,3 +1032,97 @@ fn check(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1043" for item in result.diagnostics)
+
+
+def test_move_invalidates_source_binding() -> None:
+    result = _analyze(
+        """module ownership
+
+fn consume(resource: Int) -> Int:
+    let moved = move(resource)
+    return resource
+"""
+    )
+    assert any(item.code == "V1050" for item in result.diagnostics)
+
+
+def test_shared_borrows_coexist_and_can_be_released() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    let first = borrow(resource)
+    let second = borrow(resource)
+    let released_first = release(first)
+    let released_second = release(second)
+    return resource
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_mutable_borrow_excludes_owner_access_and_shared_borrow() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(resource: Int) -> Int:
+    let exclusive = borrow_mut(resource)
+    let shared = borrow(resource)
+    return resource
+"""
+    )
+    codes = {item.code for item in result.diagnostics}
+    assert "V1057" in codes
+    assert "V1052" in codes
+
+
+def test_move_is_rejected_while_borrow_is_live() -> None:
+    result = _analyze(
+        """module ownership
+
+fn consume(resource: Int) -> Int:
+    let reference = borrow(resource)
+    let moved = move(resource)
+    return 0
+"""
+    )
+    assert any(item.code == "V1055" for item in result.diagnostics)
+
+
+def test_conditional_move_is_conservatively_moved_after_join() -> None:
+    result = _analyze(
+        """module ownership
+
+fn consume(flag: Bool, resource: Int) -> Int:
+    if flag:
+        let moved = move(resource)
+    return resource
+"""
+    )
+    assert any(item.code == "V1050" for item in result.diagnostics)
+
+
+def test_branch_local_borrow_must_not_escape_branch() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(flag: Bool, resource: Int) -> Int:
+    if flag:
+        let reference = borrow(resource)
+    return resource
+"""
+    )
+    assert any(item.code == "V1061" for item in result.diagnostics)
+
+
+def test_loop_cannot_change_borrow_state_across_iterations() -> None:
+    result = _analyze(
+        """module ownership
+
+fn inspect(flag: Bool, resource: Int) -> Int:
+    while flag:
+        let reference = borrow(resource)
+    return resource
+"""
+    )
+    assert any(item.code == "V1062" for item in result.diagnostics)
