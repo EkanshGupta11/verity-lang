@@ -23,7 +23,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
     validate_body_module,
 )
-from verity.types import INT, AppliedType, TypeConstructorInfo
+from verity.types import INT, STRING, AppliedType, TypeConstructorInfo
 
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
@@ -107,3 +107,59 @@ def test_rejects_constructor_argument_arity_mismatch() -> None:
     expr = IRV03Constructor(ConstructorId(1), (), AppliedType("Maybe", (INT,)), SPAN)
     body = (IRV03Return(expr, SPAN),)
     assert "V3114" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_literal_with_forged_type() -> None:
+    body = (IRV03Return(IRV03Literal(True, INT, SPAN), SPAN),)
+    assert "V3124" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_binding_initializer_type_mismatch() -> None:
+    body = (
+        IRV03Binding(
+            SymbolId(1), INT, False,
+            IRV03Literal("not an integer", STRING, SPAN),
+            SPAN,
+        ),
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    )
+    assert "V3132" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_return_type_mismatch() -> None:
+    from verity.types import BOOL
+
+    body = (IRV03Return(IRV03Literal(True, BOOL, SPAN), SPAN),)
+    assert "V3133" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_non_boolean_if_condition() -> None:
+    from verity.ir_v03_body import IRV03If
+
+    body = (
+        IRV03If(IRV03Literal(1, INT, SPAN), (), (), SPAN),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    )
+    assert "V3134" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_rejects_pattern_binder_type_mismatch() -> None:
+    from verity.types import BOOL
+
+    subject = IRV03Variable(SymbolId(0), AppliedType("Maybe", (INT,)), SPAN)
+    match = IRV03Match(
+        subject,
+        (
+            IRV03MatchCase(
+                IRV03ConstructorPattern(ConstructorId(0), (), SPAN), (), SPAN
+            ),
+            IRV03MatchCase(
+                IRV03ConstructorPattern(
+                    ConstructorId(1), ((SymbolId(1), BOOL),), SPAN
+                ),
+                (IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),), SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    assert "V3135" in {item.code for item in validate_body_module(_module((match,)))}
