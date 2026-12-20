@@ -11,6 +11,7 @@ readiness or a formal soundness proof.
 - Installable Python package and command-line entry point.
 - Indentation-sensitive parser for the documented initial syntax subset.
 - Parser-independent AST nodes with source spans and token lexemes.
+- Canonical immutable lexical-token records with stable token categories, exact lexemes, and half-open source spans; the public tokenizer reuses the parser's lexer and indentation processor.
 - Structured compilation-unit view exposing qualified module identity, import paths/aliases, source spans, and top-level function declarations.
 - Deterministic module namespace checks for duplicate functions, import aliases, and import/function collisions.
 - Typed immutable expression nodes for integer/string/Boolean literals, names, unary/binary operators, and comparisons, with source spans; conversion from the parser's transitional generic nodes fails explicitly for unsupported shapes.
