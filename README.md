@@ -19,6 +19,17 @@ Verity is an experimental programming-language research project. It aims to comb
 
 The project is being developed in small, testable milestones. The first milestone defines the language's core syntax and semantics before expanding the compiler.
 
+## Current prototype
+
+Install the development package and parse a source file:
+
+```bash
+python -m pip install -e ".[dev]"
+verity check examples/arithmetic.vpy
+```
+
+The current command performs syntax parsing only. Static type checking, code generation, formal proofs, and security verification are not implemented yet. See [implementation status](docs/implementation-status.md).
+
 See:
 - [Language specification](docs/specification/README.md)
 - [Architecture](docs/architecture/README.md)
