@@ -90,10 +90,17 @@ readiness or a formal soundness proof.
   Its validator independently checks identity uniqueness, generic-variable
   scope, constructor type validity, and effect vocabulary. Header modules
   have deterministic strict JSON serialization/deserialization with source
-  span validation. This is a transitional declaration/header layer;
-  executable bodies, calls, match nodes, WP integration, and backend
-  generation are not yet migrated. The v0.2 executable IR remains the
-  production lowering path.
+  span validation. An additive v0.3 executable-body model now defines
+  typed literals, identity-based variables, direct-call and constructor
+  expressions, bindings, returns, conditionals, constructor/wildcard match
+  patterns, and function bodies. Its independent validator checks body
+  identity coverage, lexical symbol visibility, call/constructor references,
+  argument and type-argument arity, declared call effects, pattern binder
+  identities, constructor-parent relationships, and closed-ADT exhaustiveness.
+  This is still a transitional representation: complete expression type
+  compatibility, generic substitution, ownership, WP integration, lowering,
+  serialization of bodies, and backend generation are not implemented.
+  The v0.2 executable IR remains the production lowering path.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
   variables, a distinct postcondition-result node, operators, bindings,
   assignments, control flow, contracts, and functions.
