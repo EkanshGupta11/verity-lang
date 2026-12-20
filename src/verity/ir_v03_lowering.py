@@ -115,6 +115,14 @@ def _base_type(value: TypeExpr) -> TypeExpr:
     return value.base if isinstance(value, RefinementType) else value
 
 
+def _is_assignable(expected: TypeExpr, actual: TypeExpr) -> bool:
+    from verity.types import RefinementType
+
+    return expected == actual or (
+        isinstance(actual, RefinementType) and actual.base == expected
+    )
+
+
 def _refinement_predicates(module: ModuleUnit) -> dict[str, object]:
     from verity.frontend.ast import expression_label
 
@@ -264,7 +272,10 @@ class _FunctionLowerer:
                     )
                     try:
                         substitutions = unify_types(
-                            parameter_type, argument_type, substitutions
+                            parameter_type, (
+                                argument_type if _is_assignable(parameter_type, argument_type)
+                                else _base_type(argument_type)
+                            ), substitutions
                         )
                     except TypeAlgebraError as exc:
                         raise IRV03LoweringError(
@@ -274,7 +285,7 @@ class _FunctionLowerer:
                 if expected_type is not None:
                     try:
                         substitutions = unify_types(
-                            target.result_type, _base_type(expected_type), substitutions
+                            _base_type(target.result_type), _base_type(expected_type), substitutions
                         )
                     except TypeAlgebraError as exc:
                         raise IRV03LoweringError(
@@ -333,7 +344,10 @@ class _FunctionLowerer:
                 )
                 try:
                     substitutions = unify_types(
-                        field_type, argument_type, substitutions
+                        field_type, (
+                            argument_type if _is_assignable(field_type, argument_type)
+                            else _base_type(argument_type)
+                        ), substitutions
                     )
                 except TypeAlgebraError as exc:
                     raise IRV03LoweringError(
@@ -428,7 +442,7 @@ class _FunctionLowerer:
                     )
                 if declared is None:
                     declared = inferred
-                if declared != inferred:
+                if not _is_assignable(declared, inferred):
                     raise IRV03LoweringError(
                         f"local '{statement.name}' initializer type disagrees with its annotation"
                     )
@@ -445,14 +459,14 @@ class _FunctionLowerer:
                 value, value_type = self.apply_refinement(
                     value, value_type, local.type, statement.span
                 )
-                if value_type != local.type:
+                if not _is_assignable(local.type, value_type):
                     raise IRV03LoweringError(
                         f"assignment to '{statement.name}' has a mismatched type"
                     )
                 lowered.append(IRV03Assign(local.symbol, value, statement.span))
             elif isinstance(statement, AssertStatement):
                 condition, condition_type = self.expression(statement.condition)
-                if condition_type != BOOL:
+                if _base_type(condition_type) != BOOL:
                     raise IRV03LoweringError("assertion condition must have type Bool")
                 lowered.append(IRV03Assert(condition, statement.span))
             elif isinstance(statement, MatchStatement):
@@ -514,7 +528,7 @@ class _FunctionLowerer:
                 invariants = []
                 for invariant in statement.invariants:
                     lowered_invariant, invariant_type = self.expression(invariant)
-                    if invariant_type != BOOL:
+                    if _base_type(invariant_type) != BOOL:
                         raise IRV03LoweringError("loop invariant must have type Bool")
                     invariants.append(lowered_invariant)
                 self.scopes.append({})
@@ -528,7 +542,7 @@ class _FunctionLowerer:
                 value, value_type = self.apply_refinement(
                     value, value_type, self.result_type, statement.span
                 )
-                if value_type != self.result_type:
+                if not _is_assignable(self.result_type, value_type):
                     raise IRV03LoweringError("return value type disagrees with function result type")
                 lowered.append(IRV03Return(value, statement.span))
             elif isinstance(statement, IfStatement):
@@ -582,7 +596,7 @@ class _FunctionLowerer:
         requires = []
         for clause in self.declaration.requires:
             lowered_clause, clause_type = self.expression(clause)
-            if clause_type != BOOL:
+            if _base_type(clause_type) != BOOL:
                 raise IRV03LoweringError("requires clause must have type Bool")
             requires.append(lowered_clause)
 
