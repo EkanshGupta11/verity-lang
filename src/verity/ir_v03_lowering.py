@@ -356,11 +356,11 @@ class _FunctionLowerer:
         if isinstance(expression, UnaryExpression):
             operand, operand_type = self.expression(expression.operand)
             if expression.operator == "-":
-                if operand_type != INT:
+                if _base_type(operand_type) != INT:
                     raise IRV03LoweringError("unary '-' requires an Int operand")
                 return IRV03Unary("-", operand, INT, span), INT
             if expression.operator == "not":
-                if operand_type != BOOL:
+                if _base_type(operand_type) != BOOL:
                     raise IRV03LoweringError("'not' requires a Bool operand")
                 return IRV03Unary("not", operand, BOOL, span), BOOL
             raise IRV03LoweringError(
@@ -369,9 +369,9 @@ class _FunctionLowerer:
         if isinstance(expression, ComparisonExpression):
             left, left_type = self.expression(expression.left)
             right, right_type = self.expression(expression.right)
-            if left_type != right_type:
+            if _base_type(left_type) != _base_type(right_type):
                 raise IRV03LoweringError("comparison operands must have identical types")
-            if expression.operator in {"<", "<=", ">", ">="} and left_type not in {INT, STRING}:
+            if expression.operator in {"<", "<=", ">", ">="} and _base_type(left_type) not in {INT, STRING}:
                 raise IRV03LoweringError(
                     "ordered comparisons require Int or String operands"
                 )
@@ -384,13 +384,13 @@ class _FunctionLowerer:
             left, left_type = self.expression(expression.left)
             right, right_type = self.expression(expression.right)
             if expression.operator in {"+", "-", "*", "//", "%"}:
-                if left_type != INT or right_type != INT:
+                if _base_type(left_type) != INT or _base_type(right_type) != INT:
                     raise IRV03LoweringError(
                         f"arithmetic operator '{expression.operator}' requires Int operands"
                     )
                 return IRV03Binary(expression.operator, left, right, INT, span), INT
             if expression.operator in {"and", "or"}:
-                if left_type != BOOL or right_type != BOOL:
+                if _base_type(left_type) != BOOL or _base_type(right_type) != BOOL:
                     raise IRV03LoweringError(
                         f"boolean operator '{expression.operator}' requires Bool operands"
                     )
@@ -422,6 +422,10 @@ class _FunctionLowerer:
                             f"local type '{statement.type_name}' is outside the supported IR v0.3 type system"
                         )
                 value, inferred = self.expression(statement.value, declared)
+                if declared is not None:
+                    value, inferred = self.apply_refinement(
+                        value, inferred, declared, statement.span
+                    )
                 if declared is None:
                     declared = inferred
                 if declared != inferred:
@@ -438,6 +442,9 @@ class _FunctionLowerer:
                         f"cannot assign to immutable binding '{statement.name}'"
                     )
                 value, value_type = self.expression(statement.value, local.type)
+                value, value_type = self.apply_refinement(
+                    value, value_type, local.type, statement.span
+                )
                 if value_type != local.type:
                     raise IRV03LoweringError(
                         f"assignment to '{statement.name}' has a mismatched type"
@@ -517,6 +524,9 @@ class _FunctionLowerer:
                 if statement.value is None:
                     raise IRV03LoweringError("bare return is not representable in typed IR v0.3")
                 value, value_type = self.expression(statement.value, self.result_type)
+                value, value_type = self.apply_refinement(
+                    value, value_type, self.result_type, statement.span
+                )
                 if value_type != self.result_type:
                     raise IRV03LoweringError("return value type disagrees with function result type")
                 lowered.append(IRV03Return(value, statement.span))
