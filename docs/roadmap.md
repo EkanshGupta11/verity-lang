@@ -102,7 +102,9 @@ degrades to `Any` or unchecked Python behavior.
 - [x] Counterexample extraction and stable diagnostics with SymbolId, source span, solver version, timeout, and proof-profile metadata.
 - [x] VERIFIED / FAILED / UNKNOWN reporting from `verity verify`; analysis obligations and generated artifacts remain explicitly UNVERIFIED.
 - [x] Add positive/negative solver regression tests, unsupported-theory tests, missing-solver tests, and differential WP-vs-execution tests.
-- [ ] Extend WP generation and SMT translation from the legacy v0.2 proof IR to typed executable IR v0.3, including refinements, generic calls, ADT matches, contracts, effects, and ownership. Unsupported constructs must remain UNKNOWN until their proof rules are implemented.
+- [x] Add the initial typed executable IR v0.3 WP/SMT path for the restricted Int/Bool subset: contracts, refinement entry/use checks, mutation, conditionals, assertions, and invariant-based loops. Unsupported constructs remain UNKNOWN.
+- [ ] Extend WP generation and SMT translation to generic calls, ADT constructors and matches, effectful operations, and ownership-state reasoning. Add proof rules and adversarial soundness regressions before enabling any of these constructs for VERIFIED results.
+- [ ] Produce independently checkable proof artifacts and strengthen the soundness argument for the supported fragment.
 
 **Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
 
