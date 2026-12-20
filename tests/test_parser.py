@@ -501,3 +501,15 @@ def test_parser_rejects_invalid_grammar_boundaries(source: str) -> None:
 def test_parser_accepts_crlf_line_endings() -> None:
     source = "module windows\r\n\r\nfn value() -> Int:\r\n    return 1\r\n"
     parse_source(source)
+
+
+def test_tokenizer_reports_invalid_character_coordinates() -> None:
+    from verity.frontend.parser import VeritySyntaxError, tokenize_source
+
+    with pytest.raises(VeritySyntaxError) as captured:
+        tokenize_source("module sample\\n@\\n")
+
+    assert captured.value.line == 2
+    assert captured.value.column == 1
+    assert captured.value.end_line == 2
+    assert captured.value.end_column == 2
