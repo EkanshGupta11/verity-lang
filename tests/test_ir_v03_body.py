@@ -390,3 +390,60 @@ def test_malformed_in_memory_body_shapes_fail_closed(module) -> None:
     assert diagnostics
     assert diagnostics[0].code == "V3199"
     assert "malformed IR v0.3 body structure" in diagnostics[0].message
+
+
+@pytest.mark.parametrize(
+    ("binder_type", "expected_codes"),
+    [
+        (STRING, set()),
+        (INT, {"V3135"}),
+    ],
+)
+def test_generic_adt_pattern_binders_use_instantiated_field_types(
+    binder_type, expected_codes
+) -> None:
+    from verity.ir_v03_body import IRV03WildcardPattern
+    from verity.types import TypeVariable
+
+    box_type = AppliedType("Box", (STRING,))
+    declarations = IRModuleV03(
+        "generic_adt",
+        (TypeConstructorInfo("Box", 1, ("T",)),),
+        (
+            IRConstructorHeaderV03(
+                ConstructorId(0), "Wrap", "Box", (TypeVariable("T"),), SPAN
+            ),
+        ),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "unwrap", (), (box_type,), STRING,
+                frozenset(), SPAN,
+            ),
+        ),
+    )
+    match = IRV03Match(
+        IRV03Variable(SymbolId(0), box_type, SPAN),
+        (
+            IRV03MatchCase(
+                IRV03ConstructorPattern(
+                    ConstructorId(0), ((SymbolId(1), binder_type),), SPAN
+                ),
+                (
+                    IRV03Return(
+                        IRV03Variable(SymbolId(1), binder_type, SPAN), SPAN
+                    ),
+                ),
+                SPAN,
+            ),
+        ),
+        SPAN,
+    )
+    module = IRV03BodyModule(
+        declarations,
+        (
+            IRV03FunctionBody(
+                FunctionId(0), (SymbolId(0),), (match,)
+            ),
+        ),
+    )
+    assert {item.code for item in validate_body_module(module)} == expected_codes
