@@ -56,8 +56,17 @@ class SemanticDiagnostic:
 
 
 @dataclass(frozen=True, slots=True)
+class RefinementObligation:
+    kind: str
+    predicate: Expression
+    value: Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class SemanticResult:
     diagnostics: tuple[SemanticDiagnostic, ...]
+    obligations: tuple[RefinementObligation, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -88,6 +97,9 @@ class _Analyzer:
         self.function_type_parameters: frozenset[str] = frozenset()
         self.observed_effects: set[str] = set()
         self.type_declarations: dict[str, AlgebraicTypeDeclaration] = {}
+        self.obligations: list[RefinementObligation] = []
+        self.pure_context = False
+        self.return_type_reference: TypeReference | None = None
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -119,6 +131,60 @@ class _Analyzer:
                     f"{context} requires {expected.value}, got {self._type_label(actual)}",
                     span,
                 )
+            )
+
+    def _validate_refinement_predicate(
+        self,
+        reference: TypeReference,
+        *,
+        context: str,
+    ) -> None:
+        if reference.predicate is None:
+            return
+        base_type = self._reference_label(
+            TypeReference(reference.name, reference.arguments, reference.span)
+        )
+        base_type_value = _VALUE_TYPES.get(base_type, base_type)
+        previous_pure = self.pure_context
+        previous_effects = set(self.observed_effects)
+        self.pure_context = True
+        self.scopes.append({"value": _Binding(base_type_value, False)})
+        predicate_type = self._typed_expression(reference.predicate)
+        self.scopes.pop()
+        self.pure_context = previous_pure
+        self.observed_effects.difference_update(
+            self.observed_effects - previous_effects
+        )
+        if predicate_type != VerityType.BOOL:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1041",
+                    f"{context} refinement predicate must have type Bool",
+                    reference.predicate.span,
+                )
+            )
+
+    def _validate_refinement_tree(
+        self,
+        reference: TypeReference,
+        *,
+        context: str,
+        top_level: bool = True,
+    ) -> None:
+        if reference.predicate is not None:
+            if not top_level:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1042",
+                        "nested refinement types are not supported in this M2 subset",
+                        reference.span,
+                    )
+                )
+            else:
+                self._validate_refinement_predicate(reference, context=context)
+        for argument in reference.arguments:
+            self._validate_refinement_tree(
+                argument, context=context, top_level=False
             )
 
     @staticmethod
@@ -269,7 +335,16 @@ class _Analyzer:
                     expression.span,
                 )
             )
-        self.observed_effects.update(function.effects)
+        if function.effects and self.pure_context:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1040",
+                    f"effectful function '{function.name}' is not allowed in a refinement predicate",
+                    expression.span,
+                )
+            )
+        elif function.effects:
+            self.observed_effects.update(function.effects)
         if function.return_type_reference is not None:
             return self._instantiate_type_reference(
                 function.return_type_reference, substitutions
