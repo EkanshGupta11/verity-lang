@@ -1,0 +1,96 @@
+from dataclasses import replace
+
+from verity.frontend.parser import parse_ast
+from verity.ir import IRResult, IRReturn, IRVariable, SymbolId
+from verity.ir_lowering import lower_ast
+from verity.verification.ir_validation import validate_ir
+
+
+def _module():
+    return lower_ast(
+        parse_ast(
+            """module validation
+
+fn compute(value: Int, enabled: Bool) -> Int:
+    requires value >= 0
+    ensures result >= 0
+    var total: Int = value
+    if enabled:
+        let total: Int = 4
+        assert total > 0
+    while total > 0:
+        invariant total >= 0
+        total = total - 1
+    return total
+"""
+        )
+    )
+
+
+def test_accepts_well_formed_typed_ir() -> None:
+    assert validate_ir(_module()) == ()
+
+
+def test_rejects_reference_to_unknown_symbol_identity() -> None:
+    module = _module()
+    function = module.functions[0]
+    returned = function.body[-1]
+    assert isinstance(returned, IRReturn)
+    broken_return = replace(
+        returned,
+        value=replace(returned.value, symbol_id=SymbolId(9999)),
+    )
+    broken_function = replace(
+        function, body=(*function.body[:-1], broken_return)
+    )
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2005" for item in diagnostics)
+
+
+def test_rejects_reference_metadata_that_disagrees_with_symbol() -> None:
+    module = _module()
+    function = module.functions[0]
+    returned = function.body[-1]
+    assert isinstance(returned, IRReturn)
+    broken_return = replace(returned, value=replace(returned.value, name="forged"))
+    broken_function = replace(function, body=(*function.body[:-1], broken_return))
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2006" for item in diagnostics)
+
+
+def test_rejects_postcondition_result_in_executable_body() -> None:
+    module = _module()
+    function = module.functions[0]
+    returned = function.body[-1]
+    assert isinstance(returned, IRReturn)
+    broken_return = replace(returned, value=IRResult(function.return_type, returned.span))
+    broken_function = replace(function, body=(*function.body[:-1], broken_return))
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2007" for item in diagnostics)
+
+
+def test_rejects_unsupported_ir_schema() -> None:
+    diagnostics = validate_ir(replace(_module(), schema_version="99.0"))
+    assert len(diagnostics) == 1
+    assert diagnostics[0].code == "V2030"
+
+
+def test_rejects_non_visible_branch_local_symbol_outside_branch() -> None:
+    module = _module()
+    function = module.functions[0]
+    branch = function.body[1]
+    local_binding = branch.then_body[0]
+    assert isinstance(local_binding, object)
+    returned = function.body[-1]
+    assert isinstance(returned, IRReturn)
+    escaped_reference = replace(
+        returned, value=IRVariable(
+            local_binding.symbol_id, local_binding.name,
+            local_binding.type, returned.value.span,
+        )
+    )
+    broken_function = replace(
+        function, body=(*function.body[:-1], escaped_reference)
+    )
+    diagnostics = validate_ir(replace(module, functions=(broken_function,)))
+    assert any(item.code == "V2005" for item in diagnostics)
