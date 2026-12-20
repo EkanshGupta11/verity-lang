@@ -442,6 +442,13 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             )
                     for case in statement.cases:
                         local_scope = set(visible)
+                        if wildcard_seen:
+                            diagnostics.append(
+                                IRV03BodyDiagnostic(
+                                    "V3137", "match case is unreachable after a wildcard",
+                                    case.span,
+                                )
+                            )
                         pattern = case.pattern
                         if isinstance(pattern, IRV03WildcardPattern):
                             if wildcard_seen:
