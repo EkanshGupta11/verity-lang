@@ -46,6 +46,10 @@ def _object_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON numeric constant: {value}")
+
+
 def _depth(value: Any, current: int = 0) -> int:
     if isinstance(value, dict):
         return max(
@@ -86,15 +90,23 @@ def validate_evidence_envelope(
         return EvidenceEnvelopeResult("UNKNOWN", reason="artifact exceeds configured byte limit")
 
     try:
-        value = json.loads(source, object_pairs_hook=_object_without_duplicates)
-    except (json.JSONDecodeError, _DuplicateKeyError, RecursionError) as exc:
+        value = json.loads(
+            source,
+            object_pairs_hook=_object_without_duplicates,
+            parse_constant=_reject_constant,
+        )
+    except (json.JSONDecodeError, _DuplicateKeyError, RecursionError, ValueError) as exc:
         return EvidenceEnvelopeResult("REJECTED", reason=f"invalid evidence JSON: {exc}")
     if not isinstance(value, dict) or set(value) != _REQUIRED_KEYS:
         return EvidenceEnvelopeResult(
             "REJECTED",
             reason="artifact must contain exactly the required v0.1 envelope fields",
         )
-    if _depth(value) > max_depth:
+    try:
+        actual_depth = _depth(value)
+    except RecursionError:
+        return EvidenceEnvelopeResult("UNKNOWN", reason="artifact exceeds configured nesting limit")
+    if actual_depth > max_depth:
         return EvidenceEnvelopeResult("UNKNOWN", reason="artifact exceeds configured nesting limit")
     if value["schema"] != "verity-proof-evidence":
         return EvidenceEnvelopeResult("REJECTED", reason="unknown evidence schema")
