@@ -262,3 +262,12 @@ invariant-based loops. Generic calls, ADT matching, effectful operations,
 ownership proofs, unsupported theories, missing Z3, and solver uncertainty
 remain `UNKNOWN`. Independent proof certificates and translation validation
 are still outstanding.
+
+
+## Longer-term language direction
+
+AI-agent interoperability, Python ecosystem support for AI/ML and
+cybersecurity, and a future native/freestanding path for systems and
+operating-system development are captured in
+[AI-first and systems-language direction](architecture/ai-first-and-systems-language-direction.md).
+These are staged design goals, not current compiler capabilities.
