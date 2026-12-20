@@ -366,9 +366,24 @@ class _FunctionLowerer:
                 raise IRV03LoweringError(
                     f"constructor '{expression.name}' has an unknown parent type"
                 )
+            # Constructor type variables are also universally quantified by
+            # their parent ADT; keep them distinct from variables in the
+            # enclosing function and from nested constructor instantiations.
+            fresh_names = {
+                name: f"__verity_ctor_{constructor.constructor_id.value}_{index}_{name}"
+                for index, name in enumerate(parent_info.type_parameters)
+            }
+            freshening = {
+                name: TypeVariable(fresh_name)
+                for name, fresh_name in fresh_names.items()
+            }
             result_template = AppliedType(
                 constructor.parent_type,
-                tuple(TypeVariable(name) for name in parent_info.type_parameters),
+                tuple(TypeVariable(fresh_names[name]) for name in parent_info.type_parameters),
+            )
+            fresh_field_types = tuple(
+                substitute_type(field_type, freshening)
+                for field_type in constructor.field_types
             )
             substitutions = {}
             if expected_type is not None:
@@ -380,7 +395,7 @@ class _FunctionLowerer:
                     substitutions = {}
             arguments = []
             for index, (argument, field_type) in enumerate(
-                zip(expression.arguments, constructor.field_types)
+                zip(expression.arguments, fresh_field_types)
             ):
                 instantiated = substitute_type(field_type, substitutions)
                 lowered_argument, argument_type = self.expression(argument, instantiated)
@@ -389,21 +404,24 @@ class _FunctionLowerer:
                 )
                 try:
                     substitutions = unify_types(
-                        field_type, (
-                            argument_type if _is_assignable(field_type, argument_type)
+                        field_type,
+                        (
+                            argument_type
+                            if _is_assignable(field_type, argument_type)
                             else _base_type(argument_type)
-                        ), substitutions
+                        ),
+                        substitutions,
                     )
                 except TypeAlgebraError as exc:
                     raise IRV03LoweringError(
                         f"argument {index + 1} to constructor '{expression.name}' has an incompatible type"
                     ) from exc
                 arguments.append(lowered_argument)
-            missing = set(parent_info.type_parameters) - substitutions.keys()
+            missing = set(fresh_names.values()) - substitutions.keys()
             if missing:
                 raise IRV03LoweringError(
-                    f"cannot infer type parameter(s) {', '.join(sorted(missing))} "
-                    f"for constructor '{expression.name}'"
+                    f"cannot infer type parameter(s) "
+                    f"{', '.join(sorted(fresh_names))} for constructor '{expression.name}'"
                 )
             result_type = substitute_type(result_template, substitutions)
             constructed = IRV03Constructor(
