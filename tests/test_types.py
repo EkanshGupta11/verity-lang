@@ -21,6 +21,9 @@ from verity.types import (
     result_type,
     substitute_type,
     unify_types,
+    serialize_type,
+    deserialize_type,
+    type_from_data,
     validate_type,
 )
 
@@ -317,3 +320,50 @@ def test_unification_does_not_mutate_input_substitutions() -> None:
 def test_unification_rejects_cyclic_initial_substitution() -> None:
     with pytest.raises(TypeAlgebraError, match="cyclic type substitution"):
         unify_types(INT, INT, {"T": option_type(TypeVariable("T"))})
+
+
+def test_structural_type_serialization_round_trips_nested_types() -> None:
+    value = FunctionType(
+        (option_type(TypeVariable("T")),),
+        result_type(
+            RefinementType(INT, "(value > 0)"),
+            option_type(TypeVariable("E")),
+        ),
+        frozenset({"Network", "IO"}),
+    )
+    encoded = serialize_type(value)
+    assert deserialize_type(encoded) == value
+    assert serialize_type(deserialize_type(encoded)) == encoded
+
+
+def test_structural_type_serialization_is_deterministic_for_effect_sets() -> None:
+    first = FunctionType((), INT, frozenset({"Network", "IO"}))
+    second = FunctionType((), INT, frozenset({"IO", "Network"}))
+    assert serialize_type(first) == serialize_type(second)
+
+
+def test_type_decoder_rejects_unknown_fields() -> None:
+    with pytest.raises(TypeAlgebraError, match="invalid fields"):
+        type_from_data({"kind": "primitive", "name": "Int", "extra": True})
+
+
+def test_type_decoder_rejects_unknown_node_kinds() -> None:
+    with pytest.raises(TypeAlgebraError, match="unknown type encoding kind"):
+        type_from_data({"kind": "dynamic"})
+
+
+def test_type_decoder_rejects_duplicate_effect_entries() -> None:
+    with pytest.raises(TypeAlgebraError, match="duplicates"):
+        type_from_data(
+            {
+                "kind": "function",
+                "parameters": [],
+                "result": {"kind": "primitive", "name": "Int"},
+                "effects": ["IO", "IO"],
+            }
+        )
+
+
+def test_type_decoder_rejects_invalid_json() -> None:
+    with pytest.raises(TypeAlgebraError, match="invalid JSON"):
+        deserialize_type("{")
