@@ -180,6 +180,7 @@ STRING = PrimitiveType("String")
 BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "Option": TypeConstructorInfo("Option", 1, ("T",)),
     "Result": TypeConstructorInfo("Result", 2, ("T", "E")),
+    "Borrow": TypeConstructorInfo("Borrow", 1, ("T",)),
 }
 
 _BUILTIN_VARIANT_SIGNATURES: dict[str, FunctionType] = {
