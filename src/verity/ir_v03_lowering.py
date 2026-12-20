@@ -326,20 +326,20 @@ class _FunctionLowerer:
                     raise IRV03LoweringError(
                         f"duplicate local '{statement.name}' reached IR v0.3 lowering"
                     )
-                value, inferred = self.expression(statement.value)
-                declared = inferred
+                declared = None
                 if statement.type_reference is not None:
-                    declared = _PRIMITIVES.get(statement.type_reference.name)
-                    if declared is None or statement.type_reference.arguments or statement.type_reference.predicate:
-                        raise IRV03LoweringError(
-                            f"local type '{statement.type_name}' is outside the primitive IR v0.3 lowering profile"
-                        )
+                    declared = _type_from_reference(
+                        statement.type_reference, self.type_parameters
+                    )
                 elif statement.type_name is not None:
                     declared = _PRIMITIVES.get(statement.type_name)
                     if declared is None:
                         raise IRV03LoweringError(
-                            f"local type '{statement.type_name}' is outside the primitive IR v0.3 lowering profile"
+                            f"local type '{statement.type_name}' is outside the supported IR v0.3 type system"
                         )
+                value, inferred = self.expression(statement.value, declared)
+                if declared is None:
+                    declared = inferred
                 if declared != inferred:
                     raise IRV03LoweringError(
                         f"local '{statement.name}' initializer type disagrees with its annotation"
@@ -353,7 +353,7 @@ class _FunctionLowerer:
                     raise IRV03LoweringError(
                         f"cannot assign to immutable binding '{statement.name}'"
                     )
-                value, value_type = self.expression(statement.value)
+                value, value_type = self.expression(statement.value, local.type)
                 if value_type != local.type:
                     raise IRV03LoweringError(
                         f"assignment to '{statement.name}' has a mismatched type"
@@ -364,6 +364,57 @@ class _FunctionLowerer:
                 if condition_type != BOOL:
                     raise IRV03LoweringError("assertion condition must have type Bool")
                 lowered.append(IRV03Assert(condition, statement.span))
+            elif isinstance(statement, MatchStatement):
+                subject, subject_type = self.expression(statement.subject)
+                if not isinstance(subject_type, AppliedType):
+                    raise IRV03LoweringError(
+                        "match subject must have a closed applied ADT type"
+                    )
+                parent_info = self.type_constructors.get(subject_type.constructor)
+                if parent_info is None or len(subject_type.arguments) != parent_info.arity:
+                    raise IRV03LoweringError(
+                        "match subject has an unknown or malformed ADT type"
+                    )
+                substitutions = dict(
+                    zip(parent_info.type_parameters, subject_type.arguments)
+                )
+                cases = []
+                for case in statement.cases:
+                    self.scopes.append({})
+                    if isinstance(case.pattern, WildcardPattern):
+                        pattern = IRV03WildcardPattern(case.pattern.span)
+                    elif isinstance(case.pattern, ConstructorPattern):
+                        constructor = self.constructors.get(case.pattern.name)
+                        if constructor is None or constructor.parent_type != subject_type.constructor:
+                            raise IRV03LoweringError(
+                                f"pattern constructor '{case.pattern.name}' does not belong to '{subject_type.constructor}'"
+                            )
+                        binder_types = tuple(
+                            substitute_type(field, substitutions)
+                            for field in constructor.field_types
+                        )
+                        if len(case.pattern.bindings) != len(binder_types):
+                            raise IRV03LoweringError(
+                                f"pattern '{case.pattern.name}' has the wrong binder count"
+                            )
+                        binders = []
+                        for name, binder_type in zip(case.pattern.bindings, binder_types):
+                            if name in self.scopes[-1]:
+                                raise IRV03LoweringError(
+                                    f"duplicate pattern binder '{name}'"
+                                )
+                            symbol = self.symbol()
+                            self.scopes[-1][name] = _Local(symbol, binder_type, False)
+                            binders.append((symbol, binder_type))
+                        pattern = IRV03ConstructorPattern(
+                            constructor.constructor_id, tuple(binders), case.pattern.span
+                        )
+                    else:
+                        raise IRV03LoweringError("unsupported match pattern")
+                    case_body = self.statements(case.body)
+                    self.scopes.pop()
+                    cases.append(IRV03MatchCase(pattern, case_body, case.span))
+                lowered.append(IRV03Match(subject, tuple(cases), statement.span))
             elif isinstance(statement, WhileStatement):
                 condition, condition_type = self.expression(statement.condition)
                 if condition_type != BOOL:
@@ -381,7 +432,9 @@ class _FunctionLowerer:
             elif isinstance(statement, ReturnStatement):
                 if statement.value is None:
                     raise IRV03LoweringError("bare return is not representable in typed IR v0.3")
-                value, _ = self.expression(statement.value)
+                value, value_type = self.expression(statement.value, self.result_type)
+                if value_type != self.result_type:
+                    raise IRV03LoweringError("return value type disagrees with function result type")
                 lowered.append(IRV03Return(value, statement.span))
             elif isinstance(statement, IfStatement):
                 condition, condition_type = self.expression(statement.condition)
