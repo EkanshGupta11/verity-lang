@@ -134,3 +134,29 @@ fn broken(value: Int) -> Int:
 """
     )
     assert any(item.code == "V1001" for item in result.diagnostics)
+
+
+def test_rejects_use_of_branch_local_name_outside_branch() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(flag: Bool) -> Int:
+    if flag:
+        let hidden: Int = 7
+    return hidden
+"""
+    )
+    assert any(item.code == "V1001" for item in result.diagnostics)
+
+
+def test_rejects_duplicate_local_declarations() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    let item: Int = value
+    let item: Int = 2
+    return item
+"""
+    )
+    assert any(item.code == "V1002" for item in result.diagnostics)
