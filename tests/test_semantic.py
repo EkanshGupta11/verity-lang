@@ -241,3 +241,22 @@ fn identity(value: Int) -> Int:
 """
     )
     assert not any(item.code == "V1017" for item in result.diagnostics)
+
+
+def test_module_namespace_conflicts_follow_source_order() -> None:
+    result = _analyze(
+        """module sample
+import first.shared as shared
+
+fn shared() -> Int:
+    return 1
+
+fn later() -> Int:
+    return 2
+
+import last.later
+"""
+    )
+    conflicts = [item for item in result.diagnostics if item.code == "V1017"]
+
+    assert [item.span.start_line for item in conflicts] == [4, 10]
