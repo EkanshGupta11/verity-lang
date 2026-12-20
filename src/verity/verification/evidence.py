@@ -98,6 +98,9 @@ def build_evidence_envelope(
                 "contract_sha256": hashlib.sha256(
                     _canonical_json(contract).encode("utf-8")
                 ).hexdigest(),
+                "signature": header,
+                "body": body["body"],
+                "contract": contract,
                 "solver_status": solver_status,
                 "complete": complete,
                 "obligations": obligations,
@@ -115,6 +118,7 @@ def build_evidence_envelope(
             "name": module.declarations.name,
             "ir_version": "0.3",
             "ir_sha256": hashlib.sha256(serialized_ir.encode("utf-8")).hexdigest(),
+            "ir": module_data,
         },
         "source": {
             "sha256": hashlib.sha256(source_text.encode("utf-8")).hexdigest(),
@@ -186,6 +190,7 @@ def _depth(value: Any, current: int = 0) -> int:
 def validate_evidence_envelope(
     raw: str | bytes,
     *,
+    source_text: str | None = None,
     max_bytes: int = 1_000_000,
     max_depth: int = 64,
 ) -> EvidenceEnvelopeResult:
@@ -251,9 +256,86 @@ def validate_evidence_envelope(
         return EvidenceEnvelopeResult("REJECTED", reason="module.ir_sha256 must be lowercase SHA-256")
     if not isinstance(source_hash, str) or not _SHA256.fullmatch(source_hash):
         return EvidenceEnvelopeResult("REJECTED", reason="source.sha256 must be lowercase SHA-256")
+    if source_text is not None:
+        if not isinstance(source_text, str):
+            return EvidenceEnvelopeResult("REJECTED", reason="source_text must be a string")
+        actual_source_hash = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+        if actual_source_hash != source_hash:
+            return EvidenceEnvelopeResult("REJECTED", reason="source hash does not match supplied source")
+
+    ir_data = value["module"].get("ir")
+    if not isinstance(ir_data, dict):
+        return EvidenceEnvelopeResult("REJECTED", reason="module.ir must contain the serialized IR object")
+    actual_module_hash = hashlib.sha256(_canonical_json(ir_data).encode("utf-8")).hexdigest()
+    if actual_module_hash != module_hash:
+        return EvidenceEnvelopeResult("REJECTED", reason="module IR hash mismatch")
+
+    declarations = ir_data.get("declarations")
+    bodies = ir_data.get("bodies")
+    if not isinstance(declarations, dict) or not isinstance(declarations.get("functions"), list):
+        return EvidenceEnvelopeResult("REJECTED", reason="module IR has malformed function declarations")
+    if not isinstance(bodies, list):
+        return EvidenceEnvelopeResult("REJECTED", reason="module IR has malformed function bodies")
+    header_by_id = {
+        item.get("id"): item
+        for item in declarations["functions"]
+        if isinstance(item, dict) and type(item.get("id")) is int
+    }
+    body_by_id = {
+        item.get("function_id"): item
+        for item in bodies
+        if isinstance(item, dict) and type(item.get("function_id")) is int
+    }
+    function_keys = {
+        "function_id", "name", "signature_sha256", "body_sha256",
+        "contract_sha256", "signature", "body", "contract",
+        "solver_status", "complete", "obligations", "unsupported", "proof_object",
+    }
+    for function in value["functions"]:
+        if not isinstance(function, dict) or set(function) != function_keys:
+            return EvidenceEnvelopeResult("REJECTED", reason="malformed evidence function record")
+        function_id = function["function_id"]
+        if type(function_id) is not int or function_id < 0:
+            return EvidenceEnvelopeResult("REJECTED", reason="function_id must be a non-negative integer")
+        if not isinstance(function["name"], str) or not function["name"]:
+            return EvidenceEnvelopeResult("REJECTED", reason="function name must be non-empty")
+        if function["solver_status"] not in {"VERIFIED", "FAILED", "UNKNOWN"}:
+            return EvidenceEnvelopeResult("REJECTED", reason="invalid solver_status")
+        if type(function["complete"]) is not bool:
+            return EvidenceEnvelopeResult("REJECTED", reason="function complete field must be boolean")
+        if not isinstance(function["obligations"], list) or not isinstance(function["unsupported"], list):
+            return EvidenceEnvelopeResult("REJECTED", reason="function obligations and unsupported must be arrays")
+        if function["proof_object"] is not None and not isinstance(function["proof_object"], dict):
+            return EvidenceEnvelopeResult("REJECTED", reason="proof_object must be an object or null")
+
+        signature = header_by_id.get(function_id)
+        body_record = body_by_id.get(function_id)
+        if signature is None or body_record is None:
+            return EvidenceEnvelopeResult("REJECTED", reason="function record references missing IR")
+        contract = {
+            "requires": body_record.get("requires"),
+            "ensures": body_record.get("ensures"),
+            "result_symbol": body_record.get("result_symbol"),
+        }
+        if (
+            function["signature"] != signature
+            or function["body"] != body_record.get("body")
+            or function["contract"] != contract
+        ):
+            return EvidenceEnvelopeResult("REJECTED", reason="function record does not match bound IR")
+        expected_hashes = {
+            "signature_sha256": hashlib.sha256(_canonical_json(signature).encode("utf-8")).hexdigest(),
+            "body_sha256": hashlib.sha256(_canonical_json(function["body"]).encode("utf-8")).hexdigest(),
+            "contract_sha256": hashlib.sha256(_canonical_json(contract).encode("utf-8")).hexdigest(),
+        }
+        if any(function[key] != digest for key, digest in expected_hashes.items()):
+            return EvidenceEnvelopeResult("REJECTED", reason="function evidence hash mismatch")
 
     return EvidenceEnvelopeResult(
         "UNKNOWN",
         artifact=value,
-        reason="envelope is structurally valid; independent proof checking is not implemented",
+        reason=(
+            "IR and function hashes verified; independent mathematical proof checking "
+            "is not implemented"
+        ),
     )
