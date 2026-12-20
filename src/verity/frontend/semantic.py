@@ -1005,16 +1005,31 @@ class _Analyzer:
                 else_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
                 else_borrow_names = dict(borrow_names_before)
                 else_released = set(released_before)
-            if then_borrows != else_borrows or then_borrow_names != else_borrow_names or (then_released & set(borrow_names_before)) != (else_released & set(borrow_names_before)):
+            branch_states_match = (
+                then_borrows == else_borrows
+                and then_borrow_names == else_borrow_names
+                and (then_released & set(borrow_names_before))
+                == (else_released & set(borrow_names_before))
+            )
+            if not branch_states_match:
                 self.diagnostics.append(SemanticDiagnostic(
                     "V1061",
                     "ownership state differs across conditional branches; branch-dependent borrows/releases are unsupported",
                     statement.span,
                 ))
             self.moved_bindings = then_moved | else_moved
-            self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
-            self.borrow_bindings = dict(borrow_names_before)
-            self.released_borrows = released_before | (then_released & set(borrow_names_before)) | (else_released & set(borrow_names_before))
+            if branch_states_match:
+                self.owner_borrows = {owner: dict(items) for owner, items in then_borrows.items()}
+                self.borrow_bindings = dict(then_borrow_names)
+                self.released_borrows = released_before | (
+                    then_released & set(borrow_names_before)
+                )
+            else:
+                self.owner_borrows = {owner: dict(items) for owner, items in borrows_before.items()}
+                self.borrow_bindings = dict(borrow_names_before)
+                self.released_borrows = released_before | (
+                    then_released & set(borrow_names_before)
+                ) | (else_released & set(borrow_names_before))
             return then_returns and else_returns
         if isinstance(statement, WhileStatement):
             self.expect_at(
