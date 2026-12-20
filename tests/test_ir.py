@@ -281,3 +281,16 @@ fn task() -> Int !{IO}:
 """
             )
         )
+
+
+def test_refuses_to_lower_refinement_types_until_ir_preserves_obligations() -> None:
+    with pytest.raises(IRLoweringError, match="refined parameter"):
+        lower_ast(
+            parse_ast(
+                """module refined_ir
+
+fn positive(value: Int where value > 0) -> Int:
+    return value
+"""
+            )
+        )
