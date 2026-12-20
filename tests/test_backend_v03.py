@@ -225,5 +225,5 @@ fn choose(flag: Maybe[Int], item: Int) -> Int:
 """
     )
     full = namespace["main"] if "main" in namespace else namespace["choose"]
-    assert full(namespace["_VerityADT"](1, ()), 29) == 29
+    assert full(namespace["_VerityADT"](1, (101,)), 29) == 29
     assert full(namespace["_VerityADT"](0, ()), 31) == 31
