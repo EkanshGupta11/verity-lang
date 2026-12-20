@@ -181,3 +181,11 @@ def test_backend_rejects_unknown_ir_nodes() -> None:
     )
     with pytest.raises(CodegenError, match="unsupported IR expression"):
         generate_python(malformed)
+
+
+
+def test_backend_rejects_malformed_module_metadata() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    malformed = IRModule("sample\\nraise RuntimeError('injected')", (), span)
+    with pytest.raises(CodegenError, match="invalid Verity module name"):
+        generate_python(malformed)
