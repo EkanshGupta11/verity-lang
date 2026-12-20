@@ -26,7 +26,8 @@ This page distinguishes implemented behavior from design intent.
 
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
 - Restricted Python source generation for the current typed-IR subset.
-- Generated-line source maps and build manifests; output is explicitly marked UNVERIFIED.
+- Generated-line source maps and build manifests, including source SHA-256 and Python target; output is explicitly marked UNVERIFIED.
+- Runtime checks for preconditions, postconditions, assertions, and loop invariants in generated Python.
 - Contract purity checking.
 - Verification-condition generation.
 - SMT integration or proof certificates.
