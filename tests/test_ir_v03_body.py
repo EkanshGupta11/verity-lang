@@ -1030,3 +1030,23 @@ def test_comparisons_accept_refined_values_with_matching_base_types() -> None:
         parameter_type=refined,
     )
     assert validate_body_module(module) == ()
+
+
+
+def test_borrow_handles_cannot_be_copied_into_other_values() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    module = _module(
+        (
+            IRV03Binding(
+                SymbolId(1), borrow_type, False,
+                IRV03Borrow(SymbolId(0), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Binding(
+                SymbolId(2), borrow_type, False,
+                IRV03Variable(SymbolId(1), borrow_type, SPAN), SPAN,
+            ),
+            IRV03Release(SymbolId(1), SPAN),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        )
+    )
+    assert "V3186" in {item.code for item in validate_body_module(module)}
