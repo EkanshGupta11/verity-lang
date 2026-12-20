@@ -681,3 +681,21 @@ fn main() -> Int:
     assert isinstance(call, CallExpression)
     assert call.name == "identity"
     assert len(call.arguments) == 1
+
+
+def test_parser_accepts_structural_types_on_local_bindings() -> None:
+    root = parse_ast(
+        """module local_generic
+
+fn wrap(value: Option[Int]) -> Option[Int]:
+    let copy: Option[Int] = value
+    return copy
+"""
+    )
+    from verity.frontend.ast import LetStatement, module_from_ast
+
+    binding = module_from_ast(root).declarations[0].body[0]
+    assert isinstance(binding, LetStatement)
+    assert binding.type_reference is not None
+    assert binding.type_reference.name == "Option"
+    assert len(binding.type_reference.arguments) == 1
