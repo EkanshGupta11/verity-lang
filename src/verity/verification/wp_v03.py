@@ -48,7 +48,7 @@ from verity.types import (
     RefinementType,
     TypeExpr,
 )
-from verity.verification.call_contracts_v03 import instantiate_pure_call_contract_v03
+from verity.verification.call_contracts_v03 import instantiate_call_contract_v03
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -240,7 +240,7 @@ def _prepare_expression(
             )
             next_symbol[0] += 1
             extra_symbols[result.symbol_id] = result.type
-            contract = instantiate_pure_call_contract_v03(
+            contract = instantiate_call_contract_v03(
                 module, call, result_expression=result
             )
             events.append(_CallEvent(arguments, contract.requires, contract.ensures))
@@ -896,9 +896,6 @@ def generate_weakest_preconditions_v03(
 
     unsupported: list[str] = []
     complete = True
-    if header.effects:
-        complete = False
-        unsupported.append("functions with declared effects are outside the initial SMT profile")
     if header.type_parameters:
         complete = False
         unsupported.append("generic function verification is not yet implemented")
