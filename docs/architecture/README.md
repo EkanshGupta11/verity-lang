@@ -65,9 +65,9 @@ The current IR schema is v0.2, defined in `src/verity/ir.py` and lowered by `src
 
 ## 5. Verification subsystem
 
-The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. The verifier now has an independent structural validation pass in `verity.verification.ir_validation`: it rejects unsupported schema versions, duplicate identities, invisible references, scope escapes, inconsistent binding metadata, immutable assignment targets, invalid node types, misplaced `result` expressions, and malformed source spans. This pass treats typed IR as an untrusted input boundary; it is not a proof of program correctness.
+The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. The verifier has an independent structural validation pass in `verity.verification.ir_validation` and simultaneous identity-based expression substitution in `verity.verification.substitution`.
 
-IR v0.2 supplies the identities required for capture-free substitution. The next verifier stage is identity-based substitution and definedness-aware weakest-precondition generation. Solver integration remains deferred until the generated obligations have independent tests.
+The initial generator in `verity.verification.wp` emits source-located function-contract and loop VCs, including non-zero conditions for floor division and modulo. It treats missing loop invariants, returns inside loops, and String-theory use as incomplete. The invariant initiation condition is part of the enclosing function-contract WP, so the preceding code must establish it. This generator only constructs formulas: there is no SMT solver or proof verdict, and no generated Python assurance.
 
 The solver adapter must distinguish:
 - satisfiable counterexample queries;
