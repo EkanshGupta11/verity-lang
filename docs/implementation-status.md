@@ -43,8 +43,14 @@ readiness or a formal soundness proof.
   TypeEnvironment with generic variant constructor signatures. Built-in
   Option/Result constructors have generic structural signatures; they are not
   yet available as source expressions or pattern matches.
-- Generic function signatures, constructor-call expressions, and refinement
-  proof checking are not yet implemented.
+- Generic function declarations carry typed type-parameter and structural
+  parameter/return references. Semantic analysis validates generic-variable
+  scope, reserved/duplicate type parameters, and referenced type-constructor
+  arity; identity-style generic function bodies are type-checked. Generic
+  function calls, inference, and generic ADT constructor expressions remain
+  unimplemented.
+- Refinement predicate parsing, purity checking, and proof checking are not
+  yet implemented.
 
 ### IR and Python backend
 
@@ -141,10 +147,11 @@ positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-M2 has an initial standalone structural type algebra with primitive, variable,
-applied, refinement, and function type nodes; explicit Option/Result type
-constructors; recursive type substitution; free-variable collection; and
-constructor/arity validation. Type environments validate declared generic
-variables and constructor metadata. These are type-model APIs only: source-level
-generic declarations, ADTs, refinement proofs, inference, pattern coverage,
-effect checking, and ownership enforcement are not yet implemented.
+M2 now includes source-level generic ADT declarations, a validated bridge to
+the structural type environment, and generic function declarations with
+signature type-variable and constructor-arity validation. The standalone type
+algebra includes primitive, variable, applied, refinement, and function types;
+explicit Option/Result constructors; recursive substitution; and free-variable
+collection. Generic function calls and constructor expressions are not yet
+implemented. Refinement proofs, inference, pattern coverage, effect checking,
+and ownership enforcement remain future work.
