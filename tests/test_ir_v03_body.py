@@ -33,7 +33,7 @@ from verity.ir_v03_body import (
     serialize_body_module_v03,
     validate_body_module,
 )
-from verity.types import AppliedType, BOOL, INT, STRING, TypeConstructorInfo
+from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
 
 
 # Source spans are intentionally compact and deterministic in IR unit tests.
