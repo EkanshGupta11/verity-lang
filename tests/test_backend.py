@@ -16,8 +16,15 @@ def _generate(source: str):
     return generate_python(lower_ast(parse_ast(source, filename="backend.vpy")))
 
 
+def _execute(source: str) -> dict[str, object]:
+    generated = _generate(source)
+    namespace: dict[str, object] = {}
+    exec(compile(generated.code, "<generated>", "exec"), namespace)  # noqa: S102
+    return namespace
+
+
 def test_generates_executable_python_and_runtime_contract_checks() -> None:
-    generated = _generate(
+    namespace = _execute(
         """module arithmetic
 
 fn increment(value: Int) -> Int:
@@ -26,8 +33,6 @@ fn increment(value: Int) -> Int:
     return value + 1
 """
     )
-    namespace: dict[str, object] = {}
-    exec(compile(generated.code, "<generated>", "exec"), namespace)  # noqa: S102
     function = namespace["increment"]
     assert function(4) == 5
     with pytest.raises(AssertionError, match="precondition"):
@@ -35,7 +40,7 @@ fn increment(value: Int) -> Int:
 
 
 def test_postconditions_are_checked_at_runtime() -> None:
-    generated = _generate(
+    namespace = _execute(
         """module arithmetic
 
 fn identity(value: Int) -> Int:
@@ -43,14 +48,12 @@ fn identity(value: Int) -> Int:
     return value
 """
     )
-    namespace: dict[str, object] = {}
-    exec(generated.code, namespace)  # noqa: S102  # noqa: S102
     with pytest.raises(AssertionError, match="postcondition"):
         namespace["identity"](4)
 
 
 def test_generates_control_flow_and_loop_invariant_checks() -> None:
-    generated = _generate(
+    namespace = _execute(
         """module control
 
 fn countdown(flag: Bool, count: Int) -> Int:
@@ -65,10 +68,72 @@ fn countdown(flag: Bool, count: Int) -> Int:
     return total
 """
     )
-    namespace: dict[str, object] = {}
-    exec(generated.code, namespace)  # noqa: S102
     assert namespace["countdown"](True, 2) == 0
-    assert "loop invariant" in generated.code
+
+
+def test_loop_invariant_failure_is_not_silently_ignored() -> None:
+    namespace = _execute(
+        """module control
+
+fn broken(count: Int) -> Int:
+    var value: Int = count
+    while value > 0:
+        invariant value >= 0
+        value = value - 2
+    return value
+"""
+    )
+    with pytest.raises(AssertionError, match="loop invariant"):
+        namespace["broken"](1)
+
+
+def test_python_keyword_and_reserved_prefix_function_names_do_not_collide() -> None:
+    namespace = _execute(
+        """module names
+
+fn class() -> Int:
+    return 1
+
+fn __verity_fn_636c617373() -> Int:
+    return 2
+"""
+    )
+    generated_names = {
+        name for name in namespace if name.startswith("__verity_fn_")
+    }
+    assert len(generated_names) == 2
+    assert sorted(namespace[name]() for name in generated_names) == [1, 2]
+
+
+def test_negative_floor_division_and_modulo_match_python_integer_semantics() -> None:
+    namespace = _execute(
+        """module arithmetic
+
+fn quotient(value: Int) -> Int:
+    return value // 3
+
+fn remainder(value: Int) -> Int:
+    return value % 3
+"""
+    )
+    assert namespace["quotient"](-4) == -2
+    assert namespace["remainder"](-4) == 2
+
+
+def test_multiple_returns_each_check_postconditions() -> None:
+    namespace = _execute(
+        """module branches
+
+fn absolute(value: Int) -> Int:
+    ensures result >= 0
+    if value < 0:
+        return -value
+    else:
+        return value
+"""
+    )
+    assert namespace["absolute"](-5) == 5
+    assert namespace["absolute"](5) == 5
 
 
 def test_source_map_and_manifest_are_emitted() -> None:
@@ -85,6 +150,13 @@ fn identity(value: Int) -> Int:
     assert generated.manifest["verification_status"] == "UNVERIFIED"
     assert generated.manifest["contract_mode"] == "runtime-checks"
 
+
+def test_backend_rejects_duplicate_function_symbols_in_malformed_ir() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    function = IRFunction("duplicate", (), VerityType.INT, (), (), (), span)
+    malformed = IRModule("sample", (function, function), span)
+    with pytest.raises(CodegenError, match="duplicate function names"):
+        generate_python(malformed)
 
 
 def test_backend_rejects_unknown_ir_nodes() -> None:
