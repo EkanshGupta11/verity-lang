@@ -1096,3 +1096,89 @@ def test_borrow_handles_cannot_escape_inside_constructed_adts() -> None:
     }
     assert "V3186" in codes
     assert "V3191" in codes
+
+
+
+def test_validates_borrow_state_at_conditional_and_loop_joins() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    declarations = IRModuleV03(
+        "borrow_flow",
+        (),
+        (),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "check", (), (BOOL, INT), INT,
+                frozenset(), SPAN,
+            ),
+        ),
+    )
+    condition = IRV03Variable(SymbolId(0), BOOL, SPAN)
+    branch_borrow = IRV03Binding(
+        SymbolId(2), borrow_type, False,
+        IRV03Borrow(SymbolId(1), False, borrow_type, SPAN), SPAN,
+    )
+    divergent_if = IRV03If(condition, (branch_borrow,), (), SPAN)
+    if_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0), SymbolId(1)),
+        (divergent_if, IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)),
+    )
+    if_codes = {
+        item.code
+        for item in validate_body_module(IRV03BodyModule(declarations, (if_body,)))
+    }
+    assert "V3193" in if_codes
+
+    loop_borrow = IRV03Binding(
+        SymbolId(3), borrow_type, False,
+        IRV03Borrow(SymbolId(1), False, borrow_type, SPAN), SPAN,
+    )
+    loop = IRV03While(condition, (), (loop_borrow,), SPAN)
+    loop_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0), SymbolId(1)),
+        (loop, IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)),
+    )
+    loop_codes = {
+        item.code
+        for item in validate_body_module(IRV03BodyModule(declarations, (loop_body,)))
+    }
+    assert "V3194" in loop_codes
+
+
+def test_accepts_branch_local_borrows_released_before_join() -> None:
+    borrow_type = AppliedType("Borrow", (INT,))
+    declarations = IRModuleV03(
+        "borrow_branch_release",
+        (),
+        (),
+        (
+            IRFunctionHeaderV03(
+                FunctionId(0), "check", (), (BOOL, INT), INT,
+                frozenset(), SPAN,
+            ),
+        ),
+    )
+    condition = IRV03Variable(SymbolId(0), BOOL, SPAN)
+
+    def borrow_and_release(symbol: int):
+        return (
+            IRV03Binding(
+                SymbolId(symbol), borrow_type, False,
+                IRV03Borrow(SymbolId(1), False, borrow_type, SPAN), SPAN,
+            ),
+            IRV03Release(SymbolId(symbol), SPAN),
+        )
+
+    branch = IRV03If(
+        condition,
+        borrow_and_release(2),
+        borrow_and_release(3),
+        SPAN,
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0), SymbolId(1)),
+        (branch, IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN)),
+    )
+    assert validate_body_module(IRV03BodyModule(declarations, (body,))) == ()
