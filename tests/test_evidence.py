@@ -1,22 +1,38 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 from verity.verification.evidence import validate_evidence_envelope
 
 
 def _artifact() -> dict[str, object]:
-    digest = "a" * 64
+    ir = {
+        "schema_version": "0.3",
+        "declarations": {"functions": []},
+        "bodies": [],
+    }
+    canonical_ir = json.dumps(
+        ir, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return {
         "schema": "verity-proof-evidence",
-        "schema_version": "0.1.0",
-        "profile": "verity-int-bool-v0.1",
-        "logic": "qf-lia-bool-v0.1",
-        "module": {"ir_sha256": digest},
-        "source": {"sha256": digest},
+        "schema_version": "1.0",
+        "profile": "verity-v0.3-int-bool-adt-pure-calls-v0.2",
+        "logic": "SMT-LIB Int, Bool, and finite algebraic datatypes",
+        "module": {
+            "name": "test",
+            "ir_version": "0.3",
+            "ir_sha256": hashlib.sha256(canonical_ir.encode("utf-8")).hexdigest(),
+            "ir": ir,
+        },
+        "source": {
+            "sha256": hashlib.sha256(b"source").hexdigest(),
+            "encoding": "utf-8",
+        },
         "functions": [],
         "assumptions": [],
-        "producer": {"verity": "0.1.0a0"},
+        "producer": {"name": "verity", "version": "0.1.0a0", "solver": "Z3"},
     }
 
 
@@ -69,3 +85,24 @@ def test_evidence_reader_rejects_non_standard_json_constants() -> None:
 
     assert result.status == "REJECTED"
     assert "non-standard" in (result.reason or "")
+
+
+
+def test_evidence_reader_rejects_tampered_ir_even_when_json_is_well_formed() -> None:
+    artifact = _artifact()
+    artifact["module"]["ir"]["name"] = "tampered"  # type: ignore[index]
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "IR hash mismatch" in (result.reason or "")
+
+
+def test_evidence_reader_checks_source_hash_when_source_is_supplied() -> None:
+    artifact = _artifact()
+    result = validate_evidence_envelope(
+        json.dumps(artifact), source_text="different source"
+    )
+
+    assert result.status == "REJECTED"
+    assert "source hash" in (result.reason or "")
