@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import keyword
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -55,8 +56,14 @@ class _Emitter:
 
     @staticmethod
     def _name(name: str) -> str:
-        # Mangle every source identifier so Python keywords, builtins, and
-        # user-defined names cannot collide with backend implementation names.
+        # Local names are mangled so they cannot collide with backend internals.
+        return f"__verity_user_{name}"
+
+    @staticmethod
+    def _function_name(name: str) -> str:
+        # Keep ordinary function names import-friendly; escape Python keywords.
+        if name.isidentifier() and not keyword.iskeyword(name):
+            return name
         return f"__verity_user_{name}"
 
     def expression(self, node: IRExpression, *, postcondition: bool = False) -> str:
@@ -160,7 +167,7 @@ class _Emitter:
         parameters = ", ".join(
             self._name(parameter.name) for parameter in function.parameters
         )
-        self.emit(f"def {self._name(function.name)}({parameters}):", 0, function.span)
+        self.emit(f"def {self._function_name(function.name)}({parameters}):", 0, function.span)
         for precondition in function.requires:
             self.condition_check(
                 precondition,
