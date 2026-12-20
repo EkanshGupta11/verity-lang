@@ -155,10 +155,11 @@ class _Analyzer:
                     self.error("V1008", f"assignment has type {actual.value}; '{name_node.value}' has type {binding.type.value}", value_node)
             return False
         if kind == "return_stmt":
-            actual = self.expression(node.children[0]) if node.children else None
-            if actual is None:
+            if not node.children:
                 self.error("V1009", "return requires a value in the current language version", node)
-            elif self.return_type is not None and actual != self.return_type:
+                return True
+            actual = self.expression(node.children[0])
+            if actual is not None and self.return_type is not None and actual != self.return_type:
                 self.error("V1010", f"return type is {actual.value}; function declares {self.return_type.value}", node)
             return True
         if kind == "assert_stmt":
