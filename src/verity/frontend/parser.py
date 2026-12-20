@@ -33,10 +33,7 @@ start: module_decl (_NL | import_decl | function_decl)*
 module_decl: "module" qualified_name _NL
 import_decl: "import" qualified_name ["as" NAME] _NL
 
-function_decl: "fn" NAME "(" [parameters] ")" "->" type_name ":" _NL _INDENT
-               contract_clause*
-               statement+
-               _DEDENT
+function_decl: "fn" NAME "(" [parameters] ")" "->" type_name ":" _NL _INDENT contract_clause* statement+ _DEDENT
 
 parameters: parameter ("," parameter)*
 parameter: NAME ":" type_name
@@ -59,14 +56,10 @@ assignment: NAME "=" expression _NL
 return_stmt: "return" [expression] _NL
 assert_stmt: "assert" expression _NL
 
-if_stmt: "if" expression ":" _NL _INDENT statement+ _DEDENT
-         [else_clause]
+if_stmt: "if" expression ":" _NL _INDENT statement+ _DEDENT [else_clause]
 else_clause: "else" ":" _NL _INDENT statement+ _DEDENT
 
-while_stmt: "while" expression ":" _NL _INDENT
-            invariant_clause*
-            statement+
-            _DEDENT
+while_stmt: "while" expression ":" _NL _INDENT invariant_clause* statement+ _DEDENT
 invariant_clause: "invariant" expression _NL
 
 ?expression: disjunction
