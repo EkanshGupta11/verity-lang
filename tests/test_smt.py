@@ -134,7 +134,7 @@ fn spin(value: Int) -> Int:
 
 
 def test_empty_module_is_unknown_not_vacuously_verified() -> None:
-    module = lower_ast(parse_ast("module empty\\n"))
+    module = lower_ast(parse_ast("module empty" + chr(10)))
     report = verify_module(module)
     assert report.status == "UNKNOWN"
     assert report.functions == ()
