@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from verity.frontend.ast import SourceSpan
@@ -103,8 +105,6 @@ def test_rejects_contract_expression_outside_supported_fragment() -> None:
         FunctionId(10), (), (IRV03Literal(2, INT, SPAN),),
         INT, frozenset(), SPAN
     )
-    from dataclasses import replace
-
     changed_body = replace(
         body,
         requires=(IRV03Compare(">", unsupported_call, IRV03Literal(0, INT, SPAN), SPAN),),
