@@ -547,3 +547,20 @@ fn unwrap_five(value: Maybe[Int]) -> Int:
     )
     assert report.status == "VERIFIED", report.to_data()
     assert report.functions[0].status == "VERIFIED"
+
+
+def test_v03_z3_verifies_builtin_option_constructor_and_match_contracts() -> None:
+    report = _verify(
+        """module v03_option_match_proof
+
+fn unwrap_four(value: Option[Int]) -> Int:
+    requires value == Some(4)
+    ensures result == 4
+    match value:
+        case Some(item):
+            return item
+        case None:
+            return 0
+"""
+    )
+    assert report.status == "VERIFIED", report.to_data()
