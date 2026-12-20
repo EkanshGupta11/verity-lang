@@ -13,6 +13,7 @@ from verity.ir_v03_body import (
     IRV03Compare,
     IRV03FunctionBody,
     IRV03Literal,
+    IRV03Move,
     IRV03Return,
     IRV03Variable,
 )
