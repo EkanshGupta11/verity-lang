@@ -1,0 +1,96 @@
+# Ownership, Borrowing, and Effects v0.1
+
+**Status:** normative design for the current M2 boundary; resource-bearing
+references are not yet implemented.
+
+This document makes the aliasing and effect assumptions explicit before Verity
+adds mutable aggregate values or unrestricted Python interoperability.
+
+## 1. Current value model
+
+The implemented core has value semantics for `Int`, `Bool`, and `String`.
+Strings and primitive values are immutable. `let` creates an immutable local
+binding; `var` permits rebinding that local. Rebinding a local is not mutation
+through an alias.
+
+ADT values are currently treated as immutable structural values by the type
+model. The language does not yet expose mutable fields, heap references,
+pointers, interior mutability, or user-defined resource handles. Consequently,
+the current subset does not claim to implement a general borrow checker.
+
+## 2. Ownership model required for future resource types
+
+When resource-bearing types are introduced, the initial ownership model is:
+
+1. Every resource value has exactly one owning binding.
+2. Moving a resource transfers ownership and invalidates the source binding.
+3. Copying a resource is prohibited unless its type explicitly implements a
+   compiler-trusted `Copy` capability.
+4. A resource may be borrowed immutably by multiple readers, or mutably by one
+   exclusive borrower, but never both at the same time.
+5. A mutable borrow excludes all other live borrows of the same resource.
+6. Borrowed references may not outlive their owner or escape the lexical region
+   in which the borrow is established.
+7. Returning, storing, or capturing a borrow is rejected unless a future
+   explicit lifetime rule proves the owner outlives the destination.
+8. Raw pointers and unchecked alias creation are confined to an explicit
+   `Unsafe` boundary.
+
+The first implementation should use lexical, non-escaping borrows and reject
+ambiguous cases. It must not infer lifetimes from Python runtime behavior.
+
+## 3. Aliasing and mutation
+
+A mutable local binding controls rebinding of that name only. It does not grant
+permission to mutate an object reachable through arbitrary aliases.
+
+Before mutable aggregate fields are introduced, the language must define
+whether the aggregate is uniquely owned, shared immutable, or protected by an
+explicit synchronization primitive. Mutation through shared aliases is
+otherwise rejected.
+
+## 4. Effects
+
+The initial closed effect vocabulary is:
+
+- `IO`: interaction with files, terminals, or external streams.
+- `State`: mutation of externally observable state.
+- `Network`: network communication.
+- `Unsafe`: operations whose safety depends on an external invariant or an
+  unchecked foreign boundary.
+
+An unannotated function is pure. A function may declare effects with
+`!{IO, Network}`. Its call graph must not exceed the declared set. A caller
+must declare every effect propagated by a callee. Effect annotations are
+upper bounds, not evidence that an operation is safe.
+
+The current analyzer validates effect names and propagates declared effects
+through module-local calls. It does not yet model concrete I/O, network, state,
+or unsafe primitives, and it does not support effect polymorphism.
+
+## 5. Pure contexts
+
+Contracts and refinement predicates are pure. They may not call functions
+whose declared effect set is non-empty. Runtime assertions do not discharge
+proof obligations, and an effect annotation does not establish a security
+property.
+
+## 6. Compatibility and fail-closed requirements
+
+- No raw Python object may enter the typed core without an explicit FFI
+  declaration.
+- FFI resource ownership and release behavior must be declared before use.
+- Unknown effects, unknown ownership capabilities, and unsupported aliasing
+  constructs are errors.
+- The compiler must not erase effect or ownership information when lowering
+  to IR or generating Python.
+- Until the ownership checker and backend representation are implemented,
+  resource-bearing FFI and mutable aggregate APIs remain unsupported.
+
+## 7. Implementation boundary
+
+The current M2 implementation includes declared effect-set checking for
+module-local calls and immutable value semantics for the supported core.
+The ownership rules above are a normative design constraint, not an
+implemented borrow checker. The roadmap must keep ownership enforcement
+separate from this specification milestone.
