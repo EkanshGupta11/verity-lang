@@ -750,6 +750,9 @@ def generate_weakest_preconditions_v03(
         for item in (*parameter_refinements, *body.requires)
     ]
     precondition = _and_v03(preconditions, header.span)
+    symbol_types = _collect_symbol_types(header, body)
+    next_symbol = [max((item.value for item, _ in symbol_types), default=-1) + 1]
+    extra_symbols: dict[SymbolId, TypeExpr] = {}
     try:
         precondition_definedness = _and_v03(
             [
@@ -762,9 +765,6 @@ def generate_weakest_preconditions_v03(
             [V03Predicate(item, item.span) for item in body.ensures],
             header.span,
         )
-        symbol_types = _collect_symbol_types(header, body)
-        next_symbol = [max((item.value for item, _ in symbol_types), default=-1) + 1]
-        extra_symbols: dict[SymbolId, TypeExpr] = {}
         body_fragment = _sequence(
             tuple(remaining), postcondition, body.result_symbol, module,
             verified_callees, next_symbol, extra_symbols,
