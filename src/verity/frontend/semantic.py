@@ -311,6 +311,12 @@ class _Analyzer:
                 compatible = self._match_type_reference(
                     reference, actual, variables, substitutions
                 )
+            if reference is not None and reference.predicate is not None:
+                self.obligations.append(
+                    RefinementObligation(
+                        "argument", reference.predicate, argument, argument.span
+                    )
+                )
             if not compatible:
                 expected_label = (
                     self._reference_label(reference)
@@ -403,6 +409,15 @@ class _Analyzer:
             if index >= len(field_types) or actual is None:
                 continue
             expected_reference = field_types[index]
+            if expected_reference.predicate is not None:
+                self.obligations.append(
+                    RefinementObligation(
+                        "constructor_argument",
+                        expected_reference.predicate,
+                        argument,
+                        argument.span,
+                    )
+                )
             if not self._match_type_reference(
                 expected_reference, actual, variables, substitutions
             ):
@@ -701,6 +716,7 @@ class _Analyzer:
                 self._validate_type_reference(
                     reference, self.function_type_parameters, self.type_arities
                 )
+                self._validate_refinement_tree(reference, context="local binding")
                 declared: VerityType | str = self._reference_label(reference)
                 declared = _VALUE_TYPES.get(declared, declared)
             elif statement.type_name is not None:
@@ -724,6 +740,16 @@ class _Analyzer:
                 if reference is not None or statement.type_name is not None
                 else declared
             )
+            if (
+                reference is not None
+                and reference.predicate is not None
+                and actual is not None
+            ):
+                self.obligations.append(
+                    RefinementObligation(
+                        "binding", reference.predicate, statement.value, statement.value.span
+                    )
+                )
             if actual is not None and declared != actual:
                 self.diagnostics.append(
                     SemanticDiagnostic(
@@ -771,6 +797,19 @@ class _Analyzer:
                 )
                 return True
             actual = self._typed_expression(statement.value, self.return_type)
+            if (
+                self.return_type_reference is not None
+                and self.return_type_reference.predicate is not None
+                and actual is not None
+            ):
+                self.obligations.append(
+                    RefinementObligation(
+                        "return",
+                        self.return_type_reference.predicate,
+                        statement.value,
+                        statement.value.span,
+                    )
+                )
             if actual is not None and self.return_type is not None and actual != self.return_type:
                 self.diagnostics.append(
                     SemanticDiagnostic(
@@ -829,6 +868,7 @@ class _Analyzer:
         self.scopes = [{}]
         self.function_type_parameters = frozenset(function.type_parameters)
         self.observed_effects = set()
+        self.return_type_reference = function.return_type_reference
         self.return_type = (
             _VALUE_TYPES[function.return_type]
             if function.return_type in _VALUE_TYPES
@@ -849,6 +889,16 @@ class _Analyzer:
                 parameter_type,
                 False,
                 parameter.span,
+            )
+        for parameter in function.parameters:
+            if parameter.type_reference is not None:
+                self._validate_refinement_tree(
+                    parameter.type_reference,
+                    context=f"parameter '{parameter.name}'",
+                )
+        if function.return_type_reference is not None:
+            self._validate_refinement_tree(
+                function.return_type_reference, context="function result"
             )
         for clause in function.requires:
             self.expect_at(
@@ -887,6 +937,7 @@ class _Analyzer:
             )
         self.scopes = []
         self.return_type = None
+        self.return_type_reference = None
         self.function_type_parameters = frozenset()
         self.observed_effects = set()
 
@@ -1016,6 +1067,9 @@ class _Analyzer:
                     self._validate_type_reference(
                         field.type, parameters, type_arities
                     )
+                    self._validate_refinement_tree(
+                        field.type, context=f"field '{field.name}'"
+                    )
 
     def _validate_function_signatures(self, module: ModuleUnit) -> None:
         type_arities = {"Option": 1, "Result": 2}
@@ -1076,11 +1130,11 @@ class _Analyzer:
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
             self.error("V1013", "expected a module as the compilation unit", root)
-            return SemanticResult(tuple(self.diagnostics))
+            return SemanticResult(tuple(self.diagnostics), tuple(self.obligations))
         module_count = sum(child.kind == "module_decl" for child in root.children)
         if module_count != 1:
             self.error("V1014", "a source file must contain exactly one module declaration", root)
-            return SemanticResult(tuple(self.diagnostics))
+            return SemanticResult(tuple(self.diagnostics), tuple(self.obligations))
 
         module = module_from_ast(root)
         self._validate_module_namespace(module)
