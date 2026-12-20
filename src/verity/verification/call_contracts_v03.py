@@ -1,4 +1,4 @@
-"""Instantiation of pure v0.3 function contracts at call sites.
+"""Instantiation of v0.3 function contracts at call sites.
 
 This module performs only identity-safe contract substitution. It does not
 claim that a callee is verified: callers must discharge the callee's own
@@ -22,12 +22,12 @@ from verity.ir_v03_body import (
     IRV03Unary,
     IRV03Variable,
 )
-from verity.types import TypeExpr, substitute_type
+from verity.types import PrimitiveType, TypeExpr, substitute_type
 
 
 @dataclass(frozen=True, slots=True)
 class InstantiatedCallContractV03:
-    """A pure callee contract with formal identities replaced by call arguments."""
+    """A callee contract with formal identities replaced by call arguments."""
 
     function_id: FunctionId
     requires: tuple[IRV03Expression, ...]
@@ -88,17 +88,18 @@ def _substitute_contract_expression(
     )
 
 
-def instantiate_pure_call_contract_v03(
+def instantiate_call_contract_v03(
     module: IRV03BodyModule,
     call: IRV03Call,
     *,
     result_expression: IRV03Expression | None = None,
 ) -> InstantiatedCallContractV03:
-    """Instantiate a declared pure callee contract using SymbolId substitution.
+    """Instantiate a callee contract using SymbolId and generic type substitution.
 
-    The input module must already have passed validate_body_module(). This
-    function rejects effectful calls, unresolved identities, arity mismatches,
-    and unsupported contract expressions. It never verifies the callee body.
+    Effectful calls are supported only when every parameter and the result are
+    by-value Int/Bool scalars. This prevents the initial effect model from
+    silently aliasing mutable or borrowed state. The callee body must already
+    have been verified by the caller's module-verification order.
     """
     header = next(
         (
@@ -110,8 +111,6 @@ def instantiate_pure_call_contract_v03(
     )
     if header is None:
         raise ValueError("call references an unknown function identity")
-    if header.effects or call.effects:
-        raise ValueError("effectful calls are outside pure modular contract verification")
     if call.effects != header.effects:
         raise ValueError("call effect metadata differs from callee declaration")
     if len(call.arguments) != len(header.parameter_types):
@@ -126,6 +125,13 @@ def instantiate_pure_call_contract_v03(
     result_type = substitute_type(header.result_type, substitutions)
     if call.result_type != result_type:
         raise ValueError("call result type does not match instantiated callee signature")
+    if call.effects and any(
+        not isinstance(item, PrimitiveType) or item.name not in {"Int", "Bool"}
+        for item in (*parameter_types, result_type)
+    ):
+        raise ValueError(
+            "effectful calls currently require by-value Int/Bool parameters and result"
+        )
 
     callee_body = next(
         (
@@ -155,3 +161,8 @@ def instantiate_pure_call_contract_v03(
     return InstantiatedCallContractV03(
         call.function_id, requires, ensures, result_type
     )
+
+
+
+# Compatibility alias for code that used the original pure-only name.
+instantiate_pure_call_contract_v03 = instantiate_call_contract_v03
