@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from verity import __version__
+from verity.backend import CodegenError, generate_python, source_map_json
 from verity.frontend.ast import ASTNode
 from verity.frontend.parser import VeritySyntaxError, parse_ast
 from verity.frontend.semantic import analyze_ast
@@ -32,6 +35,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
     ir.add_argument("file", help="path to a Verity source file")
+
+    compile_command = subparsers.add_parser("compile", help="compile validated IR to Python source")
+    compile_command.add_argument("file", help="path to a Verity source file")
+    compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
+    compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
     return parser
 
 
@@ -43,7 +51,7 @@ def _walk(node: ASTNode):
 
 def main() -> int:
     args = build_parser().parse_args()
-    if args.command in {"check", "analyze", "ir"}:
+    if args.command in {"check", "analyze", "ir", "compile"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
                 tree = parse_ast(source_file.read(), filename=args.file)
@@ -51,13 +59,33 @@ def main() -> int:
             print(f"verity: error: {exc}", file=sys.stderr)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
-        if args.command == "ir":
+        if args.command in {"ir", "compile"}:
             try:
                 module = lower_ast(tree)
-            except IRLoweringError as exc:
-                print(f"verity: IR lowering failed: {exc}", file=sys.stderr)
+                if args.command == "ir":
+                    print(format_ir(module))
+                    return 0
+                generated = generate_python(module)
+            except (IRLoweringError, CodegenError) as exc:
+                print(f"verity: compilation failed: {exc}", file=sys.stderr)
                 return 1
-            print(format_ir(module))
+            output_path = Path(args.output)
+            try:
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(generated.code, encoding="utf-8")
+                manifest_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
+                manifest_path.write_text(json.dumps(generated.manifest, indent=2) + "\\n", encoding="utf-8")
+                if args.source_map:
+                    map_path = output_path.with_suffix(output_path.suffix + ".map.json")
+                    map_path.write_text(source_map_json(generated), encoding="utf-8")
+            except OSError as exc:
+                print(f"verity: could not write generated files: {exc}", file=sys.stderr)
+                return 1
+            print(f"COMPILED: {args.file} -> {output_path}")
+            print(f"MANIFEST: {manifest_path}")
+            if args.source_map:
+                print(f"SOURCE MAP: {map_path}")
+            print("Note: generated Python includes runtime contract checks; verification status is UNVERIFIED.")
             return 0
         if args.command == "analyze":
             result = analyze_ast(tree)
