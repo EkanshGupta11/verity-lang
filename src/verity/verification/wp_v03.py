@@ -42,8 +42,8 @@ from verity.ir_v03_body import (
     validate_body_module,
 )
 from verity.types import (
-    AppliedType,
     BUILTIN_CONSTRUCTORS,
+    AppliedType,
     PrimitiveType,
     RefinementType,
     TypeExpr,
