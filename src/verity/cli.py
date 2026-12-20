@@ -157,6 +157,8 @@ def main() -> int:
                 output_format=args.diagnostics_format,
                 tool="verity analyze",
             )
+            if args.diagnostics_format == "json":
+                return 0 if result.ok else 1
             if not result.ok:
                 print(f"ANALYSIS FAILED: {len(result.diagnostics)} diagnostic(s)")
                 return 1
