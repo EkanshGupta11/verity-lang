@@ -368,6 +368,12 @@ class _Analyzer:
         self, expression: CallExpression
     ) -> VerityType | str | None:
         """Type and track source-level ownership operations."""
+        if self.pure_context:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1067", "ownership operations are forbidden in pure expressions",
+                expression.span,
+            ))
+            return None
         if len(expression.arguments) != 1 or not isinstance(expression.arguments[0], NameExpression):
             self.diagnostics.append(SemanticDiagnostic(
                 "V1053", f"'{expression.name}' requires exactly one binding name", expression.span
