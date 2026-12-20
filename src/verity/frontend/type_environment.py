@@ -2,45 +2,33 @@
 
 from __future__ import annotations
 
-from verity.frontend.ast import ASTNode, ModuleUnit, TypeReference, module_from_ast
-from verity.types import (
-    BOOL,
-    INT,
-    STRING,
-    AppliedType,
-    DataConstructorField,
-    DataConstructorInfo,
-    PrimitiveType,
-    TypeConstructorInfo,
-    TypeEnvironment,
-    TypeExpr,
-    TypeVariable,
-)
+import verity.frontend.ast as ast
+import verity.types as types
 
 
-_PRIMITIVES: dict[str, PrimitiveType] = {
-    "Int": INT,
-    "Bool": BOOL,
-    "String": STRING,
+_PRIMITIVES: dict[str, types.PrimitiveType] = {
+    "Int": types.INT,
+    "Bool": types.BOOL,
+    "String": types.STRING,
 }
 
 
 def _convert_reference(
-    reference: TypeReference, type_parameters: frozenset[str]
-) -> TypeExpr:
+    reference: ast.TypeReference, type_parameters: frozenset[str]
+) -> types.TypeExpr:
     if reference.name in type_parameters:
         if reference.arguments:
             raise ValueError(
                 f"type parameter '{reference.name}' cannot take type arguments"
             )
-        return TypeVariable(reference.name)
+        return types.TypeVariable(reference.name)
     if reference.name in _PRIMITIVES:
         if reference.arguments:
             raise ValueError(
                 f"primitive type '{reference.name}' cannot take type arguments"
             )
         return _PRIMITIVES[reference.name]
-    return AppliedType(
+    return types.AppliedType(
         reference.name,
         tuple(
             _convert_reference(argument, type_parameters)
@@ -49,27 +37,27 @@ def _convert_reference(
     )
 
 
-def type_environment_from_module(module: ModuleUnit) -> TypeEnvironment:
+def type_environment_from_module(module: ast.ModuleUnit) -> types.TypeEnvironment:
     """Build and validate a structural type environment from typed module AST."""
     declarations = module.type_declarations
     constructors = tuple(
-        TypeConstructorInfo(
+        types.TypeConstructorInfo(
             declaration.name,
             len(declaration.type_parameters),
             declaration.type_parameters,
         )
         for declaration in declarations
     )
-    variants: list[DataConstructorInfo] = []
+    variants: list[types.DataConstructorInfo] = []
     for declaration in declarations:
         parameters = frozenset(declaration.type_parameters)
         for variant in declaration.variants:
             variants.append(
-                DataConstructorInfo(
+                types.DataConstructorInfo(
                     variant.name,
                     declaration.name,
                     tuple(
-                        DataConstructorField(
+                        types.DataConstructorField(
                             field.name,
                             _convert_reference(field.type, parameters),
                         )
@@ -77,7 +65,7 @@ def type_environment_from_module(module: ModuleUnit) -> TypeEnvironment:
                     ),
                 )
             )
-    environment = TypeEnvironment(
+    environment = types.TypeEnvironment(
         constructors=constructors,
         data_constructors=tuple(variants),
     )
@@ -85,6 +73,6 @@ def type_environment_from_module(module: ModuleUnit) -> TypeEnvironment:
     return environment
 
 
-def type_environment_from_ast(root: ASTNode) -> TypeEnvironment:
+def type_environment_from_ast(root: ast.ASTNode) -> types.TypeEnvironment:
     """Build a validated type environment from a parser-independent AST."""
-    return type_environment_from_module(module_from_ast(root))
+    return type_environment_from_module(ast.module_from_ast(root))
