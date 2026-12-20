@@ -40,7 +40,9 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   compatibility checking for the current expression subset.
 - [x] Add ADT constructor expressions and generic constructor typing, including contextual inference for nullary constructors.
 - [x] Expose `Option[T]` and `Result[T, E]` through explicit `None`, `Some`, `Ok`, and `Err` constructor calls; there is no implicit null literal.
-- [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
+- [x] Add refinement annotations with Boolean/purity checks and explicit
+  use-site proof obligations marked `UNVERIFIED`; proof discharge remains in
+  the verification milestone.
 - [x] Add bounded initializer-based local type inference with explicit annotations retained as a supported boundary and deterministic diagnostics.
 - [x] Add exhaustive constructor-pattern matching over closed ADTs,
   `Option`, and `Result`, including duplicate, unreachable, and missing-case
