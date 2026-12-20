@@ -489,11 +489,11 @@ def test_instantiates_nested_generic_parameter_type() -> None:
     result = _analyze(
         """module nested_generic
 
-fn unwrap[T](value: Option[T]) -> T:
+fn wrap[T](value: Option[T]) -> Option[T]:
     return value
 
-fn main(value: Option[Int]) -> Int:
-    return unwrap(value)
+fn main(value: Option[Int]) -> Option[Int]:
+    return wrap(value)
 """
     )
     assert result.ok, result.diagnostics
