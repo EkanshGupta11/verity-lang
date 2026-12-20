@@ -751,3 +751,92 @@ def test_v03_verifies_scalar_effectful_calls_with_declared_effect_rows() -> None
     assert all(item.status == "VERIFIED" for item in report.functions)
     caller = next(item for item in report.functions if item.function == "io_caller")
     assert any(item.kind == "effect_row" for item in caller.obligations)
+
+
+def test_v03_verifies_transitive_generic_call_specializations() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    type_parameter = TypeVariable("T")
+    identity_header = IRFunctionHeaderV03(
+        FunctionId(0), "identity", ("T",), (type_parameter,),
+        type_parameter, frozenset(), span
+    )
+    relay_header = IRFunctionHeaderV03(
+        FunctionId(1), "relay", ("T",), (type_parameter,),
+        type_parameter, frozenset(), span
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(2), "caller", (), (INT,), INT, frozenset(), span
+    )
+    identity_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), type_parameter, span), span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(1), type_parameter, span),
+                IRV03Variable(SymbolId(0), type_parameter, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(1),
+    )
+    relay_call = IRV03Call(
+        FunctionId(0),
+        (type_parameter,),
+        (IRV03Variable(SymbolId(2), type_parameter, span),),
+        type_parameter,
+        frozenset(),
+        span,
+    )
+    relay_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(2),),
+        (IRV03Return(relay_call, span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(3), type_parameter, span),
+                IRV03Variable(SymbolId(2), type_parameter, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(3),
+    )
+    caller_call = IRV03Call(
+        FunctionId(1),
+        (INT,),
+        (IRV03Variable(SymbolId(4), INT, span),),
+        INT,
+        frozenset(),
+        span,
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(2),
+        (SymbolId(4),),
+        (IRV03Return(caller_call, span),),
+        ensures=(
+            IRV03Compare(
+                "==",
+                IRV03Variable(SymbolId(5), INT, span),
+                IRV03Variable(SymbolId(4), INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(5),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "transitive_generic_call",
+            (),
+            (),
+            (identity_header, relay_header, caller_header),
+        ),
+        (identity_body, relay_body, caller_body),
+    )
+
+    report = verify_body_module_v03(module)
+
+    assert report.status == "VERIFIED", [
+        (item.function, item.status, item.unsupported) for item in report.functions
+    ]
