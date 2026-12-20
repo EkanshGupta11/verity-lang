@@ -349,6 +349,8 @@ fn calculate(value: Int) -> Int:
     assert (TokenKind.IDENTIFIER, "sample") in pairs
     assert (TokenKind.INTEGER, "42") in pairs
     assert (TokenKind.OPERATOR, "+") in pairs
+    assert (TokenKind.OPERATOR, "=") in pairs
+    assert (TokenKind.OPERATOR, "->") in pairs
     assert (TokenKind.PUNCTUATION, "(") in pairs
     assert all("ignored comment" not in token.lexeme for token in tokens)
 
