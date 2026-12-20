@@ -97,7 +97,7 @@ degrades to `Any` or unchecked Python behavior.
 - [x] Add simultaneous, capture-free expression substitution over SymbolId identities, with shadowing, non-cascading replacement, type-safety, and result-placeholder tests.
 - [x] Contract expression typing and purity checks enforced independently at the verifier boundary; unsupported/effectful nodes are rejected by default.
 - [x] Initial definedness-aware weakest-precondition generation for returns, assignments, declarations, assertions, conditionals, and invariant-based loops, with source-located VCs.
-- [x] Explicit non-zero obligations for floor division and modulo; unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
+- [x] Explicit non-zero obligations for floor division and modulo; the SMT encoding matches Python's negative-operand `//` and `%` semantics, and state updates re-check continuation/invariant definedness. Unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
 - [x] Restricted Z3 adapter for the explicitly supported Int/Bool theory; each VC is checked by solving its negation with deterministic solver settings.
 - [x] Counterexample extraction and stable diagnostics with SymbolId, source span, solver version, timeout, and proof-profile metadata.
 - [x] VERIFIED / FAILED / UNKNOWN reporting from `verity verify`; analysis obligations and generated artifacts remain explicitly UNVERIFIED.
