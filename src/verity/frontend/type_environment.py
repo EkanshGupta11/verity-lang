@@ -23,21 +23,26 @@ def _convert_reference(
             raise ValueError(
                 f"type parameter '{reference.name}' cannot take type arguments"
             )
-        return verity.types.TypeVariable(reference.name)
-    if reference.name in _PRIMITIVES:
+        base: verity.types.TypeExpr = verity.types.TypeVariable(reference.name)
+    elif reference.name in _PRIMITIVES:
         if reference.arguments:
             raise ValueError(
                 f"primitive type '{reference.name}' cannot take type arguments"
             )
-        return _PRIMITIVES[reference.name]
-    return verity.types.AppliedType(
-        reference.name,
-        tuple(
-            _convert_reference(argument, type_parameters)
-            for argument in reference.arguments
-        ),
-    )
-
+        base = _PRIMITIVES[reference.name]
+    else:
+        base = verity.types.AppliedType(
+            reference.name,
+            tuple(
+                _convert_reference(argument, type_parameters)
+                for argument in reference.arguments
+            ),
+        )
+    if reference.predicate is not None:
+        base = verity.types.RefinementType(
+            base, verity.frontend.ast.expression_label(reference.predicate)
+        )
+    return base
 
 def type_environment_from_module(module: verity.frontend.ast.ModuleUnit) -> verity.types.TypeEnvironment:
     """Build and validate a structural type environment from typed module AST."""
