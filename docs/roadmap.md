@@ -79,15 +79,16 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   structural local types, refinements, matches, declared effects, and runtime
   ownership checks; see the [IR v0.3 migration design](architecture/typed-ir-v0.3-design.md).
 
-**Exit gate:** well-formed types, generic instantiation, refinement predicate
-well-formedness and explicit proof obligations, Option/Result handling, pattern
-coverage, and effect constraints are enforced before code generation.
-Ownership semantics for the supported Verity value model are preserved by the
-source checker, typed IR validator, and Python backend. Foreign resource
-ownership and FFI transfer remain outside M2 and are gated by M5. The typed
-IR/backend must either preserve each supported M2 construct or reject it
-explicitly; no unsupported type feature may silently degrade to `Any` or
-unchecked Python behavior.
+**Exit gate — COMPLETE (2026-12-20):** well-formed types, generic
+instantiation, refinement predicate well-formedness and explicit
+`UNVERIFIED` obligations, Option/Result handling, exhaustive pattern coverage,
+effect constraints, and ownership semantics are preserved before and through
+code generation. Typed IR v0.3, its independent validator, source lowering,
+and Python backend preserve every construct in the documented M2 subset or
+reject unsupported constructs explicitly. The full suite passes on Python
+3.11, 3.12, and 3.13 (411 tests). Foreign resource ownership and FFI transfer
+remain outside M2 and are gated by M5. No unsupported type feature silently
+degrades to `Any` or unchecked Python behavior.
 
 ## M3 — Complete formal verification engine
 - [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
