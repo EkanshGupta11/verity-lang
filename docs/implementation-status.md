@@ -145,12 +145,11 @@ readiness or a formal soundness proof.
 - Import resolution, interprocedural verification, and definite-assignment
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
-- Collection abstractions. Refinement predicate checking and obligation
-  generation, ADTs, generic declarations and calls, constructor typing,
-  initializer-based inference, declared effect propagation, and exhaustive
-  match analysis are implemented for the documented subset. Advanced values
-  and match control flow are not yet representable in IR schema 0.2 and
-  therefore cannot be compiled to Python.
+- Collection abstractions.
+- Typed IR and Python backend support for ADT values, generic calls, refinement
+  metadata, declared effects, and match control flow. The analyzer supports
+  these constructs for the documented subset, but IR schema 0.2 rejects them
+  rather than silently erasing their semantics.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
   information-flow analysis, and resource lifecycle analysis.
 - Typed Python FFI and declared contracts for external Python functions.
