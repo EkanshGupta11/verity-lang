@@ -507,7 +507,7 @@ def test_tokenizer_reports_invalid_character_coordinates() -> None:
     from verity.frontend.parser import VeritySyntaxError, tokenize_source
 
     with pytest.raises(VeritySyntaxError) as captured:
-        tokenize_source("module sample\\n@\\n")
+        tokenize_source("module sample\n@\n")
 
     assert captured.value.line == 2
     assert captured.value.column == 1
