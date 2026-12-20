@@ -237,6 +237,25 @@ class _Validator:
             else:
                 self.error("V2029", f"unknown IR statement node '{type(node).__name__}'", node.span)
 
+    def flow(self, nodes: tuple[IRStatement, ...]) -> bool:
+        """Validate unreachable statements and report guaranteed normal return."""
+        returns = False
+        for node in nodes:
+            if returns:
+                self.error("V2034", "unreachable statement after unconditional return", node.span)
+                continue
+            if isinstance(node, IRReturn):
+                returns = True
+            elif isinstance(node, IRIf):
+                then_returns = self.flow(node.then_body)
+                else_returns = self.flow(node.else_body)
+                returns = then_returns and else_returns
+            elif isinstance(node, IRWhile):
+                # A loop may execute zero times, so its body cannot establish
+                # the enclosing function's return-path guarantee.
+                self.flow(node.body)
+        return returns
+
     def validate(self, module: IRModule) -> tuple[IRValidationDiagnostic, ...]:
         self.span(module.span)
         if module.schema_version != IR_SCHEMA_VERSION:
@@ -273,6 +292,12 @@ class _Validator:
                 if actual is not None and actual != VerityType.BOOL:
                     self.error("V2033", "postcondition is not Bool", clause.span)
             self.statements(function.body, scopes, function.return_type)
+            if not self.flow(function.body):
+                self.error(
+                    "V2035",
+                    "function does not return on every normal control-flow path",
+                    function.span,
+                )
         return tuple(self.diagnostics)
 
 
