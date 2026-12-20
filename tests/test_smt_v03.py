@@ -245,3 +245,27 @@ fn choose(value: Int) -> Int:
     )
     assert valid.status == "VERIFIED"
     assert invalid.status == "FAILED"
+
+
+def test_v03_integer_floor_division_matches_python_negative_operand_semantics() -> None:
+    report = _verify(
+        """module v03_floor_division
+
+fn negative_division() -> Int:
+    ensures result == -4
+    return 10 // -3
+"""
+    )
+    assert report.status == "VERIFIED"
+
+
+def test_v03_modulo_definedness_and_negative_divisor_semantics() -> None:
+    report = _verify(
+        """module v03_modulo
+
+fn negative_modulo() -> Int:
+    ensures result == -2
+    return 10 % -3
+"""
+    )
+    assert report.status == "VERIFIED"
