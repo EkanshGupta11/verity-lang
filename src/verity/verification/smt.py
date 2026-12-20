@@ -566,9 +566,31 @@ def _counterexample(model, values, z3) -> tuple[tuple[str, int | bool], ...]:
     return tuple(result)
 
 
-def _formula_evidence(formula: Formula) -> dict[str, object] | None:
+def _formula_constant_value(formula: Formula) -> bool | None:
     if isinstance(formula, BoolConstant):
-        return {"kind": "boolean_constant", "value": formula.value}
+        return formula.value
+    if isinstance(formula, Negation):
+        operand = _formula_constant_value(formula.operand)
+        return None if operand is None else not operand
+    if isinstance(formula, Conjunction):
+        values = tuple(_formula_constant_value(item) for item in formula.terms)
+        if any(item is False for item in values):
+            return False
+        return True if all(item is True for item in values) else None
+    if isinstance(formula, Implication):
+        antecedent = _formula_constant_value(formula.antecedent)
+        consequent = _formula_constant_value(formula.consequent)
+        if antecedent is False or consequent is True:
+            return True
+        if antecedent is True:
+            return consequent
+        return None
+    return None
+
+
+def _formula_evidence(formula: Formula) -> dict[str, object] | None:
+    if _formula_constant_value(formula) is True:
+        return {"kind": "boolean_constant", "value": True}
     return None
 
 
