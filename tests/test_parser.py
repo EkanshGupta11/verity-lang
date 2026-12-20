@@ -449,9 +449,9 @@ def test_parser_expression_production_corpus(
     expression: str, return_type: str, parameters: str
 ) -> None:
     source = (
-        "module expression_corpus\\n\\n"
-        f"fn evaluate({parameters}) -> {return_type}:\\n"
-        f"    return {expression}\\n"
+        "module expression_corpus\n\n"
+        f"fn evaluate({parameters}) -> {return_type}:\n"
+        f"    return {expression}\n"
     )
     parse_source(source)
 
@@ -486,11 +486,11 @@ fn select(value: Int, enabled: Bool, label: String) -> Int:
 @pytest.mark.parametrize(
     "source",
     [
-        "fn missing_module() -> Int:\\n    return 0\\n",
-        "module first\\nmodule second\\n",
-        "import package.tools\\nmodule misplaced\\n",
-        "module trailing_comma\\n\\nfn invalid(value: Int,) -> Int:\\n    return value\\n",
-        "module single_quote\\n\\nfn invalid() -> String:\\n    return 'not supported'\\n",
+        "fn missing_module() -> Int:\n    return 0\n",
+        "module first\nmodule second\n",
+        "import package.tools\nmodule misplaced\n",
+        "module trailing_comma\n\nfn invalid(value: Int,) -> Int:\n    return value\n",
+        "module single_quote\n\nfn invalid() -> String:\n    return 'not supported'\n",
     ],
 )
 def test_parser_rejects_invalid_grammar_boundaries(source: str) -> None:
@@ -499,5 +499,5 @@ def test_parser_rejects_invalid_grammar_boundaries(source: str) -> None:
 
 
 def test_parser_accepts_crlf_line_endings() -> None:
-    source = "module windows\\r\\n\\r\\nfn value() -> Int:\\r\\n    return 1\\r\\n"
+    source = "module windows\r\n\r\nfn value() -> Int:\r\n    return 1\r\n"
     parse_source(source)
