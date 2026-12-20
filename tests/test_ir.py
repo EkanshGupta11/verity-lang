@@ -294,3 +294,17 @@ fn positive(value: Int where value > 0) -> Int:
 """
             )
         )
+
+
+def test_refuses_to_lower_ownership_operations_until_ir_preserves_them() -> None:
+    with pytest.raises(IRLoweringError, match="function and constructor calls"):
+        lower_ast(
+            parse_ast(
+                """module ownership
+
+fn consume(resource: Int) -> Int:
+    let moved = move(resource)
+    return moved
+"""
+            )
+        )
