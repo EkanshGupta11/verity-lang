@@ -72,3 +72,31 @@ fn broken() -> Int:
 
     assert main() == 1
     assert "IR lowering failed" in capsys.readouterr().err
+
+
+def test_compile_command_writes_python_manifest_and_source_map(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "source.vpy"
+    output = tmp_path / "build" / "source.py"
+    source.write_text(
+        """module sample
+
+fn increment(value: Int) -> Int:
+    requires value >= 0
+    ensures result > value
+    return value + 1
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["verity", "compile", str(source), "--output", str(output), "--source-map"],
+    )
+
+    assert main() == 0
+    assert output.exists()
+    assert output.with_suffix(".py.manifest.json").exists()
+    assert output.with_suffix(".py.map.json").exists()
+    assert "COMPILED" in capsys.readouterr().out
