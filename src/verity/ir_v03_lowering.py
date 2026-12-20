@@ -298,7 +298,6 @@ def lower_ast_v03(root) -> IRV03BodyModule:
 
     headers = []
     function_ids: dict[str, FunctionId] = {}
-    declarations_by_name = {item.name: item for item in module.declarations}
     for index, declaration in enumerate(module.declarations):
         if declaration.type_parameters or declaration.effects:
             raise IRV03LoweringError(
