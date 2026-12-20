@@ -16,6 +16,7 @@ This page distinguishes implemented behavior from design intent.
 - Generated Python includes runtime contract, assertion, and loop-invariant checks; manifests remain explicitly `UNVERIFIED`.
 - Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
 - Verifier-side IR validation that independently checks schema version, unique module identities, visible references, lexical scope, declaration metadata, mutability, expression/statement types, postcondition-result placement, and source spans.
+- Simultaneous capture-free expression substitution keyed by SymbolId, with a separate postcondition-result substitution channel and strict replacement type checks.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
 - `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
@@ -41,4 +42,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate M4 gate is capture-free substitution over validated symbol identities, followed by definedness-aware weakest-precondition generation and source-located verification conditions. The new verifier validator is an input-integrity check only; it does not prove program correctness. Imports and function calls remain rejected until their semantics are defined.
+The immediate M4 gate is definedness-aware weakest-precondition generation and source-located verification conditions. The verifier validator is an input-integrity check, and substitution is a pure identity-based transformation; neither proves program correctness. Imports and function calls remain rejected until their semantics are defined.
