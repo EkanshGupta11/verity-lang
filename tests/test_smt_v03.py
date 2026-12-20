@@ -871,7 +871,13 @@ fn count_down(value: Int) -> Int:
     return count
 """
     )
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", (
+        report.functions[0].unsupported,
+        [
+            (item.kind, item.status, item.counterexample, item.reason)
+            for item in report.functions[0].obligations
+        ],
+    )
     caller = next(item for item in report.functions if item.function == "count_down")
     assert caller.status == "VERIFIED"
     assert any(item.kind == "loop_guard_definedness" for item in caller.obligations)
