@@ -388,6 +388,12 @@ class _Analyzer:
         binding = self._lookup_typed(name, expression.span)
         if binding is None:
             return None
+        if name in self.borrow_bindings:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1065", "borrow handles cannot be moved or reborrowed implicitly",
+                expression.span,
+            ))
+            return None
         if name in self.moved_bindings:
             self.diagnostics.append(SemanticDiagnostic(
                 "V1050", f"use of moved binding '{name}'", expression.span
@@ -845,6 +851,11 @@ class _Analyzer:
             self._declare_typed(
                 statement.name, declared, statement.mutable, statement.span
             )
+            if isinstance(statement.value, NameExpression) and statement.value.name in self.borrow_bindings:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1065", "borrow handles cannot be copied into another binding",
+                    statement.value.span,
+                ))
             if self.pending_borrow is not None and isinstance(statement.value, CallExpression):
                 owner, kind = self.pending_borrow
                 self.pending_borrow = None
@@ -879,7 +890,13 @@ class _Analyzer:
                             statement.value.span,
                         )
                     )
-            if binding is not None and statement.name in self.moved_bindings:
+            if (
+                binding is not None
+                and statement.name in self.moved_bindings
+                and binding.mutable
+                and actual == binding.type
+                and not self.owner_borrows.get(statement.name)
+            ):
                 self.moved_bindings.discard(statement.name)
             return False
         if isinstance(statement, ReturnStatement):
