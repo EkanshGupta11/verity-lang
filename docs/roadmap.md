@@ -17,8 +17,13 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Syntax diagnostics with line and column.
 - [x] Editor-neutral JSON diagnostics with stable codes and zero-based source ranges where available.
 - [x] Parser positive/negative test corpus for the implemented subset, including imports, suite cardinality, recursive unary operators, integer lexical policy, and comparison chaining.
+- [x] Structured module/import AST view with qualified module paths, aliases, source spans, and declaration inventory.
+- [ ] Duplicate module-level names and import-alias collisions diagnosed deterministically.
+- [ ] Complete typed AST for declarations, statements, and expressions (remove downstream dependence on generic grammar-node inspection).
+- [ ] Canonical token/lexer layer and consistent source spans for lexical errors.
+- [ ] Conformance corpus covering every production and malformed boundary case.
 
-**Exit gate:** all grammar examples parse and invalid examples fail deterministically.
+**Exit gate:** the complete documented front-end grammar has stable typed AST representations, deterministic diagnostics, and conformance coverage; parsing remains IDE-neutral.
 
 ## M2 — Static semantics
 - [x] Function-local symbol resolution and block scopes for the implemented subset.
