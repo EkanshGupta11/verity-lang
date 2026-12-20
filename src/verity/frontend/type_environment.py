@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from verity.frontend import ast
 from verity import types
+from verity.frontend import ast
 
 
 _PRIMITIVES: dict[str, types.PrimitiveType] = {
