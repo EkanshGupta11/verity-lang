@@ -1,0 +1,84 @@
+# Verity Core Grammar (EBNF)
+
+This grammar is a draft for the initial core. It describes syntax only; typing and semantic restrictions are defined in [README.md](README.md).
+
+The lexer emits `NEWLINE`, `INDENT`, and `DEDENT` tokens using Python-style significant indentation. Indentation uses spaces only.
+
+```ebnf
+module          = "module", qualified_name, NEWLINE,
+                  { NEWLINE | import_decl | function_decl } ;
+
+import_decl     = "import", qualified_name, [ "as", IDENT ], NEWLINE ;
+
+function_decl   = "fn", IDENT, "(", [ parameters ], ")",
+                  "->", type_name, ":", NEWLINE, INDENT,
+                  { contract_clause },
+                  { statement },
+                  DEDENT ;
+
+parameters      = parameter, { ",", parameter } ;
+parameter       = IDENT, ":", type_name ;
+
+contract_clause = "requires", expression, NEWLINE
+                | "ensures", expression, NEWLINE ;
+
+statement       = let_stmt
+                | var_stmt
+                | assignment
+                | return_stmt
+                | assert_stmt
+                | if_stmt
+                | while_stmt ;
+
+let_stmt        = "let", IDENT, ":", type_name, "=", expression, NEWLINE ;
+var_stmt        = "var", IDENT, ":", type_name, "=", expression, NEWLINE ;
+assignment      = IDENT, "=", expression, NEWLINE ;
+return_stmt     = "return", [ expression ], NEWLINE ;
+assert_stmt     = "assert", expression, NEWLINE ;
+
+if_stmt         = "if", expression, ":", NEWLINE, INDENT,
+                  { statement }, DEDENT,
+                  [ "else", ":", NEWLINE, INDENT,
+                    { statement }, DEDENT ] ;
+
+while_stmt      = "while", expression, ":", NEWLINE, INDENT,
+                  { "invariant", expression, NEWLINE },
+                  { statement }, DEDENT ;
+
+expression      = disjunction ;
+disjunction     = conjunction, { "or", conjunction } ;
+conjunction     = comparison, { "and", comparison } ;
+comparison      = sum, [ compare_op, sum ] ;
+sum             = product, { ("+" | "-"), product } ;
+product         = unary, { ("*" | "//" | "%"), unary } ;
+unary           = [ "-" | "not" ], atom ;
+atom            = INTEGER
+                | STRING
+                | "true"
+                | "false"
+                | IDENT
+                | "(", expression, ")" ;
+
+compare_op      = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+type_name       = "Int" | "Bool" | "String" ;
+qualified_name  = IDENT, { ".", IDENT } ;
+
+IDENT           = LETTER, { LETTER | DIGIT | "_" } ;
+INTEGER         = DIGIT, { DIGIT } ;
+STRING          = '"', { ? escaped or non-quote character ? }, '"' ;
+LETTER          = "A"…"Z" | "a"…"z" | "_" ;
+DIGIT           = "0"…"9" ;
+```
+
+## Lexical constraints
+
+- Keywords are reserved and lowercase.
+- Identifiers are case-sensitive.
+- Comments begin with `#` and continue to end of line.
+- Tabs are forbidden in indentation.
+- Blank and comment-only lines do not change indentation.
+- A dedent must match a previous indentation level.
+
+## Deliberate exclusions
+
+The initial core does not yet define classes, closures, lambdas, exceptions, async, generators, comprehensions, decorators, pattern matching, arbitrary attribute access, or arbitrary Python expressions.
