@@ -313,6 +313,7 @@ def validate_evidence_envelope(
             function["solver_status"] == "VERIFIED"
             and function["complete"]
             and not function["unsupported"]
+            and function["proof_object"] is None
             and bool(function["obligations"])
         )
         for obligation in function["obligations"]:
