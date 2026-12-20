@@ -2,7 +2,7 @@ import pytest
 
 from verity.frontend.parser import parse_ast
 from verity.frontend.semantic import VerityType
-from verity.ir import IRAssert, IRBinding, IRBinary, IRIf, IRLiteral, IRResult, IRVariable
+from verity.ir import IRAssert, IRBinary, IRBinding, IRIf, IRLiteral, IRResult, IRVariable
 from verity.ir_lowering import lower_ast
 from verity.verification.substitution import SubstitutionError, substitute_expression
 
