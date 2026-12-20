@@ -104,9 +104,11 @@ readiness or a formal soundness proof.
   uniqueness, and unreachable cases after wildcard patterns. This remains a transitional
   representation: it does not yet establish complete control-flow/return
   correctness, infer generic arguments, model ownership, carry refinement
-  proof obligations, integrate WP verification, serialize bodies, or generate
-  executable Python. The v0.2 executable IR remains the production lowering
-  path.
+  proof obligations, integrate WP verification, or generate executable Python.
+  Executable-body nodes now have strict deterministic JSON serialization and
+  deserialization, including duplicate-key rejection and full post-decode
+  invariant validation. The v0.2 executable IR remains the production
+  lowering path.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
   variables, a distinct postcondition-result node, operators, bindings,
   assignments, control flow, contracts, and functions.
