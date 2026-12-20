@@ -65,6 +65,9 @@ ensures_clause: "ensures" expression _NL
           | if_stmt
           | while_stmt
           | match_stmt
+          | expression_stmt
+
+expression_stmt: expression _NL
 
 let_stmt: "let" NAME [":" type_ref] "=" expression _NL
 var_stmt: "var" NAME [":" type_ref] "=" expression _NL
