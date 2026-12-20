@@ -124,8 +124,10 @@ class OwnershipLedger:
         if self._active_borrows(owner_id):
             raise OwnershipError("cannot move an owner while it is borrowed")
         region = self.current_region if destination_region is None else destination_region
-        if region not in self._regions:
-            raise OwnershipError("move destination outlives the active lexical region")
+        if region != self.current_region:
+            raise OwnershipError(
+                "moves may only target the current lexical region; escaping moves are forbidden"
+            )
         source.moved = True
         moved_id = OwnerId(self._next_owner)
         self._next_owner += 1
@@ -133,7 +135,7 @@ class OwnershipLedger:
         return moved_id
 
     def borrow(self, owner_id: OwnerId, kind: BorrowKind) -> BorrowId:
-        owner = self._owner(owner_id)
+        self._owner(owner_id)
         active = self._active_borrows(owner_id)
         if kind is BorrowKind.MUTABLE and active:
             raise OwnershipError("mutable borrow requires exclusive access")
