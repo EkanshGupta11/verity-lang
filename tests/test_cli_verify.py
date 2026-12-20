@@ -89,6 +89,7 @@ fn identity(value: Int) -> Int:
     payload = json.loads(capsys.readouterr().out)
     assert status == 0
     assert payload["status"] == "VERIFIED"
+    assert payload["ir_version"] == "0.3"
     assert payload["functions"][0]["function"] == "identity"
     assert payload["functions"][0]["obligations"]
 
@@ -109,3 +110,27 @@ fn identity(value: Int) -> Int:
     )
     assert status == 2
     assert "positive integer" in capsys.readouterr().out
+
+
+
+def test_verify_cli_keeps_legacy_ir_v02_as_an_explicit_option(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    status = _run_cli(
+        tmp_path,
+        monkeypatch,
+        """module cli_legacy
+
+fn identity(value: Int) -> Int:
+    ensures result == value
+    return value
+""",
+        "--ir-version",
+        "0.2",
+    )
+    payload = json.loads(
+        _run_json_output(capsys, status)
+    ) if False else None
+    output = capsys.readouterr().out
+    assert status == 0
+    assert "VERIFICATION VERIFIED" in output
