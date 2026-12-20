@@ -9,11 +9,11 @@ from verity.ir import (
     IRBinding,
     IRIf,
     IRLiteral,
+    IRModule,
     IRResult,
     IRReturn,
     IRUnary,
     IRVariable,
-    IRModule,
     SymbolId,
 )
 from verity.ir_lowering import lower_ast
