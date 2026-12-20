@@ -12,6 +12,8 @@ readiness or a formal soundness proof.
 - Indentation-sensitive parser for the documented initial syntax subset.
 - Parser-independent AST nodes with source spans and token lexemes.
 - Structured compilation-unit view exposing qualified module identity, import paths/aliases, source spans, and top-level function declarations.
+- Deterministic module namespace checks for duplicate functions, import aliases, and import/function collisions.
+- Typed immutable expression nodes for integer/string/Boolean literals, names, unary/binary operators, and comparisons, with source spans; conversion from the parser's transitional generic nodes fails explicitly for unsupported shapes.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Syntax errors expose optional structured one-based source coordinates;
   JSON diagnostics convert available ranges to zero-based line/character
@@ -80,6 +82,9 @@ readiness or a formal soundness proof.
 - A user-facing CLI command that generates and solves verification conditions.
 - Function-call and import resolution, interprocedural typing, and
   definite-assignment analysis.
+- Complete typed AST migration: function declarations, parameters, statements,
+  and module declarations still use transitional generic grammar nodes in
+  downstream passes.
 - Refinement types, algebraic data types, generics, collections, and pattern
   matching.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
@@ -109,10 +114,9 @@ checks are runtime checks, not formal proof evidence.
 
 ## Current development gate
 
-The immediate verification gate is to independently validate the generated
-formulas and control-flow completeness, then implement a restricted SMT
-adapter for the explicitly specified integer/Boolean theory. Solver
-`unknown`, timeouts, unsupported constructs, and incomplete proof profiles
-must never be reported as verified. Before adding broader language syntax,
-function calls and imports need specified evaluation, typing, effect, and
-verification semantics.
+M1 front-end completion takes priority over expanding verification. The
+current typed-expression representation is an incremental migration boundary;
+function declarations, parameters, statements, and module declarations still
+need dedicated typed nodes and downstream migration. Next work should complete
+the typed AST and its conformance corpus while preserving editor-neutral CLI
+behavior. Imports remain parsed and namespace-checked, but unresolved.
