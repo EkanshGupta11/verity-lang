@@ -47,6 +47,23 @@ class IRV03Variable:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03Unary:
+    operator: str
+    operand: IRV03Expression
+    result_type: TypeExpr
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class IRV03Binary:
+    operator: str
+    left: IRV03Expression
+    right: IRV03Expression
+    result_type: TypeExpr
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Call:
     function_id: FunctionId
     type_arguments: tuple[TypeExpr, ...]
@@ -65,7 +82,8 @@ class IRV03Constructor:
 
 
 IRV03Expression: TypeAlias = (
-    IRV03Literal | IRV03Variable | IRV03Call | IRV03Constructor
+    IRV03Literal | IRV03Variable | IRV03Unary | IRV03Binary
+    | IRV03Call | IRV03Constructor
 )
 
 
@@ -293,6 +311,41 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     return None
                 report_type_error("V3126", actual, declared_type, expr.span)
                 return actual
+
+            if isinstance(expr, IRV03Unary):
+                operand_type = expression_type(expr.operand, visible)
+                expected_operand = (
+                    PrimitiveType("Bool") if expr.operator == "not"
+                    else PrimitiveType("Int")
+                )
+                if expr.operator not in {"not", "-"}:
+                    diagnostics.append(
+                        IRV03BodyDiagnostic("V3140", "unsupported unary operator", expr.span)
+                    )
+                elif operand_type is not None:
+                    report_type_error("V3141", expected_operand, operand_type, expr.operand.span)
+                report_type_error("V3142", expected_operand, declared_type, expr.span)
+                return expected_operand
+
+            if isinstance(expr, IRV03Binary):
+                left_type = expression_type(expr.left, visible)
+                right_type = expression_type(expr.right, visible)
+                boolean_operator = expr.operator in {"and", "or"}
+                expected_operand = PrimitiveType("Bool" if boolean_operator else "Int")
+                if expr.operator not in {"+", "-", "*", "//", "%", "and", "or"}:
+                    diagnostics.append(
+                        IRV03BodyDiagnostic("V3143", "unsupported binary operator", expr.span)
+                    )
+                else:
+                    if left_type is not None:
+                        report_type_error("V3144", expected_operand, left_type, expr.left.span)
+                    if right_type is not None:
+                        report_type_error("V3145", expected_operand, right_type, expr.right.span)
+                report_type_error(
+                    "V3146", expected_operand if boolean_operator else PrimitiveType("Int"),
+                    declared_type, expr.span,
+                )
+                return declared_type
 
             if isinstance(expr, IRV03Call):
                 target = functions.get(expr.function_id)
@@ -617,6 +670,19 @@ def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
             "kind": "variable", "symbol_id": expr.symbol_id.value,
             "type": type_to_data(expr.type), **common,
         }
+    if isinstance(expr, IRV03Unary):
+        return {
+            "kind": "unary", "operator": expr.operator,
+            "operand": _body_expression_to_data(expr.operand),
+            "result_type": type_to_data(expr.result_type), **common,
+        }
+    if isinstance(expr, IRV03Binary):
+        return {
+            "kind": "binary", "operator": expr.operator,
+            "left": _body_expression_to_data(expr.left),
+            "right": _body_expression_to_data(expr.right),
+            "result_type": type_to_data(expr.result_type), **common,
+        }
     if isinstance(expr, IRV03Call):
         return {
             "kind": "call", "function_id": expr.function_id.value,
@@ -745,6 +811,29 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
         return IRV03Variable(
             SymbolId(_body_int(item["symbol_id"], "symbol identity")),
             type_from_data(item["type"]), span,
+        )
+    if kind == "unary":
+        item = _body_object(
+            value, {"kind", "operator", "operand", "result_type", "span"},
+            "unary expression",
+        )
+        if not isinstance(item["operator"], str):
+            raise ValueError("IR v0.3 unary operator must be a string")
+        return IRV03Unary(
+            item["operator"], _body_expression_from_data(item["operand"]),
+            type_from_data(item["result_type"]), span,
+        )
+    if kind == "binary":
+        item = _body_object(
+            value, {"kind", "operator", "left", "right", "result_type", "span"},
+            "binary expression",
+        )
+        if not isinstance(item["operator"], str):
+            raise ValueError("IR v0.3 binary operator must be a string")
+        return IRV03Binary(
+            item["operator"], _body_expression_from_data(item["left"]),
+            _body_expression_from_data(item["right"]),
+            type_from_data(item["result_type"]), span,
         )
     if kind == "call":
         item = _body_object(
