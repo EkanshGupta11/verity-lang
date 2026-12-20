@@ -31,6 +31,12 @@ The latter form is intended as a portable fallback for IDE tasks, external
 tool configurations, terminal panes, and build scripts. It does not depend on
 a particular editor's task system.
 
+For integrations that need lexical information such as syntax highlighting,
+inspect the stable Python API: `verity.frontend.parser.tokenize_source(source)`.
+It returns immutable tokens with stable categories, exact lexemes, and source
+spans. It shares the compiler's lexer rather than introducing an editor-specific
+or independently maintained grammar.
+
 For editor integrations that consume structured diagnostics, use:
 
 ```sh
