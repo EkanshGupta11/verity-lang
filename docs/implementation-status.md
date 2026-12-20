@@ -88,48 +88,41 @@ readiness or a formal soundness proof.
 
 ### IR and Python backend
 
-- Foundational IR v0.3 declaration model with stable module-level
-  `FunctionId` and `ConstructorId`, structural parameter/result types,
-  generic type parameters, ADT constructor headers, and effect metadata.
-  Its validator independently checks identity uniqueness, generic-variable
-  scope, constructor type validity, and effect vocabulary. Header modules
-  have deterministic strict JSON serialization/deserialization with source
-  span validation. An additive v0.3 executable-body model now defines
-  typed literals, identity-based variables, direct-call and constructor
-  expressions, bindings, returns, conditionals, constructor/wildcard match
-  patterns, and function bodies. Its independent validator checks body
-  identity coverage, lexical symbol visibility, call/constructor references,
-  argument and type-argument arity, declared call effects, pattern binder
-  identities, constructor-parent relationships, and closed-ADT exhaustiveness.
-  The body validator now checks literal/type agreement, variable identity
-  types, binding initializer types, return types, Boolean conditions, explicit
-  generic call instantiation and argument types, constructor result/field
-  types, instantiated pattern-binder types, function-wide symbol identity
-  uniqueness, and unreachable cases after wildcard patterns. It also checks
-  return coverage through straight-line code, conditionals, and exhaustive
-  closed-ADT matches, and rejects statements after guaranteed returns. This
-  remains a transitional representation: it does not yet establish full
-  control-flow correctness for all future constructs, infer generic arguments,
-  model ownership, carry refinement proof obligations, integrate WP
-  verification, or generate executable Python.
-  Executable-body nodes now have strict deterministic JSON serialization and
-  deserialization, including duplicate-key rejection and full post-decode
-  invariant validation. Typed unary, arithmetic/Boolean binary, and primitive
-  comparison expression nodes are validated recursively and round-trip through
-  the strict body serializer. A separate source-to-v0.3 lowering entry point
-  integrates semantic validation and lowers a deliberately narrow primitive
-  subset (primitive signatures, literals, names, unary/binary operators,
-  comparisons, local bindings, mutable assignments, returns, and conditionals)
-  into validated body IR. Assignment nodes target stable symbol identities;
-  the body validator independently enforces lexical visibility, mutable
-  binding targets, and exact value-type compatibility. Assignment nodes are
-  included in strict deterministic serialization and round-trip tests. The
-  lowerer preserves outer mutable identities across branch scopes and rejects
-  immutable/parameter assignment through source semantic analysis. It still
-  rejects calls, contracts, effects, ADTs, generics, refinements, loops,
-  assertions, and matches until those constructs are represented faithfully.
-  The v0.2 executable IR remains the production lowering path; v0.3 is not yet
-  connected to the CLI or Python backend.
+- Typed IR v0.3 now has stable module-level `FunctionId` and
+  `ConstructorId` identities, structural/generic function signatures, ADT
+  constructor headers, and declared effect metadata. Header and executable
+  body modules use strict deterministic JSON serialization, duplicate-key
+  rejection, source-span validation, and full post-decode invariant checks.
+  The executable-body IR represents typed literals, identity-based variables,
+  unary/binary/comparison expressions, generic direct calls, ADT constructors,
+  refinement checks, moves, borrows, bindings, assignments, releases,
+  assertions, returns, conditionals, loops/invariants, ownership joins, and
+  constructor/wildcard match cases.
+- The independent body validator checks declaration/body identity coverage,
+  structural type well-formedness, lexical symbol visibility, immutable versus
+  mutable targets, initializer/assignment/return types, generic call
+  instantiation and argument/result compatibility, constructor field/result
+  types, instantiated pattern-binder types, declared effect propagation,
+  contract and refinement predicate purity, match exhaustiveness and
+  reachability, definite return coverage, and unreachable statements. Its
+  ownership dataflow checks use-after-move, reinitialization, shared/exclusive
+  borrow conflicts, owner access/move/assignment while borrowed, release
+  validity, borrow escape and function-exit leaks, branch-dependent moves
+  with validated ownership-phi nodes, and loop back-edge borrow restoration.
+- The source-to-v0.3 lowerer runs source semantic analysis first and preserves
+  the supported M2 subset: structural and generic local/signature types,
+  generic calls and constructors (with call-site alpha-renaming), Option and
+  Result, ADT pattern matching, refinements, requires/ensures contracts,
+  declared effects, mutation, assertions, loops/invariants, and move/borrow/
+  release operations. Unsupported imports and syntax outside the typed IR
+  model fail closed.
+- The typed-IR v0.3 Python backend emits executable Python for this subset,
+  including ADT representation, pattern matching, generic calls, runtime
+  contract/refinement/assertion/invariant checks, and runtime ownership cells.
+  Generated artifacts and manifests remain explicitly `UNVERIFIED`; runtime
+  checks are not formal proof. The CLI defaults `verity ir` and
+  `verity compile` to v0.3, with v0.2 retained as an explicit compatibility
+  target.
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
   variables, a distinct postcondition-result node, operators, bindings,
   assignments, control flow, contracts, and functions.
