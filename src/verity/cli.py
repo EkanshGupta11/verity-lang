@@ -9,6 +9,8 @@ from verity import __version__
 from verity.frontend.ast import ASTNode
 from verity.frontend.parser import VeritySyntaxError, parse_ast
 from verity.frontend.semantic import analyze_ast
+from verity.ir import format_ir
+from verity.ir_lowering import IRLoweringError, lower_ast
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,6 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     analyze = subparsers.add_parser("analyze", help="run name resolution and static type checks")
     analyze.add_argument("file", help="path to a Verity source file")
+
+    ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
+    ir.add_argument("file", help="path to a Verity source file")
     return parser
 
 
@@ -38,7 +43,7 @@ def _walk(node: ASTNode):
 
 def main() -> int:
     args = build_parser().parse_args()
-    if args.command in {"check", "analyze"}:
+    if args.command in {"check", "analyze", "ir"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
                 tree = parse_ast(source_file.read(), filename=args.file)
@@ -46,6 +51,14 @@ def main() -> int:
             print(f"verity: error: {exc}", file=sys.stderr)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
+        if args.command == "ir":
+            try:
+                module = lower_ast(tree)
+            except IRLoweringError as exc:
+                print(f"verity: IR lowering failed: {exc}", file=sys.stderr)
+                return 1
+            print(format_ir(module))
+            return 0
         if args.command == "analyze":
             result = analyze_ast(tree)
             for diagnostic in result.diagnostics:
