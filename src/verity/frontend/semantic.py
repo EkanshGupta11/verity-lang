@@ -413,7 +413,7 @@ class _Analyzer:
                 "V1050", f"use of moved binding '{name}'", expression.span
             ))
             return None
-        active = self.owner_borrows.setdefault(name, {})
+        active = self.owner_borrows.get(name, {})
         if expression.name == "move":
             if active:
                 self.diagnostics.append(SemanticDiagnostic(
@@ -422,6 +422,7 @@ class _Analyzer:
                 return None
             self.moved_bindings.add(name)
             return binding.type
+        active = self.owner_borrows.setdefault(name, {})
         kind = "mutable" if expression.name == "borrow_mut" else "shared"
         if kind == "mutable" and active:
             self.diagnostics.append(SemanticDiagnostic(
