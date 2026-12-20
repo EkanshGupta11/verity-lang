@@ -58,8 +58,8 @@ from verity.ir_v03_body import (
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
-    IRV03WildcardPattern,
     IRV03While,
+    IRV03WildcardPattern,
     validate_body_module,
 )
 from verity.types import (
