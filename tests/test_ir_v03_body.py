@@ -226,3 +226,23 @@ def test_rejects_generic_call_with_incompatible_argument() -> None:
         ),
     )
     assert "V3127" in {item.code for item in validate_body_module(module)}
+
+
+def test_rejects_match_cases_after_wildcard() -> None:
+    from verity.ir_v03_body import IRV03WildcardPattern
+
+    subject = IRV03Variable(SymbolId(0), AppliedType("Maybe", (INT,)), SPAN)
+    match = IRV03Match(
+        subject,
+        (
+            IRV03MatchCase(IRV03WildcardPattern(SPAN), (), SPAN),
+            IRV03MatchCase(
+                IRV03ConstructorPattern(ConstructorId(0), (), SPAN), (), SPAN
+            ),
+        ),
+        SPAN,
+    )
+    codes = {item.code for item in validate_body_module(
+        _module((match,), AppliedType("Maybe", (INT,)))
+    )}
+    assert "V3137" in codes
