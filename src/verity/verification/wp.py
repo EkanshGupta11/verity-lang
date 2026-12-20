@@ -120,7 +120,38 @@ def _defined(expression: IRExpression) -> Formula:
     if isinstance(expression, IRUnary):
         return _defined(expression.operand)
     if isinstance(expression, IRBinary):
-        parts = [_defined(expression.left), _defined(expression.right)]
+        left_defined = _defined(expression.left)
+        right_defined = _defined(expression.right)
+        if expression.operator == "and":
+            # Python evaluates the right operand only when the left is true.
+            return _and(
+                [
+                    left_defined,
+                    _implies(
+                        Predicate(expression.left, expression.left.span),
+                        right_defined,
+                        expression.span,
+                    ),
+                ],
+                expression.span,
+            )
+        if expression.operator == "or":
+            # Python evaluates the right operand only when the left is false.
+            return _and(
+                [
+                    left_defined,
+                    _implies(
+                        _not(
+                            Predicate(expression.left, expression.left.span),
+                            expression.span,
+                        ),
+                        right_defined,
+                        expression.span,
+                    ),
+                ],
+                expression.span,
+            )
+        parts = [left_defined, right_defined]
         if expression.operator in {"//", "%"}:
             zero = IRLiteral(0, VerityType.INT, expression.right.span)
             nonzero = IRBinary(
