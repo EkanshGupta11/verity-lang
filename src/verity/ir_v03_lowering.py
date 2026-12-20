@@ -23,6 +23,7 @@ from verity.frontend.ast import (
     ReturnStatement,
     StringLiteral,
     UnaryExpression,
+    WhileStatement,
     module_from_ast,
 )
 from verity.frontend.semantic import analyze_ast
@@ -39,6 +40,7 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Return,
     IRV03Unary,
+    IRV03While,
     IRV03Variable,
     validate_body_module,
 )
@@ -185,6 +187,20 @@ class _FunctionLowerer:
                         f"assignment to '{statement.name}' has a mismatched type"
                     )
                 lowered.append(IRV03Assign(local.symbol, value, statement.span))
+            elif isinstance(statement, WhileStatement):
+                condition, condition_type = self.expression(statement.condition)
+                if condition_type != BOOL:
+                    raise IRV03LoweringError("loop condition must have type Bool")
+                invariants = []
+                for invariant in statement.invariants:
+                    lowered_invariant, invariant_type = self.expression(invariant)
+                    if invariant_type != BOOL:
+                        raise IRV03LoweringError("loop invariant must have type Bool")
+                    invariants.append(lowered_invariant)
+                self.scopes.append({})
+                loop_body = self.statements(statement.body)
+                self.scopes.pop()
+                lowered.append(IRV03While(condition, tuple(invariants), loop_body, statement.span))
             elif isinstance(statement, ReturnStatement):
                 if statement.value is None:
                     raise IRV03LoweringError("bare return is not representable in typed IR v0.3")
@@ -228,7 +244,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, loops, assertions, and matches
+    types, effects, calls, assertions and matches
     are rejected by this deliberately narrow integration boundary.
     """
     semantic = analyze_ast(root)
