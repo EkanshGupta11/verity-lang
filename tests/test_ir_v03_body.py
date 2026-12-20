@@ -1,4 +1,5 @@
-from __future__ import annotations  # noqa: I001
+# ruff: noqa: I001
+from __future__ import annotations
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
