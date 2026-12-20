@@ -61,10 +61,7 @@ def _calls_in_expression(expression: IRV03Expression) -> set[FunctionId]:
             found.update(_calls_in_expression(argument))
     elif isinstance(expression, IRV03Unary):
         found.update(_calls_in_expression(expression.operand))
-    elif isinstance(expression, IRV03Binary):
-        found.update(_calls_in_expression(expression.left))
-        found.update(_calls_in_expression(expression.right))
-    elif isinstance(expression, IRV03Compare):
+    elif isinstance(expression, (IRV03Binary, IRV03Compare)):
         found.update(_calls_in_expression(expression.left))
         found.update(_calls_in_expression(expression.right))
     elif isinstance(expression, IRV03RefinementCheck):
