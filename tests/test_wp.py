@@ -99,9 +99,10 @@ def test_loop_without_invariant_is_incomplete_not_a_proof() -> None:
         """module unbounded
 
 fn spin(value: Int) -> Int:
-    while value > 0:
-        value = value - 1
-    return value
+    var current: Int = value
+    while current > 0:
+        current = current - 1
+    return current
 """
     )
     assert not result.complete
