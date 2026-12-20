@@ -397,6 +397,96 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
     )
 
 
+
+@dataclass(frozen=True, slots=True)
+class TypeReference:
+    """A source-level named type with recursively nested type arguments."""
+
+    name: str
+    arguments: tuple[TypeReference, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class ConstructorField:
+    name: str
+    type: TypeReference
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class VariantConstructor:
+    name: str
+    fields: tuple[ConstructorField, ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class AlgebraicTypeDeclaration:
+    name: str
+    type_parameters: tuple[str, ...]
+    variants: tuple[VariantConstructor, ...]
+    span: SourceSpan
+
+
+def _type_reference_from_ast(node: ASTNode) -> TypeReference:
+    if node.kind != "type_ref" or not node.children:
+        raise ValueError("malformed type reference")
+    name_node = node.children[0]
+    name = _name_token(name_node, "type reference")
+    arguments_node = next(
+        (child for child in node.children if child.kind == "type_ref_list"),
+        None,
+    )
+    arguments = (
+        tuple(_type_reference_from_ast(child) for child in arguments_node.children)
+        if arguments_node is not None
+        else ()
+    )
+    return TypeReference(name, arguments, node.span)
+
+
+def algebraic_type_from_ast(node: ASTNode) -> AlgebraicTypeDeclaration:
+    if node.kind != "type_decl" or not node.children:
+        raise ValueError("expected an algebraic type declaration")
+    name = _name_token(node.children[0], "type declaration")
+    parameters_node = next(
+        (child for child in node.children if child.kind == "type_parameters"),
+        None,
+    )
+    parameters = tuple(
+        _name_token(child, "type parameter")
+        for child in parameters_node.children
+    ) if parameters_node is not None else ()
+    variants: list[VariantConstructor] = []
+    for variant_node in node.children:
+        if variant_node.kind != "variant_decl":
+            continue
+        if not variant_node.children:
+            raise ValueError("variant declaration is missing its constructor name")
+        variant_name = _name_token(variant_node.children[0], "variant")
+        fields_node = next(
+            (child for child in variant_node.children if child.kind == "constructor_fields"),
+            None,
+        )
+        fields: list[ConstructorField] = []
+        if fields_node is not None:
+            for field_node in fields_node.children:
+                if field_node.kind != "constructor_field" or len(field_node.children) != 2:
+                    raise ValueError("malformed algebraic constructor field")
+                field_name = _name_token(field_node.children[0], "constructor field")
+                fields.append(
+                    ConstructorField(
+                        field_name,
+                        _type_reference_from_ast(field_node.children[1]),
+                        field_node.span,
+                    )
+                )
+        variants.append(VariantConstructor(variant_name, tuple(fields), variant_node.span))
+    if not variants:
+        raise ValueError("algebraic type must declare at least one variant")
+    return AlgebraicTypeDeclaration(name, parameters, tuple(variants), node.span)
+
 @dataclass(frozen=True, slots=True)
 class ImportDeclaration:
     """Structured, parser-independent view of one module import."""
@@ -413,7 +503,8 @@ class ModuleUnit:
     module_path: tuple[str, ...]
     imports: tuple[ImportDeclaration, ...]
     declarations: tuple[FunctionDeclaration, ...]
-    members: tuple[ImportDeclaration | FunctionDeclaration, ...]
+    type_declarations: tuple[AlgebraicTypeDeclaration, ...]
+    members: tuple[ImportDeclaration | FunctionDeclaration | AlgebraicTypeDeclaration, ...]
     span: SourceSpan
 
 
@@ -447,7 +538,8 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
 
     imports: list[ImportDeclaration] = []
     declarations: list[FunctionDeclaration] = []
-    members: list[ImportDeclaration | FunctionDeclaration] = []
+    type_declarations: list[AlgebraicTypeDeclaration] = []
+    members: list[ImportDeclaration | FunctionDeclaration | AlgebraicTypeDeclaration] = []
     for child in root.children:
         if child.kind == "import_decl":
             path_node = next(
@@ -474,11 +566,16 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
             function = function_from_ast(child)
             declarations.append(function)
             members.append(function)
+        elif child.kind == "type_decl":
+            type_declaration = algebraic_type_from_ast(child)
+            type_declarations.append(type_declaration)
+            members.append(type_declaration)
 
     return ModuleUnit(
         module_path=_qualified_name(module_name),
         imports=tuple(imports),
         declarations=tuple(declarations),
+        type_declarations=tuple(type_declarations),
         members=tuple(members),
         span=root.span,
     )
