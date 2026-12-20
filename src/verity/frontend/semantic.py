@@ -5,7 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from verity.frontend.ast import ASTNode, SourceSpan
+from verity.frontend.ast import (
+    ASTNode,
+    BinaryExpression,
+    BooleanLiteral,
+    ComparisonExpression,
+    Expression,
+    IntegerLiteral,
+    NameExpression,
+    SourceSpan,
+    StringLiteral,
+    UnaryExpression,
+    expression_from_ast,
+)
 
 
 class VerityType(str, Enum):
@@ -82,47 +94,100 @@ class _Analyzer:
         if actual is not None and actual != expected:
             self.error("V1003", f"{context} requires {expected.value}, got {actual.value}", node)
 
-    def expression(self, node: ASTNode) -> VerityType | None:
-        kind = node.kind
-        if kind == "integer":
+    def expect_at(
+        self,
+        actual: VerityType | None,
+        expected: VerityType,
+        span: SourceSpan,
+        context: str,
+    ) -> None:
+        if actual is not None and actual != expected:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1003",
+                    f"{context} requires {expected.value}, got {actual.value}",
+                    span,
+                )
+            )
+
+    def _typed_expression(self, expression: Expression) -> VerityType | None:
+        if isinstance(expression, IntegerLiteral):
             return VerityType.INT
-        if kind == "string":
+        if isinstance(expression, StringLiteral):
             return VerityType.STRING
-        if kind in {"true", "false"}:
+        if isinstance(expression, BooleanLiteral):
             return VerityType.BOOL
-        if kind == "name":
-            token = node.children[0] if node.children else node
-            binding = self.lookup(token.value or "", token)
-            return binding.type if binding else None
-        if kind in {"add", "subtract", "multiply", "floor_divide", "modulo"}:
-            for child in node.children:
-                self.expect(self.expression(child), VerityType.INT, child, "arithmetic")
-            return VerityType.INT
-        if kind == "negate":
-            if node.children:
-                self.expect(self.expression(node.children[0]), VerityType.INT, node.children[0], "unary '-'")
-            return VerityType.INT
-        if kind == "logical_not":
-            if node.children:
-                self.expect(self.expression(node.children[0]), VerityType.BOOL, node.children[0], "'not'")
-            return VerityType.BOOL
-        if kind in {"and_op", "or_op"}:
-            for child in node.children:
-                self.expect(self.expression(child), VerityType.BOOL, child, "boolean operator")
-            return VerityType.BOOL
-        if kind == "compare":
-            if len(node.children) != 3:
-                return None
-            left, operator, right = node.children
-            left_type = self.expression(left)
-            right_type = self.expression(right)
-            op = operator.value or ""
+        if isinstance(expression, NameExpression):
+            for scope in reversed(self.scopes):
+                binding = scope.get(expression.name)
+                if binding is not None:
+                    return binding.type
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1001",
+                    f"undefined name '{expression.name}'",
+                    expression.span,
+                )
+            )
+            return None
+        if isinstance(expression, UnaryExpression):
+            operand_type = self._typed_expression(expression.operand)
+            expected = VerityType.BOOL if expression.operator == "not" else VerityType.INT
+            context = "'not'" if expression.operator == "not" else "unary '-'"
+            self.expect_at(operand_type, expected, expression.operand.span, context)
+            return expected
+        if isinstance(expression, BinaryExpression):
+            expected = (
+                VerityType.BOOL
+                if expression.operator in {"and", "or"}
+                else VerityType.INT
+            )
+            context = "boolean operator" if expected == VerityType.BOOL else "arithmetic"
+            self.expect_at(
+                self._typed_expression(expression.left),
+                expected,
+                expression.left.span,
+                context,
+            )
+            self.expect_at(
+                self._typed_expression(expression.right),
+                expected,
+                expression.right.span,
+                context,
+            )
+            return expected
+        if isinstance(expression, ComparisonExpression):
+            left_type = self._typed_expression(expression.left)
+            right_type = self._typed_expression(expression.right)
             if left_type is not None and right_type is not None and left_type != right_type:
-                self.error("V1004", "comparison operands must have the same type", node)
-            elif op in {"<", "<=", ">", ">="} and left_type not in {None, VerityType.INT, VerityType.STRING}:
-                self.error("V1005", "ordered comparisons require Int or String operands", node)
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1004",
+                        "comparison operands must have the same type",
+                        expression.span,
+                    )
+                )
+            elif (
+                expression.operator in {"<", "<=", ">", ">="}
+                and left_type not in {None, VerityType.INT, VerityType.STRING}
+            ):
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1005",
+                        "ordered comparisons require Int or String operands",
+                        expression.span,
+                    )
+                )
             return VerityType.BOOL
         return None
+
+    def expression(self, node: ASTNode) -> VerityType | None:
+        try:
+            typed = expression_from_ast(node)
+        except ValueError as exc:
+            self.error("V1018", str(exc), node)
+            return None
+        return self._typed_expression(typed)
 
     def suite(self, statements: tuple[ASTNode, ...] | list[ASTNode]) -> bool:
         returns = False
