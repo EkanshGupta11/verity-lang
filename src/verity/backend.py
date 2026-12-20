@@ -102,8 +102,6 @@ class _Emitter:
     ) -> None:
         for node in nodes:
             if isinstance(node, IRBinding):
-                keyword = "var" if node.mutable else "let"
-                del keyword  # Mutability is enforced before lowering; Python uses assignment.
                 self.emit(
                     f"{self._name(node.name)} = {self.expression(node.value)}",
                     depth,
