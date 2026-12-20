@@ -38,7 +38,8 @@ from verity.ir_v03_body import (
     IRV03Variable,
     IRV03While,
     validate_body_module,
-)from verity.types import PrimitiveType, RefinementType, TypeExpr
+)
+from verity.types import PrimitiveType, RefinementType, TypeExpr
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
