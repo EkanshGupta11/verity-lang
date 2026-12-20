@@ -113,7 +113,7 @@ def test_control_flow_join_rejects_branch_dependent_move() -> None:
         left.require_same_state(right, context="if join")
 
 
-def test_control_flow_join_accepts_identical_branch_states() -> None:
+def test_control_flow_join_rejects_branch_local_borrows() -> None:
     ledger = OwnershipLedger()
     owner = ledger.declare("resource")
     left = ledger.fork()
@@ -139,3 +139,12 @@ def test_loop_back_edge_accepts_unchanged_ownership_state() -> None:
     entry.declare("file")
     back_edge = entry.fork()
     OwnershipLedger.require_loop_invariant(entry, back_edge)
+
+
+
+def test_control_flow_join_accepts_unchanged_states() -> None:
+    ledger = OwnershipLedger()
+    ledger.declare("resource")
+    left = ledger.fork()
+    right = ledger.fork()
+    left.require_same_state(right, context="if join")
