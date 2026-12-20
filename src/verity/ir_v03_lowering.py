@@ -468,8 +468,36 @@ class _FunctionLowerer:
             symbol = self.symbol()
             self.scopes[0][parameter.name] = _Local(symbol, value_type, False)
             parameter_symbols.append(symbol)
+        requires = []
+        for clause in self.declaration.requires:
+            lowered_clause, clause_type = self.expression(clause)
+            if clause_type != BOOL:
+                raise IRV03LoweringError("requires clause must have type Bool")
+            requires.append(lowered_clause)
+
+        result_symbol = None
+        ensures = []
+        if self.declaration.ensures:
+            result_symbol = self.symbol()
+            self.scopes.append({
+                "result": _Local(result_symbol, self.result_type, False)
+            })
+            for clause in self.declaration.ensures:
+                lowered_clause, clause_type = self.expression(clause)
+                if clause_type != BOOL:
+                    raise IRV03LoweringError("ensures clause must have type Bool")
+                ensures.append(lowered_clause)
+            self.scopes.pop()
+
         body = self.statements(self.declaration.body)
-        return IRV03FunctionBody(function_id, tuple(parameter_symbols), body)
+        return IRV03FunctionBody(
+            function_id,
+            tuple(parameter_symbols),
+            body,
+            tuple(requires),
+            tuple(ensures),
+            result_symbol,
+        )
 
 
 def lower_ast_v03(root) -> IRV03BodyModule:
@@ -549,10 +577,6 @@ def lower_ast_v03(root) -> IRV03BodyModule:
             if declaration.return_type_reference is not None
             else _PRIMITIVES[declaration.return_type]
         )
-        if declaration.requires or declaration.ensures:
-            raise IRV03LoweringError(
-                f"function '{declaration.name}' has contracts not yet represented in executable IR v0.3"
-            )
         function_id = FunctionId(index)
         headers.append(
             IRFunctionHeaderV03(
