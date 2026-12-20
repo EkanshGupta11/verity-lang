@@ -1,12 +1,16 @@
 # Verification Model v0.1 — Specification and Partial Implementation
 
-This document defines the first proof fragment for Verity. Structural IR validation,
-identity-based expression substitution, and an initial weakest-precondition/VC
-generator are implemented. There is no SMT solver, proof verdict, or proof
-certificate yet; generated Python continues to be marked `UNVERIFIED`.
+This document defines the first proof fragment for Verity. Structural IR
+validation, identity-based expression substitution, definedness-aware
+weakest-precondition generation, a restricted Z3 adapter, counterexample
+extraction, and function-level `VERIFIED` / `FAILED` / `UNKNOWN` reporting
+are implemented for the Int/Bool IR v0.2 subset. Proof certificates and
+independent proof checking are not implemented; generated Python continues to
+be marked `UNVERIFIED`.
 
 The design is deliberately smaller than general-purpose program verification.
-It establishes a sound, testable starting point before solver integration.
+Unsupported theories and incomplete WP fragments remain `UNKNOWN`, never
+successful proofs.
 
 ## 1. Verification claim
 
@@ -48,8 +52,13 @@ Every expression has a definedness predicate `D(e)`:
 
 - literals and resolved variables are defined;
 - unary and ordinary binary operators require their operands to be defined;
-- Boolean formulas require all of their component expressions to be defined;
-- `a // b` and `a % b` additionally require `b != 0`.
+- eager arithmetic and comparison expressions require both operands to be
+  defined;
+- `a and b` requires `D(a)` and `a => D(b)`, matching Python short-circuit
+  evaluation;
+- `a or b` requires `D(a)` and `not a => D(b)`;
+- `a // b` and `a % b` additionally require `b != 0` whenever the operator
+  is evaluated.
 
 Contract and invariant formulas are not assumed total merely because they type
 check. Their definedness is included in the corresponding proof obligations.
@@ -211,11 +220,16 @@ types into uninterpreted values.
 
 Each obligation is a proof query: ask whether its negation is satisfiable.
 
-- `unsat`: that obligation is discharged;
-- `sat`: retain a model as a counterexample and report `FAILED`;
+- `unsat`: that obligation is discharged and reported `VERIFIED`;
+- `sat`: retain a stable, symbol-identified model as a counterexample and
+  report `FAILED`;
 - `unknown`, timeout, resource exhaustion, or solver error: report
   `UNKNOWN`;
 - unsupported syntax, type, or theory: report `UNKNOWN` with a diagnostic.
+
+Reports include source spans, counterexamples, the proof-profile identifier,
+Z3 version, and configured timeout. A missing optional Z3 installation also
+produces `UNKNOWN`.
 
 Function-level verdicts:
 
