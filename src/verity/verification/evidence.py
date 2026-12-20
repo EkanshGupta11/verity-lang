@@ -11,7 +11,6 @@ import json
 import re
 from typing import Any
 
-
 _REQUIRED_KEYS = {
     "schema",
     "schema_version",
