@@ -133,9 +133,9 @@ fn second() -> Int:
 @pytest.mark.parametrize(
     "source",
     [
-        "module sample\\n\\nfn empty() -> Int:\\n",
-        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    if value > 0:\\n    return value\\n",
-        "module sample\\n\\nfn broken(value: Int) -> Int:\\n    while value > 0:\\n    return value\\n",
+        "module sample\n\nfn empty() -> Int:\n",
+        "module sample\n\nfn broken(value: Int) -> Int:\n    if value > 0:\n    return value\n",
+        "module sample\n\nfn broken(value: Int) -> Int:\n    while value > 0:\n    return value\n",
     ],
 )
 def test_rejects_empty_required_suite(source: str) -> None:
@@ -165,7 +165,7 @@ fn invert(value: Bool) -> Bool:
     ["00", "01", "123"],
 )
 def test_integer_literal_lexical_policy(expression: str) -> None:
-    source = f"module numbers\\n\\nfn value() -> Int:\\n    return {expression}\\n"
+    source = f"module numbers\n\nfn value() -> Int:\n    return {expression}\n"
     if expression == "123":
         parse_source(source)
     else:
@@ -175,9 +175,9 @@ def test_integer_literal_lexical_policy(expression: str) -> None:
 
 def test_parser_rejects_chained_comparison() -> None:
     source = (
-        "module comparisons\\n\\n"
-        "fn invalid(a: Int, b: Int, c: Int) -> Bool:\\n"
-        "    return a < b < c\\n"
+        "module comparisons\n\n"
+        "fn invalid(a: Int, b: Int, c: Int) -> Bool:\n"
+        "    return a < b < c\n"
     )
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
