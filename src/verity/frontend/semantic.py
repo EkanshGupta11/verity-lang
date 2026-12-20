@@ -400,9 +400,7 @@ class _Analyzer:
         type_arities: dict[str, int],
     ) -> None:
         primitive_names = {"Int", "Bool", "String"}
-        if reference.name in parameters:
-            expected = 0
-        elif reference.name in primitive_names:
+        if reference.name in parameters or reference.name in primitive_names:
             expected = 0
         else:
             expected = type_arities.get(reference.name)
