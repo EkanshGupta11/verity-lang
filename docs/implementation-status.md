@@ -34,8 +34,13 @@ readiness or a formal soundness proof.
 - Built-in `Option[T]` and `Result[T, E]` constructor metadata.
 - Generic constructor arity and metadata validation, declared type-variable
   validation, free-variable collection, and recursive simultaneous substitution.
-- This API is a type-model foundation; it is not yet wired into source-level
-  declarations, generic function signatures, or refinement proof checking.
+- Generic ADT source declarations now have typed AST nodes for type parameters,
+  variants, named fields, and nested type references. Semantic analysis checks
+  duplicate type/constructor/field names, reserved names, unknown type names,
+  generic type-variable scope, and type-constructor arity, including recursive
+  and mutually recursive ADT references.
+- Generic function signatures, constructor-call expressions, and refinement
+  proof checking are not yet implemented.
 
 ### IR and Python backend
 
