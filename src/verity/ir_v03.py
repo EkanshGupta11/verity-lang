@@ -11,13 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from verity.frontend.ast import SourceSpan
-from verity.ir import IRStatement
 from verity.types import (
     DataConstructorInfo,
     TypeConstructorInfo,
     TypeEnvironment,
-    TypeExpr,
     TypeAlgebraError,
+    TypeExpr,
     validate_type,
 )
 
@@ -93,7 +92,7 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
                 DataConstructorInfo(
                     item.name,
                     item.parent_type,
-                    tuple(),  # field validation is performed below with each header
+                    (),  # field validation is performed below with each header
                 )
                 for item in module.data_constructors
             ),
