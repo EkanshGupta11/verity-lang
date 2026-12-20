@@ -24,7 +24,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Migrate semantic analysis and IR lowering to consume typed declarations/statements rather than generic grammar nodes.
 - [x] Complete typed AST for module/function declarations, parameters, and statements; migrate semantic analysis and IR lowering away from generic grammar-node inspection.
 - [x] Canonical IDE-neutral token model and tokenizer API, reusing the parser's lexer and exposing source spans.
-- [ ] Conformance corpus covering every production and malformed boundary case.
+- [x] Conformance corpus covering every documented production and malformed boundary case.
 
 **Exit gate:** the complete documented front-end grammar has stable typed AST representations, deterministic diagnostics, and conformance coverage; parsing remains IDE-neutral.
 
