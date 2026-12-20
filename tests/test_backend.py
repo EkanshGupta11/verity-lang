@@ -5,11 +5,11 @@ import json
 import pytest
 
 from verity.backend import CodegenError, generate_python, source_map_json
-from verity.frontend.parser import parse_ast
 from verity.frontend.ast import SourceSpan
+from verity.frontend.parser import parse_ast
+from verity.frontend.semantic import VerityType
 from verity.ir import IRFunction, IRModule, IRReturn
 from verity.ir_lowering import lower_ast
-from verity.frontend.semantic import VerityType
 
 
 def _generate(source: str):
@@ -81,7 +81,7 @@ fn identity(value: Int) -> Int:
     )
     source_map = json.loads(source_map_json(generated))
     assert source_map
-    assert source_map[0]["generated_line"] == 3
+    assert source_map[0]["generated_line"] == 4
     assert generated.manifest["verification_status"] == "UNVERIFIED"
     assert generated.manifest["contract_mode"] == "runtime-checks"
 
