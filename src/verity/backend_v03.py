@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import keyword
 import re
-from dataclasses import dataclass
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from verity import __version__
 from verity.backend import GeneratedPython, SourceMapEntry
@@ -20,8 +20,8 @@ from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
     IRV03Binary,
-    IRV03Borrow,
     IRV03Binding,
+    IRV03Borrow,
     IRV03BodyModule,
     IRV03Call,
     IRV03Compare,
@@ -42,7 +42,6 @@ from verity.ir_v03_body import (
     IRV03WildcardPattern,
     validate_body_module,
 )
-from verity import __version__
 
 
 class CodegenV03Error(ValueError):
