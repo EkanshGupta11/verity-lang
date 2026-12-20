@@ -273,7 +273,6 @@ def test_typed_expression_conversion_rejects_non_expression_nodes() -> None:
 def test_module_ast_exposes_typed_function_declarations() -> None:
     from verity.frontend.ast import (
         FunctionDeclaration,
-        ParameterDeclaration,
         ReturnStatement,
         module_from_ast,
     )
