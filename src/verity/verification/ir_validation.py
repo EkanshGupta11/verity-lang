@@ -12,16 +12,15 @@ from dataclasses import dataclass
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
 from verity.ir import (
+    IR_SCHEMA_VERSION,
     IRAssert,
     IRAssignment,
     IRBinary,
     IRBinding,
     IRExpression,
-    IRFunction,
     IRIf,
     IRLiteral,
     IRModule,
-    IRParameter,
     IRResult,
     IRReturn,
     IRStatement,
@@ -29,7 +28,6 @@ from verity.ir import (
     IRVariable,
     IRWhile,
     SymbolId,
-    IR_SCHEMA_VERSION,
 )
 
 
