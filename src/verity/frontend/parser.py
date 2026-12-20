@@ -106,7 +106,22 @@ _NL: /\r?\n[ ]*/
 
 
 class VeritySyntaxError(ValueError):
-    """A source syntax error with a human-readable location."""
+    """A source syntax error with optional one-based source coordinates."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        line: int | None = None,
+        column: int | None = None,
+        end_line: int | None = None,
+        end_column: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.line = line
+        self.column = column
+        self.end_line = end_line
+        self.end_column = end_column
 
 
 @lru_cache(maxsize=1)
@@ -127,8 +142,18 @@ def parse_source(source: str, *, filename: str = "<string>"):
     Raises:
         VeritySyntaxError: if the source does not conform to the current grammar.
     """
-    if re.search(r"(?m)^[ \t]*\t", source):
-        raise VeritySyntaxError(f"{filename}: tabs are not allowed in indentation; use spaces")
+    tab_match = re.search(r"(?m)^[ ]*\\t", source)
+    if tab_match:
+        line = source.count("\\n", 0, tab_match.start()) + 1
+        line_start = source.rfind("\\n", 0, tab_match.start()) + 1
+        column = tab_match.end() - line_start
+        raise VeritySyntaxError(
+            f"{filename}:{line}:{column}: tabs are not allowed in indentation; use spaces",
+            line=line,
+            column=column,
+            end_line=line,
+            end_column=column + 1,
+        )
     try:
         return _parser().parse(source)
     except UnexpectedInput as exc:
@@ -140,7 +165,13 @@ def parse_source(source: str, *, filename: str = "<string>"):
             detail += f"; expected one of: {expected}"
         if context:
             detail += f"\n{context}"
-        raise VeritySyntaxError(detail) from exc
+        raise VeritySyntaxError(
+            detail,
+            line=exc.line,
+            column=exc.column,
+            end_line=exc.line,
+            end_column=exc.column + 1,
+        ) from exc
 
 
 def parse_ast(source: str, *, filename: str = "<string>") -> ASTNode:
