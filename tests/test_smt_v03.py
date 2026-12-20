@@ -373,3 +373,51 @@ fn caller(value: Int) -> Int:
         assert not caller.complete
         assert caller.unsupported
         assert any("IRV03Call" in item for item in caller.unsupported)
+
+
+def test_v03_does_not_trust_a_failed_callee_contract_as_an_axiom() -> None:
+    report = _verify(
+        """module v03_failed_callee
+
+fn helper(value: Int) -> Int:
+    ensures result == value + 1
+    return value
+
+fn caller(value: Int) -> Int:
+    ensures result > value
+    return helper(value)
+"""
+    )
+    helper = next(item for item in report.functions if item.function == "helper")
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert helper.status == "FAILED"
+    assert caller.status == "UNKNOWN"
+    assert report.status == "FAILED"
+
+
+def test_v03_keeps_recursive_and_mutually_recursive_calls_unknown() -> None:
+    recursive = _verify(
+        """module v03_recursive
+
+fn countdown(value: Int) -> Int:
+    requires value >= 0
+    ensures result >= 0
+    if value == 0:
+        return 0
+    else:
+        return countdown(value - 1)
+"""
+    )
+    mutual = _verify(
+        """module v03_mutual
+
+fn left(value: Int) -> Int:
+    return right(value)
+
+fn right(value: Int) -> Int:
+    return left(value)
+"""
+    )
+    for report in (recursive, mutual):
+        assert report.status == "UNKNOWN"
+        assert all(item.status == "UNKNOWN" for item in report.functions)
