@@ -256,6 +256,24 @@ class _Validator:
                 self.flow(node.body)
         return returns
 
+    def pure_expression(self, node: IRExpression) -> bool:
+        """Accept only the verifier's closed, side-effect-free expression fragment.
+
+        Unknown nodes are impure by default. This is deliberately independent
+        of source semantic analysis so a future effectful IR node cannot enter
+        a contract merely because the front end forgot to reject it.
+        """
+        if isinstance(node, (IRLiteral, IRVariable, IRResult)):
+            return True
+        if isinstance(node, IRUnary):
+            return self.pure_expression(node.operand)
+        if isinstance(node, IRBinary):
+            return (
+                self.pure_expression(node.left)
+                and self.pure_expression(node.right)
+            )
+        return False
+
     def validate(self, module: IRModule) -> tuple[IRValidationDiagnostic, ...]:
         self.span(module.span)
         if module.schema_version != IR_SCHEMA_VERSION:
@@ -285,12 +303,24 @@ class _Validator:
                 )
                 if actual is not None and actual != VerityType.BOOL:
                     self.error("V2032", "precondition is not Bool", clause.span)
+                if not self.pure_expression(clause):
+                    self.error(
+                        "V2036",
+                        "precondition contains an unsupported or effectful expression",
+                        clause.span,
+                    )
             for clause in function.ensures:
                 actual = self.expression(
                     clause, scopes, function.return_type, allow_result=True
                 )
                 if actual is not None and actual != VerityType.BOOL:
                     self.error("V2033", "postcondition is not Bool", clause.span)
+                if not self.pure_expression(clause):
+                    self.error(
+                        "V2037",
+                        "postcondition contains an unsupported or effectful expression",
+                        clause.span,
+                    )
             self.statements(function.body, scopes, function.return_type)
             if not self.flow(function.body):
                 self.error(
