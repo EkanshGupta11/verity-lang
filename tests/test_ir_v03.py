@@ -13,7 +13,7 @@ from verity.ir_v03 import (
     serialize_module_v03,
     validate_module_v03,
 )
-from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
+from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable  # noqa: I001
 
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
