@@ -396,7 +396,7 @@ def test_malformed_in_memory_body_shapes_fail_closed(module) -> None:
     ("binder_type", "expected_codes"),
     [
         (STRING, set()),
-        (INT, {"V3135"}),
+        (INT, {"V3126", "V3135"}),
     ],
 )
 def test_generic_adt_pattern_binders_use_instantiated_field_types(
