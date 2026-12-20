@@ -8,6 +8,7 @@ from verity.ir_v03_body import (
     IRV03Assign,
     IRV03Binary,
     IRV03Binding,
+    IRV03Call,
     IRV03Compare,
     IRV03If,
     IRV03Return,
@@ -210,3 +211,31 @@ fn require_positive(value: Int) -> Int:
     assert validate_body_module(module) == ()
     assertion = module.bodies[0].body[0]
     assert isinstance(assertion, IRV03Assert)
+
+
+
+def test_lowers_direct_function_calls_across_declaration_order() -> None:
+    source = """module calls
+
+fn main(value: Int) -> Int:
+    return increment(value)
+
+fn increment(value: Int) -> Int:
+    return value + 1
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    call = module.bodies[0].body[0].value
+    assert isinstance(call, IRV03Call)
+    assert call.function_id == module.declarations.functions[1].function_id
+    assert call.arguments
+
+
+def test_rejects_calls_to_unknown_or_unsupported_targets() -> None:
+    source = """module calls
+
+fn main(value: Int) -> Int:
+    return external(value)
+"""
+    with pytest.raises(IRV03LoweringError, match="V1024|unknown function|not a supported"):
+        lower_ast_v03(parse_ast(source))
