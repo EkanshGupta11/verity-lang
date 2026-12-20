@@ -14,6 +14,7 @@ from verity.ir_v03_body import (
     IRV03FunctionBody,
     IRV03Literal,
     IRV03Move,
+    IRV03Move,
     IRV03Return,
     IRV03Variable,
 )
@@ -101,13 +102,10 @@ def test_rejects_contract_expression_outside_supported_fragment() -> None:
     module, _ = _module()
     header = module.declarations.functions[0]
     body = module.bodies[0]
-    unsupported_call = IRV03Call(
-        FunctionId(10), (), (IRV03Literal(2, INT, SPAN),),
-        INT, frozenset(), SPAN
-    )
+    unsupported_move = IRV03Move(SymbolId(1), INT, SPAN)
     changed_body = replace(
         body,
-        requires=(IRV03Compare(">", unsupported_call, IRV03Literal(0, INT, SPAN), SPAN),),
+        requires=(IRV03Compare(">", unsupported_move, IRV03Literal(0, INT, SPAN), SPAN),),
     )
     changed_module = replace(module, bodies=(changed_body,))
     call = IRV03Call(
