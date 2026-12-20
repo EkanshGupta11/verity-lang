@@ -251,6 +251,12 @@ class AssignmentStatement:
 
 
 @dataclass(frozen=True, slots=True)
+class ExpressionStatement:
+    expression: Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class ReturnStatement:
     value: Expression | None
     span: SourceSpan
@@ -392,6 +398,8 @@ def statement_from_ast(node: ASTNode) -> Statement:
             node.span,
             type_reference,
         )
+    if node.kind == "expression_stmt" and len(node.children) == 1:
+        return ExpressionStatement(expression_from_ast(node.children[0]), node.span)
     if node.kind == "assignment" and len(node.children) == 2:
         name, value = node.children
         return AssignmentStatement(
