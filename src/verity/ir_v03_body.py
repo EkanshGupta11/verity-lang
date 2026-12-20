@@ -394,9 +394,17 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
             body_defined_symbols: set[SymbolId] = defined_symbols,
-        ) -> None:
+        ) -> bool:
             visible = set(inherited)
+            terminated = False
             for statement in statements:
+                if terminated:
+                    diagnostics.append(
+                        IRV03BodyDiagnostic(
+                            "V3138", "unreachable statement after a guaranteed return",
+                            statement.span,
+                        )
+                    )
                 if isinstance(statement, IRV03Binding):
                     validate_structural_type(statement.type, body_type_variables, statement.span)
                     actual = expression_type(statement.value, visible)
@@ -417,6 +425,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3133", current_function.result_type, actual, statement.span)
+                    terminated = True
                 elif isinstance(statement, IRV03If):
                     condition_type = expression_type(statement.condition, visible)
                     if condition_type is not None:
@@ -425,8 +434,10 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             statement.condition.span,
                         )
                     # Each branch receives an independent lexical/type scope.
-                    check_statements(statement.then_body, set(visible))
-                    check_statements(statement.else_body, set(visible))
+                    then_returns = check_statements(statement.then_body, set(visible))
+                    else_returns = check_statements(statement.else_body, set(visible))
+                    if then_returns and else_returns:
+                        terminated = True
                 elif isinstance(statement, IRV03Match):
                     subject_type = expression_type(statement.subject, visible)
                     seen: set[ConstructorId] = set()
@@ -445,6 +456,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             substitutions = dict(
                                 zip(parent_info.type_parameters, subject_type.arguments)
                             )
+                    case_returns: list[bool] = []
                     for case in statement.cases:
                         local_scope = set(visible)
                         if wildcard_seen:
@@ -513,7 +525,12 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                         body_defined_symbols.add(symbol_id)
                                         local_scope.add(symbol_id)
                                         body_symbol_types[symbol_id] = expected_binder
-                        check_statements(case.body, local_scope)
+                        case_returns.append(check_statements(case.body, local_scope))
+                    match_exhaustive = wildcard_seen or (
+                        bool(expected_tags) and seen == expected_tags
+                    )
+                    if match_exhaustive and case_returns and all(case_returns):
+                        terminated = True
                     if expected_tags and not wildcard_seen and seen != expected_tags:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
@@ -521,8 +538,15 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                 statement.span,
                             )
                         )
+            return terminated
 
-        check_statements(body.body, set(body.parameter_symbols))
+        if not check_statements(body.body, set(body.parameter_symbols)):
+            diagnostics.append(
+                IRV03BodyDiagnostic(
+                    "V3139", "function body does not return on every control-flow path",
+                    function.span,
+                )
+            )
     return tuple(diagnostics)
 
 
