@@ -862,6 +862,7 @@ def generate_weakest_preconditions_v03(
     body: IRV03FunctionBody,
     *,
     verified_callees: frozenset = frozenset(),
+    header_override: IRFunctionHeaderV03 | None = None,
 ) -> V03WeakestPreconditionResult:
     """Generate VCs for one validated v0.3 body; unsupported constructs are UNKNOWN."""
     diagnostics = validate_body_module(module)
