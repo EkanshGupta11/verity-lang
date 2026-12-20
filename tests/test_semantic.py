@@ -185,3 +185,59 @@ fn broken() -> Int:
     codes = {item.code for item in result.diagnostics}
     assert "V1001" in codes
     assert "V1009" not in codes
+
+
+
+def test_rejects_duplicate_import_aliases() -> None:
+    result = _analyze(
+        """module sample
+import alpha.tools as shared
+import beta.tools as shared
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1017" for item in result.diagnostics)
+
+
+def test_rejects_import_alias_collision_with_function() -> None:
+    result = _analyze(
+        """module sample
+import helpers.math as calculate
+
+fn calculate(value: Int) -> Int:
+    return value
+"""
+    )
+    conflicts = [item for item in result.diagnostics if item.code == "V1017"]
+    assert len(conflicts) == 1
+    assert "calculate" in conflicts[0].message
+
+
+def test_default_import_binding_uses_final_path_component() -> None:
+    result = _analyze(
+        """module sample
+import alpha.tools
+import beta.tools
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    conflicts = [item for item in result.diagnostics if item.code == "V1017"]
+    assert len(conflicts) == 1
+    assert "tools" in conflicts[0].message
+
+
+def test_allows_same_imported_module_under_distinct_aliases() -> None:
+    result = _analyze(
+        """module sample
+import alpha.tools as first
+import alpha.tools as second
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert not any(item.code == "V1017" for item in result.diagnostics)
