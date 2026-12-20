@@ -84,3 +84,102 @@ fn add(value: Int) -> Int:
     assert function.span.start_line == 3
     assert parameter_name.span.start_line == 3
     assert function.span.start_offset < function.span.end_offset
+
+
+from verity.frontend.semantic import analyze_ast
+
+
+def _analyze(source: str):
+    return analyze_ast(parse_ast(source, filename="test.vpy"))
+
+
+def test_semantics_accepts_well_typed_function_and_result_contract() -> None:
+    result = _analyze(
+        """module sample
+
+fn increment(value: Int) -> Int:
+    requires value >= 0
+    ensures result > value
+    return value + 1
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_semantics_rejects_undefined_names() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    return missing + value
+"""
+    )
+    assert any(item.code == "V1001" for item in result.diagnostics)
+
+
+def test_semantics_rejects_type_mismatch_and_immutable_assignment() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    let fixed: Int = value
+    fixed = 2
+    let invalid: Bool = 42
+    return fixed
+"""
+    )
+    codes = {item.code for item in result.diagnostics}
+    assert "V1006" in codes
+    assert "V1007" in codes
+
+
+def test_semantics_checks_boolean_conditions_and_loop_invariants() -> None:
+    result = _analyze(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    if value:
+        assert value
+    while value:
+        invariant value
+        value = value - 1
+    return value
+"""
+    )
+    assert sum(item.code == "V1003" for item in result.diagnostics) >= 3
+
+
+def test_semantics_requires_all_if_branches_to_return() -> None:
+    accepted = _analyze(
+        """module sample
+
+fn choose(flag: Bool) -> Int:
+    if flag:
+        return 1
+    else:
+        return 2
+"""
+    )
+    rejected = _analyze(
+        """module sample
+
+fn choose(flag: Bool) -> Int:
+    if flag:
+        return 1
+    return 2
+"""
+    )
+    assert accepted.ok, accepted.diagnostics
+    assert rejected.ok, rejected.diagnostics
+
+
+def test_semantics_rejects_missing_return_path() -> None:
+    result = _analyze(
+        """module sample
+
+fn maybe(flag: Bool) -> Int:
+    if flag:
+        return 1
+"""
+    )
+    assert any(item.code == "V1012" for item in result.diagnostics)
