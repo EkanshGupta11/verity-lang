@@ -235,7 +235,8 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                 )
             )
         quantified = frozenset(function.type_parameters)
-        symbol_types: dict[SymbolId, TypeExpr] = {}\n        defined_symbols = set(body.parameter_symbols)
+        symbol_types: dict[SymbolId, TypeExpr] = {}
+        defined_symbols = set(body.parameter_symbols)
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
 
