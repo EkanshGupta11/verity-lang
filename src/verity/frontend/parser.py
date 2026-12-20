@@ -63,6 +63,7 @@ ensures_clause: "ensures" expression _NL
           | assert_stmt
           | if_stmt
           | while_stmt
+          | match_stmt
 
 let_stmt: "let" NAME [":" type_ref] "=" expression _NL
 var_stmt: "var" NAME [":" type_ref] "=" expression _NL
@@ -75,6 +76,11 @@ else_clause: "else" ":" _NL _INDENT statement+ _DEDENT
 
 while_stmt: "while" expression ":" _NL _INDENT invariant_clause* statement+ _DEDENT
 invariant_clause: "invariant" expression _NL
+
+match_stmt: "match" expression ":" _NL _INDENT match_case+ _DEDENT
+match_case: "case" pattern ":" _NL _INDENT statement+ _DEDENT
+?pattern: NAME ["(" [pattern_bindings] ")"] -> constructor_pattern
+pattern_bindings: NAME ("," NAME)*
 
 ?expression: disjunction
 ?disjunction: conjunction
