@@ -16,21 +16,30 @@ from verity.frontend.ast import (
     BooleanLiteral,
     CallExpression,
     ComparisonExpression,
+    ConstructorPattern,
     FunctionDeclaration,
     IfStatement,
     IntegerLiteral,
     LetStatement,
+    MatchStatement,
     ModuleUnit,
     NameExpression,
     ReturnStatement,
     StringLiteral,
     UnaryExpression,
     WhileStatement,
+    WildcardPattern,
     module_from_ast,
 )
 from verity.frontend.semantic import analyze_ast
 from verity.ir import SymbolId
-from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03 import (
+    ConstructorId,
+    FunctionId,
+    IRConstructorHeaderV03,
+    IRFunctionHeaderV03,
+    IRModuleV03,
+)
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
@@ -38,17 +47,34 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03Call,
+    IRV03Constructor,
+    IRV03ConstructorPattern,
     IRV03Compare,
     IRV03FunctionBody,
     IRV03If,
     IRV03Literal,
+    IRV03Match,
+    IRV03MatchCase,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
+    IRV03WildcardPattern,
     IRV03While,
     validate_body_module,
 )
-from verity.types import BOOL, INT, STRING, TypeExpr
+from verity.types import (
+    BOOL,
+    INT,
+    STRING,
+    AppliedType,
+    PrimitiveType,
+    TypeAlgebraError,
+    TypeConstructorInfo,
+    TypeExpr,
+    TypeVariable,
+    substitute_type,
+    unify_types,
+)
 
 
 class IRV03LoweringError(ValueError):
