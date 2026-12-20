@@ -261,13 +261,15 @@ def _name_token(node: ASTNode, context: str) -> str:
 
 
 def _type_name(node: ASTNode) -> str:
-    if node.kind != "type_name" or len(node.children) != 1:
-        raise ValueError("malformed type annotation")
     names = {
         "int_type": "Int",
         "bool_type": "Bool",
         "string_type": "String",
     }
+    if node.kind in names:
+        return names[node.kind]
+    if node.kind != "type_name" or len(node.children) != 1:
+        raise ValueError("malformed type annotation")
     try:
         return names[node.children[0].kind]
     except KeyError as exc:
@@ -357,7 +359,11 @@ def function_from_ast(node: ASTNode) -> FunctionDeclaration:
             )
 
     return_type_node = next(
-        (child for child in node.children if child.kind == "type_name"),
+        (
+            child for child in node.children
+            if child.kind == "type_name"
+            or child.kind in {"int_type", "bool_type", "string_type"}
+        ),
         None,
     )
     if return_type_node is None:
