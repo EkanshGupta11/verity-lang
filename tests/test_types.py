@@ -144,8 +144,8 @@ def test_type_environment_rejects_duplicate_constructor_names() -> None:
     with pytest.raises(TypeAlgebraError, match="must be unique"):
         TypeEnvironment(
             constructors=(
-                TypeConstructorInfo("Pair", 2),
-                TypeConstructorInfo("Pair", 2),
+                TypeConstructorInfo("Pair", 2, ("A", "B")),
+                TypeConstructorInfo("Pair", 2, ("A", "B")),
             )
         )
 
@@ -224,3 +224,39 @@ def test_adt_environment_rejects_unknown_parent_and_field_types() -> None:
 def test_adt_environment_rejects_builtin_constructor_shadowing() -> None:
     with pytest.raises(TypeAlgebraError, match="cannot be redeclared"):
         TypeEnvironment(constructors=(TypeConstructorInfo("Option", 1, ("T",)),))
+
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("None", FunctionType((), AppliedType("Option", (TypeVariable("T"),)))),
+        (
+            "Some",
+            FunctionType(
+                (TypeVariable("T"),), AppliedType("Option", (TypeVariable("T"),))
+            ),
+        ),
+        (
+            "Ok",
+            FunctionType(
+                (TypeVariable("T"),),
+                AppliedType("Result", (TypeVariable("T"), TypeVariable("E"))),
+            ),
+        ),
+        (
+            "Err",
+            FunctionType(
+                (TypeVariable("E"),),
+                AppliedType("Result", (TypeVariable("T"), TypeVariable("E"))),
+            ),
+        ),
+    ],
+)
+def test_builtin_option_and_result_constructor_signatures(name, expected) -> None:
+    assert TypeEnvironment().constructor_signature(name) == expected
+
+
+def test_type_environment_requires_named_generic_parameters() -> None:
+    with pytest.raises(TypeAlgebraError, match="parameter count must match"):
+        TypeEnvironment(constructors=(TypeConstructorInfo("Pair", 2),))
