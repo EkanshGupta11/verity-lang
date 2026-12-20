@@ -183,6 +183,215 @@ def expression_from_ast(node: ASTNode) -> Expression:
 
 
 @dataclass(frozen=True, slots=True)
+class ParameterDeclaration:
+    name: str
+    type_name: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class LetStatement:
+    name: str
+    type_name: str
+    value: Expression
+    mutable: bool
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class AssignmentStatement:
+    name: str
+    value: Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class ReturnStatement:
+    value: Expression | None
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class AssertStatement:
+    condition: Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class IfStatement:
+    condition: Expression
+    then_body: tuple["Statement", ...]
+    else_body: tuple["Statement", ...]
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class WhileStatement:
+    condition: Expression
+    invariants: tuple[Expression, ...]
+    body: tuple["Statement", ...]
+    span: SourceSpan
+
+
+Statement = (
+    LetStatement
+    | AssignmentStatement
+    | ReturnStatement
+    | AssertStatement
+    | IfStatement
+    | WhileStatement
+)
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionDeclaration:
+    name: str
+    parameters: tuple[ParameterDeclaration, ...]
+    return_type: str
+    requires: tuple[Expression, ...]
+    ensures: tuple[Expression, ...]
+    body: tuple[Statement, ...]
+    span: SourceSpan
+
+
+def _name_token(node: ASTNode, context: str) -> str:
+    if node.kind != "token:NAME" or node.value is None:
+        raise ValueError(f"{context} is missing a valid identifier")
+    return node.value
+
+
+def _type_name(node: ASTNode) -> str:
+    if node.kind != "type_name" or len(node.children) != 1:
+        raise ValueError("malformed type annotation")
+    names = {
+        "int_type": "Int",
+        "bool_type": "Bool",
+        "string_type": "String",
+    }
+    try:
+        return names[node.children[0].kind]
+    except KeyError as exc:
+        raise ValueError("unsupported type annotation") from exc
+
+
+def statement_from_ast(node: ASTNode) -> Statement:
+    """Convert a grammar statement into its immutable typed AST form."""
+    if node.kind in {"let_stmt", "var_stmt"} and len(node.children) == 3:
+        name, type_node, value = node.children
+        return LetStatement(
+            _name_token(name, "binding"),
+            _type_name(type_node),
+            expression_from_ast(value),
+            node.kind == "var_stmt",
+            node.span,
+        )
+    if node.kind == "assignment" and len(node.children) == 2:
+        name, value = node.children
+        return AssignmentStatement(
+            _name_token(name, "assignment target"),
+            expression_from_ast(value),
+            node.span,
+        )
+    if node.kind == "return_stmt":
+        if len(node.children) > 1:
+            raise ValueError("malformed return statement")
+        return ReturnStatement(
+            expression_from_ast(node.children[0]) if node.children else None,
+            node.span,
+        )
+    if node.kind == "assert_stmt" and len(node.children) == 1:
+        return AssertStatement(expression_from_ast(node.children[0]), node.span)
+    if node.kind == "if_stmt" and node.children:
+        condition = expression_from_ast(node.children[0])
+        else_node = next(
+            (child for child in node.children[1:] if child.kind == "else_clause"),
+            None,
+        )
+        then_nodes = tuple(
+            child for child in node.children[1:] if child.kind != "else_clause"
+        )
+        return IfStatement(
+            condition,
+            tuple(statement_from_ast(child) for child in then_nodes),
+            tuple(statement_from_ast(child) for child in else_node.children)
+            if else_node else (),
+            node.span,
+        )
+    if node.kind == "while_stmt" and node.children:
+        condition = expression_from_ast(node.children[0])
+        invariants = tuple(
+            expression_from_ast(child.children[0])
+            for child in node.children[1:]
+            if child.kind == "invariant_clause" and len(child.children) == 1
+        )
+        body = tuple(
+            statement_from_ast(child)
+            for child in node.children[1:]
+            if child.kind != "invariant_clause"
+        )
+        return WhileStatement(condition, invariants, body, node.span)
+    raise ValueError(f"unsupported or malformed statement node: {node.kind}")
+
+
+def function_from_ast(node: ASTNode) -> FunctionDeclaration:
+    """Convert a grammar function declaration to a typed declaration node."""
+    if node.kind != "function_decl" or not node.children:
+        raise ValueError("expected a function declaration")
+    name = _name_token(node.children[0], "function declaration")
+    parameters_node = next(
+        (child for child in node.children if child.kind == "parameters"),
+        None,
+    )
+    parameters: list[ParameterDeclaration] = []
+    if parameters_node is not None:
+        for parameter in parameters_node.children:
+            if parameter.kind != "parameter" or len(parameter.children) != 2:
+                raise ValueError("malformed function parameter")
+            parameter_name, parameter_type = parameter.children
+            parameters.append(
+                ParameterDeclaration(
+                    _name_token(parameter_name, "parameter"),
+                    _type_name(parameter_type),
+                    parameter.span,
+                )
+            )
+
+    return_type_node = next(
+        (child for child in node.children if child.kind == "type_name"),
+        None,
+    )
+    if return_type_node is None:
+        raise ValueError("function declaration is missing its return type")
+    return_type = _type_name(return_type_node)
+    return_type_index = node.children.index(return_type_node)
+    body_nodes = node.children[return_type_index + 1:]
+    requires = tuple(
+        expression_from_ast(child.children[0])
+        for child in body_nodes
+        if child.kind == "requires_clause" and len(child.children) == 1
+    )
+    ensures = tuple(
+        expression_from_ast(child.children[0])
+        for child in body_nodes
+        if child.kind == "ensures_clause" and len(child.children) == 1
+    )
+    body = tuple(
+        statement_from_ast(child)
+        for child in body_nodes
+        if child.kind not in {"requires_clause", "ensures_clause"}
+    )
+    return FunctionDeclaration(
+        name,
+        tuple(parameters),
+        return_type,
+        requires,
+        ensures,
+        body,
+        node.span,
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class ImportDeclaration:
     """Structured, parser-independent view of one module import."""
 
@@ -202,7 +411,7 @@ class ModuleUnit:
 
     module_path: tuple[str, ...]
     imports: tuple[ImportDeclaration, ...]
-    declarations: tuple[ASTNode, ...]
+    declarations: tuple[FunctionDeclaration, ...]
     span: SourceSpan
 
 
@@ -235,7 +444,7 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
         raise ValueError("module declaration is missing its qualified name")
 
     imports: list[ImportDeclaration] = []
-    declarations: list[ASTNode] = []
+    declarations: list[FunctionDeclaration] = []
     for child in root.children:
         if child.kind == "import_decl":
             path_node = next(
@@ -259,7 +468,7 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
                 )
             )
         elif child.kind == "function_decl":
-            declarations.append(child)
+            declarations.append(function_from_ast(child))
 
     return ModuleUnit(
         module_path=_qualified_name(module_name),
