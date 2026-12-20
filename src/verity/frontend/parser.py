@@ -44,7 +44,8 @@ type_parameters: "[" NAME ("," NAME)* "]"
 variant_decl: NAME ["(" constructor_fields ")"]
 constructor_fields: constructor_field ("," constructor_field)*
 constructor_field: NAME ":" type_ref
-type_ref: NAME ["[" type_ref_list "]"]
+type_ref: NAME ["[" type_ref_list "]"] [refinement_clause]
+refinement_clause: "where" expression
 type_ref_list: type_ref ("," type_ref)*
 
 arguments: expression ("," expression)*
