@@ -143,13 +143,19 @@ degrades to `Any` or unchecked Python behavior.
 
 **Priority: Very High**
 
+The hosted Python backend remains the initial execution target. A native hosted
+backend and explicit target capability profiles are required before any
+freestanding or operating-system claim; see the [AI-first and systems-language
+direction](architecture/ai-first-and-systems-language-direction.md).
+
 - [ ] Complete code generation for the supported language and typed IR.
 - [ ] Reliable source maps, runtime error reporting, and .vpy-mapped stack traces.
 - [ ] Dependency resolution and build graph.
 - [ ] Content-addressed build caching and incremental compilation.
 - [ ] Reproducible builds and deterministic compiler artifacts.
 - [ ] Semantics-preserving compiler optimization.
-- [ ] Translation validation between Verity IR and generated Python.
+- [ ] Native hosted backend with explicit target triples and runtime profiles.
+- [ ] Translation validation between Verity IR and generated Python and native output.
 - [ ] Differential runtime tests against reference semantics.
 - [ ] Explicit unsupported-feature errors; no silent lowering or semantic erasure.
 
@@ -159,11 +165,19 @@ degrades to `Any` or unchecked Python behavior.
 
 **Priority: Very High**
 
+This milestone also establishes the stable machine interface needed by AI
+coding agents: deterministic project context, versioned schemas, capability
+discovery, and structured tool results. See the [AI-first and systems-language
+direction](architecture/ai-first-and-systems-language-direction.md).
+
 - [ ] Standalone Language Server Protocol implementation.
 - [ ] Diagnostics, completion, hover documentation, go-to-definition, and find-references.
 - [ ] Verification diagnostics and proof-status integration.
 - [ ] Formatter and syntax-highlighting grammar, including TextMate grammar.
 - [ ] Refactoring support.
+- [ ] Machine-readable project manifest and capability/profile query.
+- [ ] Bounded project-context export that respects ignore rules and secret boundaries.
+- [ ] Stable compiler-driver interface for build, test, inspect, and verify.
 - [ ] Debugger and build/test integration.
 - [ ] Editor-neutral protocol and CLI tests.
 
@@ -200,6 +214,31 @@ degrades to `Any` or unchecked Python behavior.
 - [ ] Security properties and verification assumptions documented for sensitive APIs.
 
 **Exit gate:** core libraries have stable typed interfaces, documented security properties, and reproducible dependency management.
+
+
+## M11 — Native systems and operating-system development
+
+**Priority: Long-term; dependent on M4–M6 foundations**
+
+This is a distinct target track, not an extension of Python code generation.
+The requirements and staged OS path are specified in the [AI-first and
+systems-language direction](architecture/ai-first-and-systems-language-direction.md).
+
+- [ ] Explicit data layout, representation, and stable ABI rules.
+- [ ] Raw-pointer and unsafe capabilities with auditable safe/unsafe boundaries.
+- [ ] Explicit allocators, deallocation, and no-runtime/no-allocator profiles.
+- [ ] Atomics, memory ordering, concurrency, and documented memory model.
+- [ ] Native cross-compilation, linker integration, object formats, and debug info.
+- [ ] C ABI interoperability for firmware, bootloaders, kernels, and drivers.
+- [ ] Freestanding runtime and deterministic startup with no Python dependency.
+- [ ] Volatile/MMIO/DMA and interrupt abstractions with strict unsafe contracts.
+- [ ] QEMU and hardware-backed regression tests.
+- [ ] Bare-metal examples before attempting an experimental Verity kernel.
+
+**Exit gate:** a documented native target can build and execute freestanding
+programs under an emulator with reproducible artifacts, explicit runtime
+assumptions, and tested memory/ABI behavior. OS-kernel suitability is a
+separate claim and requires kernel-level evidence.
 
 ## M10 — Documentation and release engineering
 
