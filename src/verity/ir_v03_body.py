@@ -105,6 +105,13 @@ class IRV03Binding:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03Assign:
+    symbol_id: SymbolId
+    value: IRV03Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Return:
     value: IRV03Expression
     span: SourceSpan
@@ -148,7 +155,7 @@ class IRV03Match:
 
 
 IRV03Statement: TypeAlias = (
-    IRV03Binding | IRV03Return | IRV03If | IRV03Match
+    IRV03Binding | IRV03Assign | IRV03Return | IRV03If | IRV03Match
 )
 
 
@@ -267,14 +274,17 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             )
         quantified = frozenset(function.type_parameters)
         symbol_types: dict[SymbolId, TypeExpr] = {}
+        symbol_mutability: dict[SymbolId, bool] = {}
         defined_symbols = set(body.parameter_symbols)
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
+            symbol_mutability[symbol] = False
 
         def expression_type(
             expr: IRV03Expression,
             visible: set[SymbolId],
             body_symbol_types: dict[SymbolId, TypeExpr] = symbol_types,
+            body_symbol_mutability: dict[SymbolId, bool] = symbol_mutability,
             body_type_variables: frozenset[str] = quantified,
             current_function: object = function,
         ) -> TypeExpr | None:
@@ -508,6 +518,21 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         body_defined_symbols.add(statement.symbol_id)
                         visible.add(statement.symbol_id)
                         body_symbol_types[statement.symbol_id] = statement.type
+                        body_symbol_mutability[statement.symbol_id] = statement.mutable
+                elif isinstance(statement, IRV03Assign):
+                    if statement.symbol_id not in visible:
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3150", "assignment targets an identity outside its lexical scope",
+                            statement.span,
+                        ))
+                    elif not body_symbol_mutability.get(statement.symbol_id, False):
+                        diagnostics.append(IRV03BodyDiagnostic(
+                            "V3151", "assignment targets an immutable binding", statement.span,
+                        ))
+                    actual = expression_type(statement.value, visible)
+                    expected = body_symbol_types.get(statement.symbol_id)
+                    if actual is not None and expected is not None:
+                        report_type_error("V3152", expected, actual, statement.span)
                 elif isinstance(statement, IRV03Return):
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
@@ -762,6 +787,11 @@ def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
             "type": type_to_data(statement.type), "mutable": statement.mutable,
             "value": _body_expression_to_data(statement.value), "span": span,
         }
+    if isinstance(statement, IRV03Assign):
+        return {
+            "kind": "assign", "symbol_id": statement.symbol_id.value,
+            "value": _body_expression_to_data(statement.value), "span": span,
+        }
     if isinstance(statement, IRV03Return):
         return {"kind": "return", "value": _body_expression_to_data(statement.value), "span": span}
     if isinstance(statement, IRV03If):
@@ -950,6 +980,12 @@ def _body_statement_from_data(value: object) -> IRV03Statement:
         return IRV03Binding(
             SymbolId(_body_int(item["symbol_id"], "binding identity")),
             type_from_data(item["type"]), item["mutable"],
+            _body_expression_from_data(item["value"]), span,
+        )
+    if kind == "assign":
+        item = _body_object(value, {"kind", "symbol_id", "value", "span"}, "assignment")
+        return IRV03Assign(
+            SymbolId(_body_int(item["symbol_id"], "assignment target identity")),
             _body_expression_from_data(item["value"]), span,
         )
     if kind == "return":
