@@ -148,3 +148,20 @@ def test_control_flow_join_accepts_unchanged_states() -> None:
     left = ledger.fork()
     right = ledger.fork()
     left.require_same_state(right, context="if join")
+
+
+def test_borrow_rejects_unknown_borrow_kind() -> None:
+    ledger = OwnershipLedger()
+    owner = ledger.declare("buffer")
+    with pytest.raises(OwnershipError, match="borrow kind"):
+        ledger.borrow(owner, "shared")  # type: ignore[arg-type]
+
+
+def test_join_rejects_divergent_identity_counters() -> None:
+    ledger = OwnershipLedger()
+    left = ledger.fork()
+    right = ledger.fork()
+    left.enter_region()
+    left.leave_region()
+    with pytest.raises(OwnershipError, match="branch-dependent"):
+        left.require_same_state(right, context="if join")
