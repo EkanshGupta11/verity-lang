@@ -342,6 +342,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         return True
 
     def expression_has_effects(expression: IRV03Expression) -> bool:
+        # Ownership operations mutate linear state and are never pure, even
+        # when their value type is otherwise admissible in a predicate.
+        if isinstance(expression, (IRV03Move, IRV03Borrow)):
+            return True
         if isinstance(expression, IRV03Call):
             return bool(expression.effects) or any(
                 expression_has_effects(item) for item in expression.arguments
@@ -714,6 +718,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             return False
 
         def contains_effectful_call(expression: IRV03Expression) -> bool:
+            # Contracts are independently validated at the IR boundary;
+            # source-level purity checks are not a substitute for this guard.
+            if isinstance(expression, (IRV03Move, IRV03Borrow)):
+                return True
             if isinstance(expression, IRV03Call):
                 return bool(expression.effects) or any(
                     contains_effectful_call(item) for item in expression.arguments
