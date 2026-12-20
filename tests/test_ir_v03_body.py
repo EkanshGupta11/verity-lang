@@ -1009,3 +1009,24 @@ def test_requires_correct_ownership_phi_after_branch_dependent_moves() -> None:
         ),
     )
     assert "V3197" in {item.code for item in validate_body_module(malformed)}
+
+
+
+def test_comparisons_accept_refined_values_with_matching_base_types() -> None:
+    refined = RefinementType(INT, "value > 0")
+    module = _module(
+        (
+            IRV03Assert(
+                IRV03Compare(
+                    ">",
+                    IRV03Variable(SymbolId(0), refined, SPAN),
+                    IRV03Literal(0, INT, SPAN),
+                    SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        ),
+        parameter_type=refined,
+    )
+    assert validate_body_module(module) == ()
