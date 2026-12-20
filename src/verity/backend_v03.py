@@ -20,6 +20,7 @@ from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
     IRV03Binary,
+    IRV03Borrow,
     IRV03Binding,
     IRV03BodyModule,
     IRV03Call,
@@ -30,7 +31,9 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Literal,
     IRV03Match,
+    IRV03Move,
     IRV03RefinementCheck,
+    IRV03Release,
     IRV03Return,
     IRV03Statement,
     IRV03Unary,
@@ -157,7 +160,7 @@ class _Emitter:
                 return "True" if node.value else "False"
             return repr(node.value)
         if isinstance(node, IRV03Variable):
-            return self.symbol(symbols, node.symbol_id)
+            return f"{self.symbol(symbols, node.symbol_id)}.get()"
         if isinstance(node, IRV03Unary):
             operator = "not " if node.operator == "not" else node.operator
             return f"({operator}{self.expression(node.operand, symbols)})"
@@ -180,6 +183,10 @@ class _Emitter:
             if len(node.arguments) == 1:
                 arguments += ","
             return f"__verity_adt({node.constructor_id.value}, ({arguments}))"
+        if isinstance(node, IRV03Move):
+            return f"{self.symbol(symbols, node.source_symbol)}.take()"
+        if isinstance(node, IRV03Borrow):
+            return f"{self.symbol(symbols, node.owner_symbol)}.borrow({node.mutable!r})"
         if isinstance(node, IRV03RefinementCheck):
             value = self.expression(node.value, symbols)
             original = symbols.names.get(node.value_symbol)
