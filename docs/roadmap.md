@@ -75,8 +75,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 **Exit gate:** well-formed types, generic instantiation, refinement predicate
 well-formedness and explicit proof obligations, Option/Result handling, pattern
 coverage, and effect constraints are enforced before code generation.
-Resource-bearing values remain unsupported until ownership/borrowing enforcement
-exists. The typed IR/backend must either preserve each supported M2 construct
+Resource-bearing values remain unsupported until ownership-aware executable IR,
+backend/FFI semantics, and complete ownership flow handling exist. The typed IR/backend must either preserve each supported M2 construct
 or reject it explicitly; no unsupported type feature may silently degrade to
 `Any` or unchecked Python behavior.
 
