@@ -283,10 +283,26 @@ class _FunctionLowerer:
                     raise IRV03LoweringError(
                         f"call to '{expression.name}' has the wrong number of arguments"
                     )
+                # Function type parameters are universally quantified per
+                # declaration. Alpha-rename them at each call site so a callee
+                # parameter named T cannot collide with the caller's own T.
+                fresh_names = {
+                    name: f"__verity_call_{target.function_id.value}_{index}_{name}"
+                    for index, name in enumerate(target.type_parameters)
+                }
+                freshening = {
+                    name: TypeVariable(fresh_name)
+                    for name, fresh_name in fresh_names.items()
+                }
+                fresh_parameters = tuple(
+                    substitute_type(item, freshening)
+                    for item in target.parameter_types
+                )
+                fresh_result = substitute_type(target.result_type, freshening)
                 substitutions = {}
                 arguments = []
                 for index, (argument, parameter_type) in enumerate(
-                    zip(expression.arguments, target.parameter_types)
+                    zip(expression.arguments, fresh_parameters)
                 ):
                     instantiated = substitute_type(parameter_type, substitutions)
                     lowered_argument, argument_type = self.expression(argument, instantiated)
@@ -295,10 +311,13 @@ class _FunctionLowerer:
                     )
                     try:
                         substitutions = unify_types(
-                            parameter_type, (
-                                argument_type if _is_assignable(parameter_type, argument_type)
+                            parameter_type,
+                            (
+                                argument_type
+                                if _is_assignable(parameter_type, argument_type)
                                 else _base_type(argument_type)
-                            ), substitutions
+                            ),
+                            substitutions,
                         )
                     except TypeAlgebraError as exc:
                         raise IRV03LoweringError(
@@ -308,22 +327,25 @@ class _FunctionLowerer:
                 if expected_type is not None:
                     try:
                         substitutions = unify_types(
-                            _base_type(target.result_type), _base_type(expected_type), substitutions
+                            _base_type(fresh_result),
+                            _base_type(expected_type),
+                            substitutions,
                         )
                     except TypeAlgebraError as exc:
                         raise IRV03LoweringError(
                             f"call to '{expression.name}' has an incompatible expected result type"
                         ) from exc
-                missing = set(target.type_parameters) - substitutions.keys()
+                missing = set(fresh_names.values()) - substitutions.keys()
                 if missing:
                     raise IRV03LoweringError(
-                        f"cannot infer type parameter(s) {', '.join(sorted(missing))} "
-                        f"for call to '{expression.name}'"
+                        f"cannot infer type parameter(s) "
+                        f"{', '.join(sorted(fresh_names))} for call to '{expression.name}'"
                     )
                 type_arguments = tuple(
-                    substitutions[name] for name in target.type_parameters
+                    substitutions[fresh_names[name]]
+                    for name in target.type_parameters
                 )
-                result_type = substitute_type(target.result_type, substitutions)
+                result_type = substitute_type(fresh_result, substitutions)
                 call = IRV03Call(
                     target.function_id, type_arguments, tuple(arguments), result_type,
                     target.effects, span,
