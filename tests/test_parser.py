@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from verity.frontend.parser import VeritySyntaxError, parse_source
+from verity.frontend.parser import VeritySyntaxError, parse_ast, parse_source
 
 
 def test_parses_simple_typed_function() -> None:
@@ -56,3 +56,31 @@ fn broken(value: Int):
 def test_rejects_tab_indentation() -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source("module invalid\n\nfn broken() -> Int:\n\treturn 1\n")
+
+
+def test_builds_source_located_ast() -> None:
+    tree = parse_ast(
+        """module sample
+
+fn add(value: Int) -> Int:
+    return value + 1
+""",
+        filename="sample.vpy",
+    )
+    nodes = []
+
+    def walk(node):
+        nodes.append(node)
+        for child in node.children:
+            walk(child)
+
+    walk(tree)
+    function = next(node for node in nodes if node.kind == "function_decl")
+    parameter_name = next(
+        node for node in nodes
+        if node.kind == "token:NAME" and node.value == "value"
+    )
+    assert tree.kind == "start"
+    assert function.span.start_line == 3
+    assert parameter_name.span.start_line == 3
+    assert function.span.start_offset < function.span.end_offset
