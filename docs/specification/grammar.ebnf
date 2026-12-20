@@ -19,7 +19,7 @@ column coordinates are one-based; offsets are zero-based Python string offsets.
 The tokenizer and parser share the same Lark lexer and indentation processor.
 
 ```ebnf
-start              = module_decl, { separator | import_decl | function_decl } ;
+start              = module_decl, { separator | import_decl | function_decl | type_decl } ;
 
 module_decl        = "module", qualified_name, newline ;
 
@@ -28,6 +28,14 @@ import_decl        = "import", qualified_name, [ "as", IDENT ], newline ;
 function_decl      = "fn", IDENT, "(", [ parameters ], ")", "->", type_name,
                      ":", newline, INDENT, { contract_clause },
                      statement, { statement }, DEDENT ;
+
+type_decl          = "type", IDENT, [ type_parameters ], "=", variant_decl,
+                     { "|", variant_decl }, newline ;
+type_parameters    = "[", IDENT, { ",", IDENT }, "]" ;
+variant_decl       = IDENT, [ "(", constructor_fields, ")" ] ;
+constructor_fields = constructor_field, { ",", constructor_field } ;
+constructor_field  = IDENT, ":", type_ref ;
+type_ref           = IDENT, [ "[", type_ref, { ",", type_ref }, "]" ] ;
 
 parameters         = parameter, { ",", parameter } ;
 parameter          = IDENT, ":", type_name ;
@@ -66,6 +74,8 @@ atom               = INTEGER | STRING | "true" | "false" | IDENT
 
 compare_op         = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 type_name          = "Int" | "Bool" | "String" ;
+
+(* type_ref is used by ADT constructor fields in the current M2 subset. *)
 qualified_name     = IDENT, { ".", IDENT } ;
 
 IDENT              = LETTER, { LETTER | DIGIT | "_" } ;
