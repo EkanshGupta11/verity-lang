@@ -260,3 +260,113 @@ import last.later
     conflicts = [item for item in result.diagnostics if item.code == "V1017"]
 
     assert [item.span.start_line for item in conflicts] == [4, 10]
+
+
+
+def test_accepts_generic_recursive_adt_declarations() -> None:
+    result = _analyze(
+        """module lists
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert not any(item.code.startswith("V10") and item.code in {
+        "V1018", "V1019", "V1020", "V1021", "V1022", "V1023"
+    } for item in result.diagnostics), result.diagnostics
+
+
+def test_rejects_duplicate_adt_type_parameters() -> None:
+    result = _analyze(
+        """module duplicate_parameters
+
+type Pair[T, T] = PairValue(left: T, right: T)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1022" for item in result.diagnostics)
+
+
+def test_rejects_unknown_type_names_in_adt_fields() -> None:
+    result = _analyze(
+        """module unknown_type
+
+type Wrapper[T] = Wrap(value: Missing[T])
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1020" for item in result.diagnostics)
+
+
+def test_rejects_wrong_adt_type_constructor_arity() -> None:
+    result = _analyze(
+        """module wrong_arity
+
+type Box[T] = Boxed(value: T)
+type UsesBox = Use(value: Box)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1021" for item in result.diagnostics)
+
+
+def test_rejects_duplicate_constructor_fields() -> None:
+    result = _analyze(
+        """module duplicate_fields
+
+type Pair = PairValue(left: Int, left: Bool)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1023" for item in result.diagnostics)
+
+
+def test_rejects_constructor_collisions_with_functions() -> None:
+    result = _analyze(
+        """module constructor_collision
+
+type State = Ready | Busy
+
+fn Ready() -> Int:
+    return 1
+"""
+    )
+    assert any(item.code == "V1019" for item in result.diagnostics)
+
+
+def test_rejects_duplicate_type_names_and_reserved_names() -> None:
+    result = _analyze(
+        """module duplicate_types
+
+type State = Ready | Busy
+type State = Other
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert any(item.code == "V1018" for item in result.diagnostics)
+
+
+def test_allows_mutually_recursive_adt_type_references() -> None:
+    result = _analyze(
+        """module recursive
+
+type Even = EvenNode(next: Odd)
+type Odd = OddNode(next: Even)
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    )
+    assert not any(item.code in {"V1020", "V1021"} for item in result.diagnostics)
