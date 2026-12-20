@@ -21,6 +21,7 @@ from verity.ir_v03 import (
 )
 from verity.types import (
     AppliedType,
+    BUILTIN_CONSTRUCTORS,
     PrimitiveType,
     TypeAlgebraError,
     TypeExpr,
@@ -207,9 +208,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
     constructors = {
         item.constructor_id: item for item in module.declarations.data_constructors
     }
-    type_constructors = {
-        item.name: item for item in module.declarations.type_constructors
-    }
+    type_constructors = dict(BUILTIN_CONSTRUCTORS)
+    type_constructors.update(
+        (item.name, item) for item in module.declarations.type_constructors
+    )
     fallback_span = (
         module.declarations.functions[0].span
         if module.declarations.functions
