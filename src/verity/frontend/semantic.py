@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from verity.frontend.ast import (
+    AlgebraicTypeDeclaration,
     AssertStatement,
     AssignmentStatement,
     ASTNode,
@@ -23,6 +24,7 @@ from verity.frontend.ast import (
     SourceSpan,
     Statement,
     StringLiteral,
+    TypeReference,
     UnaryExpression,
     WhileStatement,
     module_from_ast,
@@ -349,32 +351,128 @@ class _Analyzer:
         self.return_type = None
 
     def _validate_module_namespace(self, module: ModuleUnit) -> None:
-        bindings: dict[str, str] = {}
-        for member in module.members:
-            if isinstance(member, FunctionDeclaration):
-                name = member.name
-                member_kind = "function"
-            else:
-                name = member.alias or member.module_path[-1]
-                member_kind = "import"
+        value_bindings: dict[str, str] = {}
+        type_bindings: set[str] = {"Int", "Bool", "String", "Option", "Result"}
 
-            previous = bindings.get(name)
+        def add_value(name: str, member_kind: str, span: SourceSpan) -> None:
+            previous = value_bindings.get(name)
             if previous is not None:
                 code = (
                     "V1015"
                     if member_kind == "function" and previous == "function"
+                    else "V1019"
+                    if member_kind == "constructor" or previous == "constructor"
                     else "V1017"
                 )
-                message = (
-                    f"function '{name}' is already declared"
-                    if code == "V1015"
-                    else f"module-level name '{name}' conflicts with an existing {previous}"
-                )
                 self.diagnostics.append(
-                    SemanticDiagnostic(code, message, member.span)
+                    SemanticDiagnostic(
+                        code,
+                        f"module-level value '{name}' conflicts with an existing {previous}",
+                        span,
+                    )
                 )
             else:
-                bindings[name] = member_kind
+                value_bindings[name] = member_kind
+
+        for member in module.members:
+            if isinstance(member, FunctionDeclaration):
+                add_value(member.name, "function", member.span)
+            elif isinstance(member, AlgebraicTypeDeclaration):
+                if member.name in type_bindings:
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1018",
+                            f"type name '{member.name}' is already reserved or declared",
+                            member.span,
+                        )
+                    )
+                else:
+                    type_bindings.add(member.name)
+                for variant in member.variants:
+                    add_value(variant.name, "constructor", variant.span)
+            else:
+                add_value(member.alias or member.module_path[-1], "import", member.span)
+
+    def _validate_type_reference(
+        self,
+        reference: TypeReference,
+        parameters: frozenset[str],
+        type_arities: dict[str, int],
+    ) -> None:
+        primitive_names = {"Int", "Bool", "String"}
+        if reference.name in parameters:
+            expected = 0
+        elif reference.name in primitive_names:
+            expected = 0
+        else:
+            expected = type_arities.get(reference.name)
+            if expected is None:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1020",
+                        f"unknown type name '{reference.name}'",
+                        reference.span,
+                    )
+                )
+                for argument in reference.arguments:
+                    self._validate_type_reference(argument, parameters, type_arities)
+                return
+
+        if len(reference.arguments) != expected:
+            self.diagnostics.append(
+                SemanticDiagnostic(
+                    "V1021",
+                    f"type '{reference.name}' expects {expected} type arguments, "
+                    f"got {len(reference.arguments)}",
+                    reference.span,
+                )
+            )
+        for argument in reference.arguments:
+            self._validate_type_reference(argument, parameters, type_arities)
+
+    def _validate_type_declarations(self, module: ModuleUnit) -> None:
+        type_arities = {"Option": 1, "Result": 2}
+        for declaration in module.type_declarations:
+            if declaration.name not in {"Int", "Bool", "String", "Option", "Result"}:
+                type_arities.setdefault(declaration.name, len(declaration.type_parameters))
+
+        for declaration in module.type_declarations:
+            if len(set(declaration.type_parameters)) != len(declaration.type_parameters):
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1022",
+                        f"type '{declaration.name}' declares duplicate type parameters",
+                        declaration.span,
+                    )
+                )
+            reserved_parameters = {
+                item for item in declaration.type_parameters
+                if item in {"Int", "Bool", "String", "Option", "Result"}
+            }
+            if reserved_parameters:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1022",
+                        f"type '{declaration.name}' uses reserved type parameter names",
+                        declaration.span,
+                    )
+                )
+            parameters = frozenset(declaration.type_parameters)
+            for variant in declaration.variants:
+                field_names: set[str] = set()
+                for field in variant.fields:
+                    if field.name in field_names:
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1023",
+                                f"constructor '{variant.name}' repeats field '{field.name}'",
+                                field.span,
+                            )
+                        )
+                    field_names.add(field.name)
+                    self._validate_type_reference(
+                        field.type, parameters, type_arities
+                    )
 
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
@@ -387,6 +485,7 @@ class _Analyzer:
 
         module = module_from_ast(root)
         self._validate_module_namespace(module)
+        self._validate_type_declarations(module)
         for imported in module.imports:
             self.diagnostics.append(
                 SemanticDiagnostic(
