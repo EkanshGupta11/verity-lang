@@ -395,7 +395,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
                         report_type_error("V3132", statement.type, actual, statement.span)
-                    if statement.symbol_id in defined_symbols:
+                    if statement.symbol_id in body_defined_symbols:
                         diagnostics.append(
                             IRV03BodyDiagnostic(
                                 "V3136", "symbol identity is reused within the function body",
@@ -403,7 +403,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                             )
                         )
                     else:
-                        defined_symbols.add(statement.symbol_id)
+                        body_defined_symbols.add(statement.symbol_id)
                         visible.add(statement.symbol_id)
                         body_symbol_types[statement.symbol_id] = statement.type
                 elif isinstance(statement, IRV03Return):
@@ -488,7 +488,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                     report_type_error(
                                         "V3135", expected_binder, binder_type, pattern.span
                                     )
-                                    if symbol_id in defined_symbols:
+                                    if symbol_id in body_defined_symbols:
                                         diagnostics.append(
                                             IRV03BodyDiagnostic(
                                                 "V3121", "pattern binder identity collision",
@@ -496,7 +496,7 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
                                             )
                                         )
                                     else:
-                                        defined_symbols.add(symbol_id)
+                                        body_defined_symbols.add(symbol_id)
                                         local_scope.add(symbol_id)
                                         body_symbol_types[symbol_id] = expected_binder
                         check_statements(case.body, local_scope)
