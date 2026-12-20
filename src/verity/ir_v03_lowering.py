@@ -457,17 +457,18 @@ class _FunctionLowerer:
                 lowered.append(IRV03Assert(condition, statement.span))
             elif isinstance(statement, MatchStatement):
                 subject, subject_type = self.expression(statement.subject)
-                if not isinstance(subject_type, AppliedType):
+                subject_base_type = _base_type(subject_type)
+                if not isinstance(subject_base_type, AppliedType):
                     raise IRV03LoweringError(
                         "match subject must have a closed applied ADT type"
                     )
-                parent_info = self.type_constructors.get(subject_type.constructor)
-                if parent_info is None or len(subject_type.arguments) != parent_info.arity:
+                parent_info = self.type_constructors.get(subject_base_type.constructor)
+                if parent_info is None or len(subject_base_type.arguments) != parent_info.arity:
                     raise IRV03LoweringError(
                         "match subject has an unknown or malformed ADT type"
                     )
                 substitutions = dict(
-                    zip(parent_info.type_parameters, subject_type.arguments)
+                    zip(parent_info.type_parameters, subject_base_type.arguments)
                 )
                 cases = []
                 for case in statement.cases:
@@ -476,7 +477,7 @@ class _FunctionLowerer:
                         pattern = IRV03WildcardPattern(case.pattern.span)
                     elif isinstance(case.pattern, ConstructorPattern):
                         constructor = self.constructors.get(case.pattern.name)
-                        if constructor is None or constructor.parent_type != subject_type.constructor:
+                        if constructor is None or constructor.parent_type != subject_base_type.constructor:
                             raise IRV03LoweringError(
                                 f"pattern constructor '{case.pattern.name}' does not belong to '{subject_type.constructor}'"
                             )
@@ -549,6 +550,7 @@ class _FunctionLowerer:
 
     def lower(self, function_id: FunctionId) -> IRV03FunctionBody:
         parameter_symbols = []
+        parameter_prefix = []
         for parameter in self.declaration.parameters:
             if parameter.type_reference is None:
                 value_type = _PRIMITIVES.get(parameter.type_name)
@@ -563,6 +565,20 @@ class _FunctionLowerer:
             symbol = self.symbol()
             self.scopes[0][parameter.name] = _Local(symbol, value_type, False)
             parameter_symbols.append(symbol)
+            from verity.types import RefinementType
+
+            if isinstance(value_type, RefinementType):
+                checked, checked_type = self.apply_refinement(
+                    IRV03Variable(symbol, value_type, parameter.span),
+                    value_type,
+                    value_type,
+                    parameter.span,
+                )
+                alias = self.symbol()
+                self.scopes[0][parameter.name] = _Local(alias, checked_type, False)
+                parameter_prefix.append(
+                    IRV03Binding(alias, checked_type, False, checked, parameter.span)
+                )
         requires = []
         for clause in self.declaration.requires:
             lowered_clause, clause_type = self.expression(clause)
@@ -584,7 +600,7 @@ class _FunctionLowerer:
                 ensures.append(lowered_clause)
             self.scopes.pop()
 
-        body = self.statements(self.declaration.body)
+        body = tuple(parameter_prefix) + self.statements(self.declaration.body)
         return IRV03FunctionBody(
             function_id,
             tuple(parameter_symbols),
@@ -687,12 +703,14 @@ def lower_ast_v03(root) -> IRV03BodyModule:
         function_ids[declaration.name] = function_id
 
     functions_by_name = {item.name: item for item in headers}
+    refinement_predicates = _refinement_predicates(module)
     bodies = [
         _FunctionLowerer(
             declaration,
             functions_by_name,
             constructors_by_name,
             type_constructors_by_name,
+            refinement_predicates,
         ).lower(function_ids[declaration.name])
         for declaration in module.declarations
     ]
