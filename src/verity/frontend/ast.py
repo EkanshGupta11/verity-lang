@@ -196,6 +196,35 @@ def expression_from_ast(node: ASTNode) -> Expression:
     raise ValueError(f"unsupported expression node: {node.kind}")
 
 
+def expression_label(expression: Expression) -> str:
+    """Return a deterministic, source-independent display form for an expression."""
+    if isinstance(expression, IntegerLiteral):
+        return str(expression.value)
+    if isinstance(expression, StringLiteral):
+        return expression.lexeme
+    if isinstance(expression, BooleanLiteral):
+        return "true" if expression.value else "false"
+    if isinstance(expression, NameExpression):
+        return expression.name
+    if isinstance(expression, CallExpression):
+        arguments = ", ".join(expression_label(item) for item in expression.arguments)
+        return f"{expression.name}({arguments})"
+    if isinstance(expression, UnaryExpression):
+        separator = " " if expression.operator == "not" else ""
+        return f"({expression.operator}{separator}{expression_label(expression.operand)})"
+    if isinstance(expression, BinaryExpression):
+        return (
+            f"({expression_label(expression.left)} {expression.operator} "
+            f"{expression_label(expression.right)})"
+        )
+    if isinstance(expression, ComparisonExpression):
+        return (
+            f"({expression_label(expression.left)} {expression.operator} "
+            f"{expression_label(expression.right)})"
+        )
+    raise TypeError(f"unsupported expression: {type(expression).__name__}")
+
+
 @dataclass(frozen=True, slots=True)
 class ParameterDeclaration:
     name: str
