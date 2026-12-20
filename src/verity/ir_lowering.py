@@ -178,6 +178,10 @@ class _Lowerer:
             name = statement.name
             if statement.type_reference is not None:
                 reference = statement.type_reference
+                if reference.predicate is not None:
+                    raise IRLoweringError(
+                        "refinement-typed local bindings are not representable in IR schema 0.2"
+                    )
                 if reference.arguments:
                     raise IRLoweringError(
                         f"local type '{reference.name}' with type arguments is not "
@@ -239,6 +243,13 @@ class _Lowerer:
         )
 
     def _function(self, function: FunctionDeclaration) -> IRFunction:
+        if (
+            function.return_type_reference is not None
+            and function.return_type_reference.predicate is not None
+        ):
+            raise IRLoweringError(
+                "refined function results are not representable in IR schema 0.2"
+            )
         if function.type_parameters:
             raise IRLoweringError(
                 f"generic function '{function.name}' is not representable in IR schema 0.2"
@@ -251,6 +262,13 @@ class _Lowerer:
         self.scopes = [{}]
         parameters: list[IRParameter] = []
         for parameter in function.parameters:
+            if (
+                parameter.type_reference is not None
+                and parameter.type_reference.predicate is not None
+            ):
+                raise IRLoweringError(
+                    f"refined parameter '{parameter.name}' is not representable in IR schema 0.2"
+                )
             if parameter.type_reference is not None and parameter.type_reference.arguments:
                 raise IRLoweringError(
                     f"parameter '{parameter.name}' has a structural type not "
