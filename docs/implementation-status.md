@@ -159,8 +159,12 @@ readiness or a formal soundness proof.
 - General constraint-based type inference; current inference is limited to
   initializer-based local inference and bounded generic argument/result
   instantiation.
-- Ownership/borrowing enforcement, move checking, lifetime analysis, and
-  mutable-alias analysis. Resource-bearing values remain unsupported.
+- Source-language ownership syntax and semantic dataflow integration,
+  including path-sensitive move analysis, borrow lifetimes across control
+  flow, and mutable-alias analysis. A parser-independent lexical ownership
+  state machine now enforces unique moves, shared/exclusive borrowing, borrow
+  release, and non-escaping lexical regions; it is not yet connected to
+  source programs. Resource-bearing values remain unsupported.
 - Typed IR and Python backend support for ADT values, generic calls, refinement
   metadata, declared effects, and match control flow. The analyzer supports
   these constructs for the documented subset, but IR schema 0.2 rejects them
