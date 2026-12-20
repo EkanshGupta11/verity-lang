@@ -519,3 +519,310 @@ def validate_body_module(module: IRV03BodyModule) -> tuple[IRV03BodyDiagnostic, 
 
         check_statements(body.body, set(body.parameter_symbols))
     return tuple(diagnostics)
+
+
+_BODY_SCHEMA_VERSION = "0.3-body"
+
+
+def _body_span_to_data(span: SourceSpan) -> dict[str, int]:
+    return {
+        "start_line": span.start_line,
+        "start_column": span.start_column,
+        "end_line": span.end_line,
+        "end_column": span.end_column,
+        "start_offset": span.start_offset,
+        "end_offset": span.end_offset,
+    }
+
+
+def _body_span_from_data(value: object) -> SourceSpan:
+    keys = {
+        "start_line", "start_column", "end_line", "end_column",
+        "start_offset", "end_offset",
+    }
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError("malformed IR v0.3 body source span")
+    if any(type(item) is not int for item in value.values()):
+        raise ValueError("IR v0.3 body span coordinates must be integers")
+    span = SourceSpan(**value)
+    if (
+        min(span.start_line, span.start_column, span.end_line, span.end_column) < 1
+        or span.start_offset < 0
+        or span.end_offset < span.start_offset
+    ):
+        raise ValueError("invalid IR v0.3 body source span")
+    return span
+
+
+def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
+    common = {"span": _body_span_to_data(expr.span)}
+    if isinstance(expr, IRV03Literal):
+        return {
+            "kind": "literal", "value": expr.value,
+            "type": type_to_data(expr.type), **common,
+        }
+    if isinstance(expr, IRV03Variable):
+        return {
+            "kind": "variable", "symbol_id": expr.symbol_id.value,
+            "type": type_to_data(expr.type), **common,
+        }
+    if isinstance(expr, IRV03Call):
+        return {
+            "kind": "call", "function_id": expr.function_id.value,
+            "type_arguments": [type_to_data(item) for item in expr.type_arguments],
+            "arguments": [_body_expression_to_data(item) for item in expr.arguments],
+            "result_type": type_to_data(expr.result_type),
+            "effects": sorted(expr.effects), **common,
+        }
+    if isinstance(expr, IRV03Constructor):
+        return {
+            "kind": "constructor", "constructor_id": expr.constructor_id.value,
+            "arguments": [_body_expression_to_data(item) for item in expr.arguments],
+            "result_type": type_to_data(expr.result_type), **common,
+        }
+    raise TypeError(f"unsupported IR v0.3 expression: {type(expr).__name__}")
+
+
+def _body_pattern_to_data(pattern: IRV03Pattern) -> dict[str, object]:
+    if isinstance(pattern, IRV03WildcardPattern):
+        return {"kind": "wildcard", "span": _body_span_to_data(pattern.span)}
+    return {
+        "kind": "constructor",
+        "constructor_id": pattern.constructor_id.value,
+        "binders": [
+            {"symbol_id": symbol.value, "type": type_to_data(value_type)}
+            for symbol, value_type in pattern.binders
+        ],
+        "span": _body_span_to_data(pattern.span),
+    }
+
+
+def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
+    span = _body_span_to_data(statement.span)
+    if isinstance(statement, IRV03Binding):
+        return {
+            "kind": "binding", "symbol_id": statement.symbol_id.value,
+            "type": type_to_data(statement.type), "mutable": statement.mutable,
+            "value": _body_expression_to_data(statement.value), "span": span,
+        }
+    if isinstance(statement, IRV03Return):
+        return {"kind": "return", "value": _body_expression_to_data(statement.value), "span": span}
+    if isinstance(statement, IRV03If):
+        return {
+            "kind": "if", "condition": _body_expression_to_data(statement.condition),
+            "then_body": [_body_statement_to_data(item) for item in statement.then_body],
+            "else_body": [_body_statement_to_data(item) for item in statement.else_body],
+            "span": span,
+        }
+    if isinstance(statement, IRV03Match):
+        return {
+            "kind": "match", "subject": _body_expression_to_data(statement.subject),
+            "cases": [
+                {
+                    "pattern": _body_pattern_to_data(case.pattern),
+                    "body": [_body_statement_to_data(item) for item in case.body],
+                    "span": _body_span_to_data(case.span),
+                }
+                for case in statement.cases
+            ],
+            "span": span,
+        }
+    raise TypeError(f"unsupported IR v0.3 statement: {type(statement).__name__}")
+
+
+def body_module_v03_to_data(module: IRV03BodyModule) -> dict[str, object]:
+    diagnostics = validate_body_module(module)
+    if diagnostics:
+        raise ValueError(
+            "cannot serialize invalid IR v0.3 body: " + diagnostics[0].message
+        )
+    return {
+        "schema_version": _BODY_SCHEMA_VERSION,
+        "declarations": module_v03_to_data(module.declarations),
+        "bodies": [
+            {
+                "function_id": body.function_id.value,
+                "parameter_symbols": [item.value for item in body.parameter_symbols],
+                "body": [_body_statement_to_data(item) for item in body.body],
+            }
+            for body in module.bodies
+        ],
+    }
+
+
+def serialize_body_module_v03(module: IRV03BodyModule) -> str:
+    """Serialize validated executable IR v0.3 as canonical compact JSON."""
+    return json.dumps(
+        body_module_v03_to_data(module),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _body_object(value: object, keys: set[str], label: str) -> dict[str, object]:
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError(f"malformed IR v0.3 {label}")
+    return value
+
+
+def _body_int(value: object, label: str) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError(f"IR v0.3 {label} must be a non-negative integer")
+    return value
+
+
+def _body_array(value: object, label: str) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError(f"IR v0.3 {label} must be an array")
+    return value
+
+
+def _body_expression_from_data(value: object) -> IRV03Expression:
+    if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
+        raise ValueError("malformed IR v0.3 expression")
+    kind = value["kind"]
+    span = _body_span_from_data(value.get("span"))
+    if kind == "literal":
+        item = _body_object(value, {"kind", "value", "type", "span"}, "literal")
+        literal = item["value"]
+        if type(literal) not in {int, bool, str}:
+            raise ValueError("unsupported IR v0.3 literal value")
+        return IRV03Literal(literal, type_from_data(item["type"]), span)
+    if kind == "variable":
+        item = _body_object(value, {"kind", "symbol_id", "type", "span"}, "variable")
+        return IRV03Variable(
+            SymbolId(_body_int(item["symbol_id"], "symbol identity")),
+            type_from_data(item["type"]), span,
+        )
+    if kind == "call":
+        item = _body_object(
+            value,
+            {"kind", "function_id", "type_arguments", "arguments", "result_type", "effects", "span"},
+            "call expression",
+        )
+        effects = _body_array(item["effects"], "call effects")
+        if any(not isinstance(effect, str) for effect in effects) or len(set(effects)) != len(effects):
+            raise ValueError("invalid or duplicate IR v0.3 call effects")
+        return IRV03Call(
+            FunctionId(_body_int(item["function_id"], "function identity")),
+            tuple(type_from_data(arg) for arg in _body_array(item["type_arguments"], "type arguments")),
+            tuple(_body_expression_from_data(arg) for arg in _body_array(item["arguments"], "call arguments")),
+            type_from_data(item["result_type"]), frozenset(effects), span,
+        )
+    if kind == "constructor":
+        item = _body_object(
+            value, {"kind", "constructor_id", "arguments", "result_type", "span"},
+            "constructor expression",
+        )
+        return IRV03Constructor(
+            ConstructorId(_body_int(item["constructor_id"], "constructor identity")),
+            tuple(_body_expression_from_data(arg) for arg in _body_array(item["arguments"], "constructor arguments")),
+            type_from_data(item["result_type"]), span,
+        )
+    raise ValueError(f"unknown IR v0.3 expression kind '{kind}'")
+
+
+def _body_pattern_from_data(value: object) -> IRV03Pattern:
+    if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
+        raise ValueError("malformed IR v0.3 pattern")
+    kind = value["kind"]
+    span = _body_span_from_data(value.get("span"))
+    if kind == "wildcard":
+        _body_object(value, {"kind", "span"}, "wildcard pattern")
+        return IRV03WildcardPattern(span)
+    if kind == "constructor":
+        item = _body_object(value, {"kind", "constructor_id", "binders", "span"}, "constructor pattern")
+        binders = []
+        for binder in _body_array(item["binders"], "pattern binders"):
+            binder_item = _body_object(binder, {"symbol_id", "type"}, "pattern binder")
+            binders.append((
+                SymbolId(_body_int(binder_item["symbol_id"], "pattern binder identity")),
+                type_from_data(binder_item["type"]),
+            ))
+        return IRV03ConstructorPattern(
+            ConstructorId(_body_int(item["constructor_id"], "constructor identity")),
+            tuple(binders), span,
+        )
+    raise ValueError(f"unknown IR v0.3 pattern kind '{kind}'")
+
+
+def _body_statement_from_data(value: object) -> IRV03Statement:
+    if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
+        raise ValueError("malformed IR v0.3 statement")
+    kind = value["kind"]
+    span = _body_span_from_data(value.get("span"))
+    if kind == "binding":
+        item = _body_object(value, {"kind", "symbol_id", "type", "mutable", "value", "span"}, "binding")
+        if type(item["mutable"]) is not bool:
+            raise ValueError("IR v0.3 binding mutability must be Boolean")
+        return IRV03Binding(
+            SymbolId(_body_int(item["symbol_id"], "binding identity")),
+            type_from_data(item["type"]), item["mutable"],
+            _body_expression_from_data(item["value"]), span,
+        )
+    if kind == "return":
+        item = _body_object(value, {"kind", "value", "span"}, "return")
+        return IRV03Return(_body_expression_from_data(item["value"]), span)
+    if kind == "if":
+        item = _body_object(value, {"kind", "condition", "then_body", "else_body", "span"}, "if statement")
+        return IRV03If(
+            _body_expression_from_data(item["condition"]),
+            tuple(_body_statement_from_data(child) for child in _body_array(item["then_body"], "then body")),
+            tuple(_body_statement_from_data(child) for child in _body_array(item["else_body"], "else body")),
+            span,
+        )
+    if kind == "match":
+        item = _body_object(value, {"kind", "subject", "cases", "span"}, "match statement")
+        cases = []
+        for case in _body_array(item["cases"], "match cases"):
+            case_item = _body_object(case, {"pattern", "body", "span"}, "match case")
+            cases.append(IRV03MatchCase(
+                _body_pattern_from_data(case_item["pattern"]),
+                tuple(_body_statement_from_data(child) for child in _body_array(case_item["body"], "match case body")),
+                _body_span_from_data(case_item["span"]),
+            ))
+        return IRV03Match(
+            _body_expression_from_data(item["subject"]), tuple(cases), span
+        )
+    raise ValueError(f"unknown IR v0.3 statement kind '{kind}'")
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key '{key}' in IR v0.3 body")
+        result[key] = value
+    return result
+
+
+def deserialize_body_module_v03(payload: str) -> IRV03BodyModule:
+    """Decode strict executable IR v0.3 JSON and revalidate all invariants."""
+    try:
+        value = json.loads(payload, object_pairs_hook=_reject_duplicate_json_keys)
+    except json.JSONDecodeError as exc:
+        raise ValueError("invalid IR v0.3 body JSON") from exc
+    root = _body_object(value, {"schema_version", "declarations", "bodies"}, "body module")
+    if root["schema_version"] != _BODY_SCHEMA_VERSION:
+        raise ValueError("unsupported IR v0.3 body schema version")
+    declarations = module_v03_from_data(root["declarations"])
+    bodies = []
+    for body in _body_array(root["bodies"], "function bodies"):
+        item = _body_object(body, {"function_id", "parameter_symbols", "body"}, "function body")
+        bodies.append(IRV03FunctionBody(
+            FunctionId(_body_int(item["function_id"], "function identity")),
+            tuple(
+                SymbolId(_body_int(symbol, "parameter symbol identity"))
+                for symbol in _body_array(item["parameter_symbols"], "parameter symbols")
+            ),
+            tuple(
+                _body_statement_from_data(statement)
+                for statement in _body_array(item["body"], "function body statements")
+            ),
+        ))
+    module = IRV03BodyModule(declarations, tuple(bodies))
+    diagnostics = validate_body_module(module)
+    if diagnostics:
+        raise ValueError("invalid IR v0.3 body: " + diagnostics[0].message)
+    return module
