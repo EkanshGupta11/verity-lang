@@ -285,6 +285,8 @@ def main() -> int:
                         producer_version=__version__,
                     )
                     evidence_path = Path(args.evidence)
+                    if evidence_path.resolve() == Path(args.file).resolve():
+                        raise ValueError("evidence output must not overwrite the source file")
                     evidence_path.write_text(
                         evidence_text + "\\n", encoding="utf-8", newline="\\n"
                     )
