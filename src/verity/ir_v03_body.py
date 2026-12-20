@@ -280,6 +280,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         ) -> TypeExpr | None:
             declared_type = (
                 expr.type if isinstance(expr, (IRV03Literal, IRV03Variable))
+                else PrimitiveType("Bool") if isinstance(expr, IRV03Compare)
                 else expr.result_type
             )
             if not validate_structural_type(declared_type, body_type_variables, expr.span):
