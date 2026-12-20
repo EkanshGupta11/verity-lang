@@ -12,6 +12,7 @@ from verity.types import (
     RefinementType,
     TypeAlgebraError,
     TypeConstructorInfo,
+    TypeEnvironment,
     TypeVariable,
     free_type_variables,
     option_type,
@@ -103,3 +104,50 @@ def test_empty_effect_names_are_rejected() -> None:
 def test_type_variable_requires_a_name() -> None:
     with pytest.raises(TypeAlgebraError, match="cannot be empty"):
         validate_type(TypeVariable(""))
+
+
+
+def test_generic_type_templates_validate_only_with_declared_variables() -> None:
+    template = option_type(TypeVariable("T"))
+    with pytest.raises(TypeAlgebraError, match="unbound type variable 'T'"):
+        validate_type(template)
+    validate_type(template, type_variables=frozenset({"T"}))
+
+
+def test_result_template_requires_both_declared_variables() -> None:
+    template = result_type(TypeVariable("T"), TypeVariable("E"))
+    validate_type(template, type_variables=frozenset({"T", "E"}))
+    with pytest.raises(TypeAlgebraError, match="unbound type variable 'E'"):
+        validate_type(template, type_variables=frozenset({"T"}))
+
+
+def test_type_environment_combines_builtin_and_user_constructors() -> None:
+    environment = TypeEnvironment(
+        constructors=(TypeConstructorInfo("Pair", 2, ("A", "B")),),
+        type_variables=frozenset({"T"}),
+    )
+    constructors = environment.constructor_map()
+    validate_type(AppliedType("Pair", (INT, option_type(TypeVariable("T")))),
+                  constructors, type_variables=environment.type_variables)
+
+
+def test_type_constructor_metadata_rejects_invalid_parameters() -> None:
+    with pytest.raises(TypeAlgebraError, match="must be unique"):
+        TypeConstructorInfo("Pair", 2, ("T", "T"))
+    with pytest.raises(TypeAlgebraError, match="must match its arity"):
+        TypeConstructorInfo("Pair", 2, ("T",))
+
+
+def test_type_environment_rejects_duplicate_constructor_names() -> None:
+    with pytest.raises(TypeAlgebraError, match="must be unique"):
+        TypeEnvironment(
+            constructors=(
+                TypeConstructorInfo("Pair", 2),
+                TypeConstructorInfo("Pair", 2),
+            )
+        )
+
+
+def test_type_variable_names_must_be_valid_identifiers() -> None:
+    with pytest.raises(TypeAlgebraError, match="invalid type variable"):
+        validate_type(TypeVariable("T-name"), type_variables=frozenset({"T-name"}))
