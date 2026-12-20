@@ -61,7 +61,7 @@ class SemanticResult:
 
 @dataclass(frozen=True, slots=True)
 class _Binding:
-    type: VerityType
+    type: VerityType | str
     mutable: bool
 
 
@@ -76,14 +76,27 @@ class _Analyzer:
     def __init__(self) -> None:
         self.diagnostics: list[SemanticDiagnostic] = []
         self.scopes: list[dict[str, _Binding]] = []
-        self.return_type: VerityType | None = None
+        self.return_type: VerityType | str | None = None
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
 
+    @staticmethod
+    def _type_label(value: VerityType | str) -> str:
+        return value.value if isinstance(value, VerityType) else value
+
+    @staticmethod
+    def _reference_label(reference: TypeReference) -> str:
+        if not reference.arguments:
+            return reference.name
+        arguments = ", ".join(
+            _Analyzer._reference_label(argument) for argument in reference.arguments
+        )
+        return f"{reference.name}[{arguments}]"
+
     def expect_at(
         self,
-        actual: VerityType | None,
+        actual: VerityType | str | None,
         expected: VerityType,
         span: SourceSpan,
         context: str,
@@ -92,12 +105,12 @@ class _Analyzer:
             self.diagnostics.append(
                 SemanticDiagnostic(
                     "V1003",
-                    f"{context} requires {expected.value}, got {actual.value}",
+                    f"{context} requires {expected.value}, got {self._type_label(actual)}",
                     span,
                 )
             )
 
-    def _typed_expression(self, expression: Expression) -> VerityType | None:
+    def _typed_expression(self, expression: Expression) -> VerityType | str | None:
         if isinstance(expression, IntegerLiteral):
             return VerityType.INT
         if isinstance(expression, StringLiteral):
@@ -180,7 +193,7 @@ class _Analyzer:
     def _declare_typed(
         self,
         name: str,
-        value_type: VerityType,
+        value_type: VerityType | str,
         mutable: bool,
         span: SourceSpan,
     ) -> None:
@@ -219,7 +232,7 @@ class _Analyzer:
                 self.diagnostics.append(
                     SemanticDiagnostic(
                         "V1006",
-                        f"cannot bind {actual.value} expression to {declared.value} variable",
+                        f"cannot bind {self._type_label(actual)} expression to {declared.value} variable",
                         statement.value.span,
                     )
                 )
@@ -243,7 +256,7 @@ class _Analyzer:
                     self.diagnostics.append(
                         SemanticDiagnostic(
                             "V1008",
-                            f"assignment has type {actual.value}; '{statement.name}' has type {binding.type.value}",
+                            f"assignment has type {self._type_label(actual)}; '{statement.name}' has type {self._type_label(binding.type)}",
                             statement.value.span,
                         )
                     )
@@ -263,7 +276,8 @@ class _Analyzer:
                 self.diagnostics.append(
                     SemanticDiagnostic(
                         "V1010",
-                        f"return type is {actual.value}; function declares {self.return_type.value}",
+                        f"return type is {self._type_label(actual)}; "
+                        f"function declares {self._type_label(self.return_type)}",
                         statement.span,
                     )
                 )
@@ -314,11 +328,24 @@ class _Analyzer:
 
     def function(self, function: FunctionDeclaration) -> None:
         self.scopes = [{}]
-        self.return_type = _VALUE_TYPES[function.return_type]
+        self.return_type = (
+            _VALUE_TYPES[function.return_type]
+            if function.return_type in _VALUE_TYPES
+            else self._reference_label(function.return_type_reference)
+            if function.return_type_reference is not None
+            else function.return_type
+        )
         for parameter in function.parameters:
+            parameter_type = (
+                _VALUE_TYPES[parameter.type_name]
+                if parameter.type_name in _VALUE_TYPES
+                else self._reference_label(parameter.type_reference)
+                if parameter.type_reference is not None
+                else parameter.type_name
+            )
             self._declare_typed(
                 parameter.name,
-                _VALUE_TYPES[parameter.type_name],
+                parameter_type,
                 False,
                 parameter.span,
             )
@@ -472,6 +499,42 @@ class _Analyzer:
                         field.type, parameters, type_arities
                     )
 
+    def _validate_function_signatures(self, module: ModuleUnit) -> None:
+        type_arities = {"Option": 1, "Result": 2}
+        for declaration in module.type_declarations:
+            type_arities.setdefault(declaration.name, len(declaration.type_parameters))
+
+        for function in module.declarations:
+            if len(set(function.type_parameters)) != len(function.type_parameters):
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1022",
+                        f"function '{function.name}' declares duplicate type parameters",
+                        function.span,
+                    )
+                )
+            reserved = set(function.type_parameters) & {
+                "Int", "Bool", "String", "Option", "Result"
+            }
+            if reserved:
+                self.diagnostics.append(
+                    SemanticDiagnostic(
+                        "V1022",
+                        f"function '{function.name}' uses reserved type parameter names",
+                        function.span,
+                    )
+                )
+            parameters = frozenset(function.type_parameters)
+            for parameter in function.parameters:
+                if parameter.type_reference is not None:
+                    self._validate_type_reference(
+                        parameter.type_reference, parameters, type_arities
+                    )
+            if function.return_type_reference is not None:
+                self._validate_type_reference(
+                    function.return_type_reference, parameters, type_arities
+                )
+
     def run(self, root: ASTNode) -> SemanticResult:
         if root.kind != "start":
             self.error("V1013", "expected a module as the compilation unit", root)
@@ -484,6 +547,7 @@ class _Analyzer:
         module = module_from_ast(root)
         self._validate_module_namespace(module)
         self._validate_type_declarations(module)
+        self._validate_function_signatures(module)
         for imported in module.imports:
             self.diagnostics.append(
                 SemanticDiagnostic(
