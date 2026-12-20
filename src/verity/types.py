@@ -187,6 +187,8 @@ def validate_type(
             raise TypeAlgebraError(f"unknown primitive type '{value.name}'")
         return
     if isinstance(value, TypeVariable):
+        if not value.name:
+            raise TypeAlgebraError("type variable name cannot be empty")
         if not _IDENTIFIER.fullmatch(value.name):
             raise TypeAlgebraError("invalid type variable name")
         if value.name not in type_variables:
@@ -213,6 +215,8 @@ def validate_type(
         for parameter in value.parameters:
             validate_type(parameter, known, type_variables=type_variables)
         validate_type(value.result, known, type_variables=type_variables)
+        if any(not effect for effect in value.effects):
+            raise TypeAlgebraError("effect names cannot be empty")
         if any(not _IDENTIFIER.fullmatch(effect) for effect in value.effects):
             raise TypeAlgebraError("effect names must be valid identifiers")
         return
