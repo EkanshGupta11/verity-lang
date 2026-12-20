@@ -277,6 +277,8 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         )
 
     def report_type_error(code: str, expected: TypeExpr, actual: TypeExpr, span: SourceSpan) -> None:
+        if isinstance(actual, RefinementType) and actual.base == expected:
+            return
         try:
             unify_types(expected, actual)
         except TypeAlgebraError:
@@ -308,6 +310,23 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             diagnostics.append(IRV03BodyDiagnostic("V3106", str(exc), span))
             return False
         return True
+
+    def expression_has_effects(expression: IRV03Expression) -> bool:
+        if isinstance(expression, IRV03Call):
+            return bool(expression.effects) or any(
+                expression_has_effects(item) for item in expression.arguments
+            )
+        if isinstance(expression, IRV03Constructor):
+            return any(expression_has_effects(item) for item in expression.arguments)
+        if isinstance(expression, IRV03Unary):
+            return expression_has_effects(expression.operand)
+        if isinstance(expression, IRV03Binary):
+            return expression_has_effects(expression.left) or expression_has_effects(expression.right)
+        if isinstance(expression, IRV03Compare):
+            return expression_has_effects(expression.left) or expression_has_effects(expression.right)
+        if isinstance(expression, IRV03RefinementCheck):
+            return expression_has_effects(expression.value) or expression_has_effects(expression.predicate)
+        return False
 
     for body in module.bodies:
         function = functions.get(body.function_id)
@@ -457,6 +476,36 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                             )
                         )
                 return PrimitiveType("Bool")
+
+            if isinstance(expr, IRV03RefinementCheck):
+                actual_value = expression_type(expr.value, visible)
+                if actual_value is not None and actual_value not in {
+                    expr.result_type.base, expr.result_type
+                }:
+                    report_type_error(
+                        "V3162", expr.result_type.base, actual_value, expr.value.span
+                    )
+                if expr.value_symbol in body_defined_symbols:
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3163", "refinement value symbol identity is reused", expr.span
+                    ))
+                else:
+                    body_defined_symbols.add(expr.value_symbol)
+                    body_symbol_types[expr.value_symbol] = expr.result_type.base
+                    body_symbol_mutability[expr.value_symbol] = False
+                predicate_scope = set(visible)
+                predicate_scope.add(expr.value_symbol)
+                predicate_type = expression_type(expr.predicate, predicate_scope)
+                if predicate_type is not None:
+                    report_type_error(
+                        "V3164", PrimitiveType("Bool"), predicate_type,
+                        expr.predicate.span,
+                    )
+                if expression_has_effects(expr.predicate):
+                    diagnostics.append(IRV03BodyDiagnostic(
+                        "V3165", "refinement predicates must be pure", expr.predicate.span
+                    ))
+                return expr.result_type
 
             if isinstance(expr, IRV03Call):
                 target = functions.get(expr.function_id)
