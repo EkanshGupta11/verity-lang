@@ -27,6 +27,16 @@ readiness or a formal soundness proof.
 - Immutable/mutable binding checks and conservative function return-path
   analysis.
 
+### Type-system foundation
+
+- Parser-independent structural type nodes for primitive, variable, applied,
+  refinement, and function types.
+- Built-in `Option[T]` and `Result[T, E]` constructor metadata.
+- Generic constructor arity and metadata validation, declared type-variable
+  validation, free-variable collection, and recursive simultaneous substitution.
+- This API is a type-model foundation; it is not yet wired into source-level
+  declarations, generic function signatures, or refinement proof checking.
+
 ### IR and Python backend
 
 - Typed, source-located IR schema v0.2 for literals, symbol-resolved
