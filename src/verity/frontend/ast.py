@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypeAlias
 
 from lark import Token, Tree
 
@@ -29,12 +28,9 @@ class ASTNode:
     """
 
     kind: str
-    children: tuple[ASTChild, ...]
+    children: tuple[ASTNode, ...]
     span: SourceSpan
     value: str | None = None
-
-
-ASTChild: TypeAlias = ASTNode
 
 
 def _span(meta: object) -> SourceSpan:
