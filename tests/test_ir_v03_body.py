@@ -25,6 +25,8 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
+    IRV03Move,
+    IRV03RefinementCheck,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -33,7 +35,7 @@ from verity.ir_v03_body import (
     serialize_body_module_v03,
     validate_body_module,
 )
-from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
+from verity.types import BOOL, INT, STRING, AppliedType, RefinementType, TypeConstructorInfo
 
 # Source spans are intentionally compact and deterministic in IR unit tests.
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
@@ -780,3 +782,44 @@ def test_rejects_non_boolean_contracts_and_missing_result_identity() -> None:
         IRV03BodyModule(base.declarations, (body,))
     )}
     assert {"V3157", "V3158"} <= codes
+
+
+
+def test_rejects_ownership_operations_in_contract_predicates() -> None:
+    module = _module(
+        (IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),),
+        parameter_type=BOOL,
+    )
+    body = module.bodies[0]
+    impure = IRV03FunctionBody(
+        body.function_id,
+        body.parameter_symbols,
+        body.body,
+        requires=(IRV03Move(SymbolId(0), BOOL, SPAN),),
+    )
+    malformed = IRV03BodyModule(module.declarations, (impure,))
+    assert "V3159" in {item.code for item in validate_body_module(malformed)}
+
+
+def test_rejects_ownership_operations_in_refinement_predicates() -> None:
+    refined = RefinementType(INT, "value > 0")
+    module = _module(
+        (
+            IRV03Binding(
+                SymbolId(1),
+                refined,
+                False,
+                IRV03RefinementCheck(
+                    IRV03Literal(1, INT, SPAN),
+                    IRV03Move(SymbolId(0), BOOL, SPAN),
+                    SymbolId(2),
+                    refined,
+                    SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        ),
+        parameter_type=BOOL,
+    )
+    assert "V3165" in {item.code for item in validate_body_module(module)}
