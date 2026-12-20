@@ -244,8 +244,9 @@ def test_hello_world_example_analyzes_compiles_and_executes(
     )
     assert main() == 0
     assert output.exists()
-    namespace = {}
-    exec(compile(output.read_text(encoding="utf-8"), str(output), "exec"), namespace)
+    import runpy
+
+    namespace = runpy.run_path(str(output))
     assert namespace["hello"]() == "Hello, world!"
     manifest = json.loads(
         output.with_suffix(".py.manifest.json").read_text(encoding="utf-8")
