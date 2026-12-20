@@ -21,7 +21,6 @@ from verity.verification.call_contracts_v03 import (
     instantiate_pure_call_contract_v03,
 )
 
-
 SPAN = SourceSpan(1, 1, 1, 1, 0, 0)
 INT = PrimitiveType("Int")
 
