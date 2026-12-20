@@ -679,13 +679,13 @@ def _body_int(value: object, label: str) -> int:
 
 def _body_array(value: object, label: str) -> list[object]:
     if not isinstance(value, list):
-        raise ValueError(f"IR v0.3 {label} must be an array")
+        raise TypeError(f"IR v0.3 {label} must be an array")
     return value
 
 
 def _body_expression_from_data(value: object) -> IRV03Expression:
     if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
-        raise ValueError("malformed IR v0.3 expression")
+        raise TypeError("malformed IR v0.3 expression")
     kind = value["kind"]
     span = _body_span_from_data(value.get("span"))
     if kind == "literal":
@@ -730,7 +730,7 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
 
 def _body_pattern_from_data(value: object) -> IRV03Pattern:
     if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
-        raise ValueError("malformed IR v0.3 pattern")
+        raise TypeError("malformed IR v0.3 pattern")
     kind = value["kind"]
     span = _body_span_from_data(value.get("span"))
     if kind == "wildcard":
@@ -754,7 +754,7 @@ def _body_pattern_from_data(value: object) -> IRV03Pattern:
 
 def _body_statement_from_data(value: object) -> IRV03Statement:
     if not isinstance(value, dict) or not isinstance(value.get("kind"), str):
-        raise ValueError("malformed IR v0.3 statement")
+        raise TypeError("malformed IR v0.3 statement")
     kind = value["kind"]
     span = _body_span_from_data(value.get("span"))
     if kind == "binding":
