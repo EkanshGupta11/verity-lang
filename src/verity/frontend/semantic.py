@@ -171,15 +171,6 @@ class _Analyzer:
             for expected_argument, actual_argument in zip(reference.arguments, actual_arguments)
         )
 
-    @staticmethod
-    def _reference_variables(reference: TypeReference) -> frozenset[str]:
-        return frozenset({reference.name}).union(
-            *(
-                _Analyzer._reference_variables(argument)
-                for argument in reference.arguments
-            )
-        )
-
     def _instantiate_type_reference(
         self,
         reference: TypeReference,
