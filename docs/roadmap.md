@@ -30,8 +30,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 
 ## M2 — Advanced type system
 - [x] Preserve the M1 front-end acceptance gate and IDE-neutral token/diagnostic interfaces.
-- [ ] Define a structural type algebra independent of parser and IDE implementations.
-- [ ] Add generic type constructors and type variables with arity and well-formedness checks.
+- [x] Define a structural type algebra independent of parser and IDE implementations.
+- [x] Add generic type-constructor metadata, declared type-variable validation, arity checks, and recursive substitution in the type-model API.
 - [ ] Add algebraic data type declarations and constructor typing.
 - [ ] Add `Option[T]` and `Result[T, E]` as explicit sum types; prohibit implicit null values.
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
