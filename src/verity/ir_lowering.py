@@ -5,7 +5,25 @@ from __future__ import annotations
 import ast as python_ast
 from dataclasses import dataclass
 
-from verity.frontend.ast import ASTNode
+from verity.frontend.ast import (
+    ASTNode,
+    AssignmentStatement,
+    AssertStatement,
+    BinaryExpression,
+    BooleanLiteral,
+    ComparisonExpression,
+    Expression,
+    FunctionDeclaration,
+    IfStatement,
+    IntegerLiteral,
+    LetStatement,
+    NameExpression,
+    ReturnStatement,
+    StringLiteral,
+    UnaryExpression,
+    WhileStatement,
+    module_from_ast,
+)
 from verity.frontend.semantic import VerityType, analyze_ast
 from verity.ir import (
     IRAssert,
@@ -39,30 +57,11 @@ class _Binding:
     symbol_id: SymbolId | None
 
 
-_TYPE_RULES = {
-    "int_type": VerityType.INT,
-    "bool_type": VerityType.BOOL,
-    "string_type": VerityType.STRING,
+_VALUE_TYPES = {
+    "Int": VerityType.INT,
+    "Bool": VerityType.BOOL,
+    "String": VerityType.STRING,
 }
-
-_BINARY_OPERATORS = {
-    "add": "+",
-    "subtract": "-",
-    "multiply": "*",
-    "floor_divide": "//",
-    "modulo": "%",
-    "and_op": "and",
-    "or_op": "or",
-}
-
-
-def _declared_type(node: ASTNode) -> VerityType:
-    if node.kind == "type_name" and node.children:
-        node = node.children[0]
-    try:
-        return _TYPE_RULES[node.kind]
-    except KeyError as exc:
-        raise IRLoweringError(f"unsupported type node: {node.kind}") from exc
 
 
 class _Lowerer:
@@ -81,182 +80,149 @@ class _Lowerer:
                 return scope[name]
         raise IRLoweringError(f"internal error: unresolved name '{name}' reached IR lowering")
 
-    def _expression(self, node: ASTNode) -> IRExpression:
-        kind = node.kind
-        if kind == "integer":
-            value = int(node.children[0].value or "0")
-            return IRLiteral(value, VerityType.INT, node.span)
-        if kind == "string":
-            value = python_ast.literal_eval(node.children[0].value or '""')
-            return IRLiteral(value, VerityType.STRING, node.span)
-        if kind == "true":
-            return IRLiteral(True, VerityType.BOOL, node.span)
-        if kind == "false":
-            return IRLiteral(False, VerityType.BOOL, node.span)
-        if kind == "name":
-            name = node.children[0].value or ""
-            binding = self._lookup(name)
+    def _expression(self, expression: Expression) -> IRExpression:
+        if isinstance(expression, IntegerLiteral):
+            return IRLiteral(expression.value, VerityType.INT, expression.span)
+        if isinstance(expression, StringLiteral):
+            value = python_ast.literal_eval(expression.lexeme)
+            return IRLiteral(value, VerityType.STRING, expression.span)
+        if isinstance(expression, BooleanLiteral):
+            return IRLiteral(expression.value, VerityType.BOOL, expression.span)
+        if isinstance(expression, NameExpression):
+            binding = self._lookup(expression.name)
             if binding.symbol_id is None:
-                return IRResult(binding.type, node.span)
-            return IRVariable(binding.symbol_id, name, binding.type, node.span)
-        if kind in {"negate", "logical_not"}:
-            operand = self._expression(node.children[0])
-            operator = "-" if kind == "negate" else "not"
-            result_type = VerityType.INT if kind == "negate" else VerityType.BOOL
-            return IRUnary(operator, operand, result_type, node.span)
-        if kind in _BINARY_OPERATORS:
-            left = self._expression(node.children[0])
-            right = self._expression(node.children[1])
+                return IRResult(binding.type, expression.span)
+            return IRVariable(
+                binding.symbol_id, expression.name, binding.type, expression.span
+            )
+        if isinstance(expression, UnaryExpression):
+            operand = self._expression(expression.operand)
             result_type = (
-                VerityType.BOOL if kind in {"and_op", "or_op"} else VerityType.INT
+                VerityType.INT if expression.operator == "-" else VerityType.BOOL
             )
-            return IRBinary(_BINARY_OPERATORS[kind], left, right, result_type, node.span)
-        if kind == "compare":
-            left = self._expression(node.children[0])
-            operator = node.children[1].value or ""
-            right = self._expression(node.children[2])
-            return IRBinary(operator, left, right, VerityType.BOOL, node.span)
-        raise IRLoweringError(f"unsupported expression node: {kind}")
+            return IRUnary(
+                expression.operator, operand, result_type, expression.span
+            )
+        if isinstance(expression, BinaryExpression):
+            left = self._expression(expression.left)
+            right = self._expression(expression.right)
+            result_type = (
+                VerityType.BOOL
+                if expression.operator in {"and", "or"}
+                else VerityType.INT
+            )
+            return IRBinary(
+                expression.operator, left, right, result_type, expression.span
+            )
+        if isinstance(expression, ComparisonExpression):
+            return IRBinary(
+                expression.operator,
+                self._expression(expression.left),
+                self._expression(expression.right),
+                VerityType.BOOL,
+                expression.span,
+            )
+        raise IRLoweringError(
+            f"unsupported typed expression: {type(expression).__name__}"
+        )
 
-    def _suite(self, nodes: tuple[ASTNode, ...]) -> tuple[IRStatement, ...]:
-        return tuple(self._statement(node) for node in nodes)
+    def _suite(self, statements: tuple) -> tuple[IRStatement, ...]:
+        return tuple(self._statement(statement) for statement in statements)
 
-    def _statement(self, node: ASTNode) -> IRStatement:
-        kind = node.kind
-        if kind in {"let_stmt", "var_stmt"}:
-            name_node, type_node, value_node = node.children[:3]
-            name = name_node.value or ""
-            declared = _declared_type(type_node)
-            value = self._expression(value_node)
-            mutable = kind == "var_stmt"
+    def _statement(self, statement) -> IRStatement:
+        if isinstance(statement, LetStatement):
+            name = statement.name
+            declared = _VALUE_TYPES[statement.type_name]
+            value = self._expression(statement.value)
             symbol_id = self._new_symbol()
-            self.scopes[-1][name] = _Binding(declared, mutable, symbol_id)
-            return IRBinding(symbol_id, name, declared, mutable, value, node.span)
-        if kind == "assignment":
-            name_node, value_node = node.children[:2]
-            name = name_node.value or ""
-            binding = self._lookup(name)
+            self.scopes[-1][name] = _Binding(
+                declared, statement.mutable, symbol_id
+            )
+            return IRBinding(
+                symbol_id, name, declared, statement.mutable, value, statement.span
+            )
+        if isinstance(statement, AssignmentStatement):
+            binding = self._lookup(statement.name)
             if binding.symbol_id is None:
-                raise IRLoweringError("internal error: assignment resolved to the postcondition result")
-            value = self._expression(value_node)
-            return IRAssignment(binding.symbol_id, name, binding.type, value, node.span)
-        if kind == "return_stmt":
-            return IRReturn(self._expression(node.children[0]), node.span)
-        if kind == "assert_stmt":
-            return IRAssert(self._expression(node.children[0]), node.span)
-        if kind == "if_stmt":
-            condition = self._expression(node.children[0])
-            else_node = next(
-                (child for child in node.children[1:] if child.kind == "else_clause"),
-                None,
+                raise IRLoweringError(
+                    "internal error: assignment resolved to the postcondition result"
+                )
+            value = self._expression(statement.value)
+            return IRAssignment(
+                binding.symbol_id,
+                statement.name,
+                binding.type,
+                value,
+                statement.span,
             )
-            then_nodes = tuple(
-                child for child in node.children[1:] if child.kind != "else_clause"
-            )
+        if isinstance(statement, ReturnStatement):
+            if statement.value is None:
+                raise IRLoweringError("return without a value reached IR lowering")
+            return IRReturn(self._expression(statement.value), statement.span)
+        if isinstance(statement, AssertStatement):
+            return IRAssert(self._expression(statement.condition), statement.span)
+        if isinstance(statement, IfStatement):
+            condition = self._expression(statement.condition)
             self.scopes.append({})
-            then_body = self._suite(then_nodes)
+            then_body = self._suite(statement.then_body)
             self.scopes.pop()
             self.scopes.append({})
-            else_body = self._suite(else_node.children) if else_node else ()
+            else_body = self._suite(statement.else_body)
             self.scopes.pop()
-            return IRIf(condition, then_body, else_body, node.span)
-        if kind == "while_stmt":
-            condition = self._expression(node.children[0])
+            return IRIf(condition, then_body, else_body, statement.span)
+        if isinstance(statement, WhileStatement):
+            condition = self._expression(statement.condition)
             invariants = tuple(
-                self._expression(child.children[0])
-                for child in node.children[1:]
-                if child.kind == "invariant_clause"
-            )
-            body_nodes = tuple(
-                child for child in node.children[1:] if child.kind != "invariant_clause"
+                self._expression(invariant) for invariant in statement.invariants
             )
             self.scopes.append({})
-            body = self._suite(body_nodes)
+            body = self._suite(statement.body)
             self.scopes.pop()
-            return IRWhile(condition, invariants, body, node.span)
-        raise IRLoweringError(f"unsupported statement node: {kind}")
-
-    def _function(self, node: ASTNode) -> IRFunction:
-        name = node.children[0].value or ""
-        parameters_node = next(
-            (child for child in node.children if child.kind == "parameters"),
-            None,
+            return IRWhile(condition, invariants, body, statement.span)
+        raise IRLoweringError(
+            f"unsupported typed statement: {type(statement).__name__}"
         )
-        return_type_node = next(
-            (
-                child for child in node.children
-                if child.kind == "type_name" or child.kind in _TYPE_RULES
-            ),
-            None,
-        )
-        if return_type_node is None:
-            raise IRLoweringError(f"function '{name}' has no return type")
-        return_type = _declared_type(return_type_node)
 
+    def _function(self, function: FunctionDeclaration) -> IRFunction:
+        return_type = _VALUE_TYPES[function.return_type]
         self.scopes = [{}]
         parameters: list[IRParameter] = []
-        if parameters_node:
-            for parameter in parameters_node.children:
-                parameter_name, parameter_type_node = parameter.children[:2]
-                parameter_name_value = parameter_name.value or ""
-                parameter_type = _declared_type(parameter_type_node)
-                symbol_id = self._new_symbol()
-                parameters.append(
-                    IRParameter(symbol_id, parameter_name_value, parameter_type, parameter.span)
+        for parameter in function.parameters:
+            parameter_type = _VALUE_TYPES[parameter.type_name]
+            symbol_id = self._new_symbol()
+            parameters.append(
+                IRParameter(
+                    symbol_id, parameter.name, parameter_type, parameter.span
                 )
-                self.scopes[-1][parameter_name_value] = _Binding(
-                    parameter_type, False, symbol_id
-                )
+            )
+            self.scopes[-1][parameter.name] = _Binding(
+                parameter_type, False, symbol_id
+            )
 
-        body_start = next(
-            index + 1
-            for index, child in enumerate(node.children)
-            if child is return_type_node
-        )
-        body_nodes = node.children[body_start:]
-        requires: list[IRExpression] = []
+        requires = tuple(self._expression(item) for item in function.requires)
         ensures: list[IRExpression] = []
-        for clause in body_nodes:
-            if clause.kind == "requires_clause" and clause.children:
-                requires.append(self._expression(clause.children[0]))
-            elif clause.kind == "ensures_clause" and clause.children:
-                self.scopes.append(
-                    {"result": _Binding(return_type, False, None)}
-                )
-                ensures.append(self._expression(clause.children[0]))
-                self.scopes.pop()
+        for clause in function.ensures:
+            self.scopes.append({"result": _Binding(return_type, False, None)})
+            ensures.append(self._expression(clause))
+            self.scopes.pop()
 
-        statements = tuple(
-            child for child in body_nodes
-            if child.kind not in {"requires_clause", "ensures_clause"}
-        )
-        body = self._suite(statements)
+        body = self._suite(function.body)
         self.scopes = []
         return IRFunction(
-            name,
+            function.name,
             tuple(parameters),
             return_type,
-            tuple(requires),
+            requires,
             tuple(ensures),
             body,
-            node.span,
+            function.span,
         )
 
     def lower(self, root: ASTNode) -> IRModule:
-        module_node = next(
-            (child for child in root.children if child.kind == "module_decl"),
-            None,
-        )
-        if module_node is None or not module_node.children:
-            raise IRLoweringError("source AST has no module declaration")
-        qualified_name = module_node.children[0]
-        module_name = ".".join(child.value or "" for child in qualified_name.children)
-        functions = tuple(
-            self._function(child)
-            for child in root.children
-            if child.kind == "function_decl"
-        )
-        return IRModule(module_name, functions, root.span)
+        module = module_from_ast(root)
+        module_name = ".".join(module.module_path)
+        functions = tuple(self._function(item) for item in module.declarations)
+        return IRModule(module_name, functions, module.span)
 
 
 def lower_ast(root: ASTNode, *, filename: str = "<string>") -> IRModule:
