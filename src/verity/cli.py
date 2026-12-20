@@ -61,13 +61,17 @@ def main() -> int:
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
         if args.command in {"ir", "compile"}:
             try:
-                module = lower_ast(tree)
+                module = lower_ast(tree, filename=args.file)
                 if args.command == "ir":
                     print(format_ir(module))
                     return 0
                 generated = generate_python(module)
-            except (IRLoweringError, CodegenError) as exc:
-                print(f"verity: compilation failed: {exc}", file=sys.stderr)
+            except IRLoweringError as exc:
+                label = "IR lowering failed" if args.command == "ir" else "compilation failed"
+                print(f"verity: {label}: {exc}", file=sys.stderr)
+                return 1
+            except CodegenError as exc:
+                print(f"verity: code generation failed: {exc}", file=sys.stderr)
                 return 1
             output_path = Path(args.output)
             try:
