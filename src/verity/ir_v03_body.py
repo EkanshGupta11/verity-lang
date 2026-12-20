@@ -13,6 +13,7 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import (
     ConstructorId,
+    IRConstructorHeaderV03,
     FunctionId,
     IRModuleV03,
     module_v03_from_data,
@@ -25,6 +26,7 @@ from verity.types import (
     PrimitiveType,
     TypeAlgebraError,
     TypeExpr,
+    TypeVariable,
     substitute_type,
     type_from_data,
     type_to_data,
@@ -208,6 +210,29 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
     constructors = {
         item.constructor_id: item for item in module.declarations.data_constructors
     }
+    next_constructor_id = max(
+        (item.value for item in constructors), default=-1
+    ) + 1
+    builtin_fields = {
+        "None": ("Option", ()),
+        "Some": ("Option", (TypeVariable("T"),)),
+        "Ok": ("Result", (TypeVariable("T"),)),
+        "Err": ("Result", (TypeVariable("E"),)),
+    }
+    builtin_span = (
+        module.declarations.functions[0].span
+        if module.declarations.functions
+        else SourceSpan(1, 1, 1, 1, 0, 0)
+    )
+    for offset, (name, (parent, fields)) in enumerate(builtin_fields.items()):
+        header = IRConstructorHeaderV03(
+            ConstructorId(next_constructor_id + offset),
+            name,
+            parent,
+            fields,
+            builtin_span,
+        )
+        constructors[header.constructor_id] = header
     type_constructors = dict(BUILTIN_CONSTRUCTORS)
     type_constructors.update(
         (item.name, item) for item in module.declarations.type_constructors
@@ -593,7 +618,7 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                         parent_info = type_constructors.get(subject_type.constructor)
                         expected_tags = {
                             item.constructor_id
-                            for item in module.declarations.data_constructors
+                            for item in constructors.values()
                             if item.parent_type == subject_type.constructor
                         }
                         if parent_info is not None and len(subject_type.arguments) == parent_info.arity:
