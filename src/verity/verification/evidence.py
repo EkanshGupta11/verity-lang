@@ -344,8 +344,6 @@ def validate_evidence_envelope(
                 return EvidenceEnvelopeResult(
                     "REJECTED", reason="boolean proof object does not match its formula"
                 )
-        all_functions_checked = all_functions_checked and function_checked
-
         signature = header_by_id.get(function_id)
         body_record = body_by_id.get(function_id)
         if signature is None or body_record is None:
@@ -361,6 +359,33 @@ def validate_evidence_envelope(
             or function["contract"] != contract
         ):
             return EvidenceEnvelopeResult("REJECTED", reason="function record does not match bound IR")
+        literal_body = function["body"]
+        trivial_function = (
+            function["solver_status"] == "VERIFIED"
+            and function["complete"]
+            and not function["unsupported"]
+            and function["contract"]["requires"] == []
+            and function["contract"]["ensures"] == []
+            and signature.get("effects") == []
+            and isinstance(literal_body, list)
+            and len(literal_body) == 1
+            and isinstance(literal_body[0], dict)
+            and literal_body[0].get("kind") == "return"
+            and isinstance(literal_body[0].get("value"), dict)
+            and literal_body[0]["value"].get("kind") == "literal"
+            and literal_body[0]["value"].get("type") == signature.get("result_type")
+            and signature.get("result_type")
+            in (
+                {"kind": "primitive", "name": "Int"},
+                {"kind": "primitive", "name": "Bool"},
+            )
+            and (
+                type(literal_body[0]["value"].get("value")) is int
+                if signature.get("result_type") == {"kind": "primitive", "name": "Int"}
+                else type(literal_body[0]["value"].get("value")) is bool
+            )
+        )
+        all_functions_checked = all_functions_checked and function_checked and trivial_function
         expected_hashes = {
             "signature_sha256": hashlib.sha256(_canonical_json(signature).encode("utf-8")).hexdigest(),
             "body_sha256": hashlib.sha256(_canonical_json(function["body"]).encode("utf-8")).hexdigest(),
@@ -373,7 +398,7 @@ def validate_evidence_envelope(
         return EvidenceEnvelopeResult(
             "CHECKED",
             artifact=value,
-            reason="all exported Boolean-constant proof objects passed independent checking",
+            reason="all trivial return-literal functions and Boolean proof objects passed independent checking",
         )
     return EvidenceEnvelopeResult(
         "UNKNOWN",
