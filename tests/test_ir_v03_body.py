@@ -13,6 +13,7 @@ from verity.ir_v03 import (
     IRModuleV03,
 )
 from verity.ir_v03_body import (
+    IRV03Assign,
     IRV03Binding,
     IRV03Binary,
     IRV03Compare,
@@ -612,3 +613,54 @@ def test_comparison_expression_checks_operand_types_and_round_trips() -> None:
         )
     }
     assert "V3149" in codes
+
+
+
+def test_validates_mutable_assignment_and_round_trips() -> None:
+    from verity.ir_v03_body import deserialize_body_module_v03, serialize_body_module_v03
+
+    assignment = IRV03Assign(
+        SymbolId(1), IRV03Literal(7, INT, SPAN), SPAN
+    )
+    module = _module((
+        IRV03Binding(
+            SymbolId(1), INT, True,
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),
+        assignment,
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    ))
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+
+def test_rejects_assignment_to_immutable_ir_binding() -> None:
+    module = _module((
+        IRV03Binding(
+            SymbolId(1), INT, False,
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),
+        IRV03Assign(SymbolId(1), IRV03Literal(2, INT, SPAN), SPAN),
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    ))
+    assert "V3151" in {item.code for item in validate_body_module(module)}
+
+
+def test_rejects_assignment_to_unknown_symbol() -> None:
+    module = _module((
+        IRV03Assign(SymbolId(99), IRV03Literal(2, INT, SPAN), SPAN),
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    ))
+    assert "V3150" in {item.code for item in validate_body_module(module)}
+
+
+def test_rejects_assignment_value_type_mismatch() -> None:
+    module = _module((
+        IRV03Binding(
+            SymbolId(1), INT, True,
+            IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+        ),
+        IRV03Assign(SymbolId(1), IRV03Literal("wrong", STRING, SPAN), SPAN),
+        IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+    ))
+    assert "V3152" in {item.code for item in validate_body_module(module)}
