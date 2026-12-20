@@ -20,8 +20,8 @@ from verity.types import (
     option_type,
     result_type,
     substitute_type,
-    validate_type,
     unify_types,
+    validate_type,
 )
 
 
