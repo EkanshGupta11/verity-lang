@@ -575,9 +575,13 @@ class _FunctionLowerer:
                     if _base_type(invariant_type) != BOOL:
                         raise IRV03LoweringError("loop invariant must have type Bool")
                     invariants.append(lowered_invariant)
+                moved_before = set(self.moved_symbols)
                 self.scopes.append({})
                 loop_body = self.statements(statement.body)
                 self.scopes.pop()
+                moved_after = set(self.moved_symbols)
+                self.moved_symbols.clear()
+                self.moved_symbols.update(moved_before | moved_after)
                 lowered.append(IRV03While(condition, tuple(invariants), loop_body, statement.span))
             elif isinstance(statement, ReturnStatement):
                 if statement.value is None:
