@@ -16,6 +16,7 @@ from verity.ir_v03_body import (
     IRV03BodyModule,
     IRV03Call,
     IRV03Compare,
+    IRV03Constructor,
     IRV03Expression,
     IRV03Literal,
     IRV03RefinementCheck,
@@ -63,6 +64,28 @@ def _substitute_contract_expression(
             expression.operator,
             _substitute_contract_expression(expression.left, replacements),
             _substitute_contract_expression(expression.right, replacements),
+            expression.span,
+        )
+    if isinstance(expression, IRV03Constructor):
+        return IRV03Constructor(
+            expression.constructor_id,
+            tuple(
+                _substitute_contract_expression(item, replacements)
+                for item in expression.arguments
+            ),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Call):
+        return IRV03Call(
+            expression.function_id,
+            expression.type_arguments,
+            tuple(
+                _substitute_contract_expression(item, replacements)
+                for item in expression.arguments
+            ),
+            expression.result_type,
+            expression.effects,
             expression.span,
         )
     if isinstance(expression, IRV03RefinementCheck):
