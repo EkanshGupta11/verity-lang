@@ -9,8 +9,9 @@ from __future__ import annotations
 import keyword
 import re
 from dataclasses import dataclass
-from typing import Mapping
+from collections.abc import Mapping
 
+from verity import __version__
 from verity.backend import GeneratedPython, SourceMapEntry
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
@@ -31,11 +32,11 @@ from verity.ir_v03_body import (
     IRV03Match,
     IRV03RefinementCheck,
     IRV03Return,
+    IRV03Statement,
     IRV03Unary,
     IRV03Variable,
     IRV03While,
     IRV03WildcardPattern,
-    IRV03Statement,
     validate_body_module,
 )
 from verity import __version__
@@ -83,18 +84,12 @@ def _symbols(body: IRV03FunctionBody) -> _FunctionSymbols:
             found.add(expression.value_symbol)
             expression_symbols(expression.value)
             expression_symbols(expression.predicate)
-        elif isinstance(expression, IRV03Call):
-            for argument in expression.arguments:
-                expression_symbols(argument)
-        elif isinstance(expression, IRV03Constructor):
+        elif isinstance(expression, (IRV03Call, IRV03Constructor)):
             for argument in expression.arguments:
                 expression_symbols(argument)
         elif isinstance(expression, IRV03Unary):
             expression_symbols(expression.operand)
-        elif isinstance(expression, IRV03Binary):
-            expression_symbols(expression.left)
-            expression_symbols(expression.right)
-        elif isinstance(expression, IRV03Compare):
+        elif isinstance(expression, (IRV03Binary, IRV03Compare)):
             expression_symbols(expression.left)
             expression_symbols(expression.right)
 
