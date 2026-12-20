@@ -11,8 +11,8 @@ from typing import TypeAlias
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
-from verity.ir_v03 import ConstructorId, FunctionId, IRModuleV03
-from verity.types import TypeExpr, type_to_data, validate_type
+from verity.ir_v03 import (\n    ConstructorId,\n    FunctionId,\n    IRModuleV03,\n    validate_module_v03,\n)
+from verity.types import TypeExpr, validate_type
 
 
 @dataclass(frozen=True, slots=True)
