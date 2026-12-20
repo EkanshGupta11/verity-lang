@@ -280,3 +280,20 @@ def test_calculator_example_analyzes_compiles_and_executes_without_final_newline
     namespace = runpy.run_path(str(output))
     assert namespace["square"](5) == 25
     assert namespace["sum_of_squares"](3, 4) == 25
+
+
+def test_capabilities_command_emits_stable_machine_readable_profile(
+    monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["verity", "capabilities"])
+
+    assert main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["schema"] == "verity-capabilities"
+    assert payload["schema_version"] == "1.0"
+    assert payload["targets"]["hosted_python"]["verification_status"] == "UNVERIFIED"
+    assert payload["targets"]["freestanding"]["status"] == "not_implemented"
+    assert payload["verification"]["independent_proof_checker"] == "not_implemented"
+    assert payload["verification"]["m4_security_engine"] == "not_implemented"
+    assert payload["commands"]["analyze"] == "implemented"
+    assert payload["commands"]["project"] == "not_implemented"
