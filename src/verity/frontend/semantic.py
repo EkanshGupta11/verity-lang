@@ -1116,22 +1116,32 @@ class _Analyzer:
             self._validate_refinement_tree(
                 function.return_type_reference, context="function result"
             )
-        for clause in function.requires:
-            self.expect_at(
-                self._typed_expression(clause),
-                VerityType.BOOL,
-                clause.span,
-                "requires clause",
-            )
-        for clause in function.ensures:
-            self.scopes.append({"result": _Binding(self.return_type, False)})
-            self.expect_at(
-                self._typed_expression(clause),
-                VerityType.BOOL,
-                clause.span,
-                "ensures clause",
-            )
-            self.scopes.pop()
+        # Contracts are part of the function's logical interface.  Type them
+        # in a pure context so an effectful call or ownership operation cannot
+        # become an assumption/guarantee in the verification engine.
+        previous_pure = self.pure_context
+        self.pure_context = True
+        try:
+            for clause in function.requires:
+                self.expect_at(
+                    self._typed_expression(clause),
+                    VerityType.BOOL,
+                    clause.span,
+                    "requires clause",
+                )
+            for clause in function.ensures:
+                self.scopes.append({"result": _Binding(self.return_type, False)})
+                try:
+                    self.expect_at(
+                        self._typed_expression(clause),
+                        VerityType.BOOL,
+                        clause.span,
+                        "ensures clause",
+                    )
+                finally:
+                    self.scopes.pop()
+        finally:
+            self.pure_context = previous_pure
 
         if not self.suite(function.body):
             self.diagnostics.append(
