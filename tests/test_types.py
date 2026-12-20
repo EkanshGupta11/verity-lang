@@ -7,6 +7,8 @@ from verity.types import (
     INT,
     STRING,
     AppliedType,
+    DataConstructorField,
+    DataConstructorInfo,
     FunctionType,
     PrimitiveType,
     RefinementType,
@@ -151,3 +153,74 @@ def test_type_environment_rejects_duplicate_constructor_names() -> None:
 def test_type_variable_names_must_be_valid_identifiers() -> None:
     with pytest.raises(TypeAlgebraError, match="invalid type variable"):
         validate_type(TypeVariable("T-name"), type_variables=frozenset({"T-name"}))
+
+
+
+def test_generic_adt_environment_validates_recursive_constructor_fields() -> None:
+    environment = TypeEnvironment(
+        constructors=(TypeConstructorInfo("List", 1, ("T",)),),
+        data_constructors=(
+            DataConstructorInfo("Nil", "List"),
+            DataConstructorInfo(
+                "Cons",
+                "List",
+                (
+                    DataConstructorField("head", TypeVariable("T")),
+                    DataConstructorField(
+                        "tail", AppliedType("List", (TypeVariable("T"),))
+                    ),
+                ),
+            ),
+        ),
+    )
+    environment.validate()
+
+
+def test_adt_constructor_signature_preserves_generic_parameters() -> None:
+    environment = TypeEnvironment(
+        constructors=(TypeConstructorInfo("Box", 1, ("T",)),),
+        data_constructors=(
+            DataConstructorInfo(
+                "Boxed", "Box", (DataConstructorField("value", TypeVariable("T")),)
+            ),
+        ),
+    )
+    assert environment.constructor_signature("Boxed") == FunctionType(
+        (TypeVariable("T"),),
+        AppliedType("Box", (TypeVariable("T"),)),
+    )
+
+
+def test_adt_environment_rejects_duplicate_variant_names() -> None:
+    with pytest.raises(TypeAlgebraError, match="data constructor names must be unique"):
+        TypeEnvironment(
+            constructors=(TypeConstructorInfo("State", 0),),
+            data_constructors=(
+                DataConstructorInfo("Ready", "State"),
+                DataConstructorInfo("Ready", "State"),
+            ),
+        )
+
+
+def test_adt_environment_rejects_unknown_parent_and_field_types() -> None:
+    unknown_parent = TypeEnvironment(
+        data_constructors=(DataConstructorInfo("SomeVariant", "Missing"),)
+    )
+    with pytest.raises(TypeAlgebraError, match="unknown parent type"):
+        unknown_parent.validate()
+
+    unknown_field = TypeEnvironment(
+        constructors=(TypeConstructorInfo("Container", 0),),
+        data_constructors=(
+            DataConstructorInfo(
+                "Wrap", "Container", (DataConstructorField("value", PrimitiveType("Float")),)
+            ),
+        ),
+    )
+    with pytest.raises(TypeAlgebraError, match="unknown primitive"):
+        unknown_field.validate()
+
+
+def test_adt_environment_rejects_builtin_constructor_shadowing() -> None:
+    with pytest.raises(TypeAlgebraError, match="cannot be redeclared"):
+        TypeEnvironment(constructors=(TypeConstructorInfo("Option", 1, ("T",)),))
