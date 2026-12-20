@@ -1,8 +1,11 @@
 # Typed IR v0.3 Migration Design
 
-**Status:** implementation design; IR schema 0.2 remains the only implemented
-schema. This document defines the next typed-IR milestone required to preserve
-M2 semantics through verification and code generation.
+**Status:** IR v0.3 declaration/header and executable-body models are
+implemented as transitional prototypes, including deterministic strict
+serialization and independent structural validation. The compiler's production
+lowering path remains IR v0.2; v0.3 is not yet integrated with front-end
+lowering, weakest-precondition verification, or Python generation. This
+document defines the migration needed to preserve M2 semantics end-to-end.
 
 ## 1. Why a new schema is required
 
@@ -119,15 +122,23 @@ The verifier must:
 
 ## 9. Implementation sequence
 
-1. Add canonical type serialization and module-level function/constructor IDs.
-2. Migrate IR function signatures and type-environment validation to
+1. [x] Add canonical type serialization and module-level function/constructor IDs.
+2. [x] Migrate IR function signatures and type-environment validation to
    structural types.
-3. Add non-recursive direct calls and constructor expressions.
-4. Add closed ADT match nodes and branch-local symbol identities.
-5. Preserve effects and refinement obligations in IR and manifests.
-6. Extend IR validation, substitution, WP generation, and proof reporting.
-7. Add immutable tagged-union Python generation and source maps.
-8. Add differential runtime tests and positive/negative IR conformance tests.
+3. [x] Add direct-call and constructor expression nodes with strict structural
+   type, explicit generic-instantiation, and arity validation. Call contracts
+   and verifier integration remain pending.
+4. [x] Add closed ADT match nodes, branch-local scopes, pattern binder types,
+   constructor-parent checks, exhaustiveness checks, and unreachable-case
+   rejection. Front-end lowering and backend execution remain pending.
+5. [ ] Preserve refinement obligations in executable IR and manifests; effect
+   metadata is represented and validated on calls but is not yet integrated
+   through the full compiler pipeline.
+6. [ ] Extend IR validation, substitution, WP generation, and proof reporting.
+7. [ ] Add immutable tagged-union Python generation and source maps.
+8. [ ] Add differential runtime tests and positive/negative IR conformance tests.
+9. [x] Add strict deterministic executable-body serialization/deserialization
+   with duplicate JSON key rejection and post-decode validation.
 
 Each step requires tests in the IR validator, verifier, backend, and CLI before
 the next feature is considered complete.
