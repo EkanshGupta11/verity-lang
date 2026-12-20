@@ -529,7 +529,11 @@ class _FunctionLowerer:
                     zip(parent_info.type_parameters, subject_base_type.arguments)
                 )
                 cases = []
+                moved_before_match = set(self.moved_symbols)
+                case_moved_states = []
                 for case in statement.cases:
+                    self.moved_symbols.clear()
+                    self.moved_symbols.update(moved_before_match)
                     self.scopes.append({})
                     if isinstance(case.pattern, WildcardPattern):
                         pattern = IRV03WildcardPattern(case.pattern.span)
@@ -564,6 +568,10 @@ class _FunctionLowerer:
                     case_body = self.statements(case.body)
                     self.scopes.pop()
                     cases.append(IRV03MatchCase(pattern, case_body, case.span))
+                    case_moved_states.append(set(self.moved_symbols))
+                self.moved_symbols.clear()
+                for case_moved in case_moved_states:
+                    self.moved_symbols.update(case_moved)
                 lowered.append(IRV03Match(subject, tuple(cases), statement.span))
             elif isinstance(statement, WhileStatement):
                 condition, condition_type = self.expression(statement.condition)
