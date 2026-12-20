@@ -352,7 +352,7 @@ class _Analyzer:
             self.diagnostics.append(
                 SemanticDiagnostic(
                     "V1040",
-                    f"effectful function '{function.name}' is not allowed in a refinement predicate",
+                    f"effectful function '{function.name}' is not allowed in a pure expression",
                     expression.span,
                 )
             )
@@ -1049,13 +1049,18 @@ class _Analyzer:
             borrow_names_before = dict(self.borrow_bindings)
             released_before = set(self.released_borrows)
             self.scopes.append({})
-            for invariant in statement.invariants:
-                self.expect_at(
-                    self._typed_expression(invariant),
-                    VerityType.BOOL,
-                    invariant.span,
-                    "loop invariant",
-                )
+            previous_pure = self.pure_context
+            self.pure_context = True
+            try:
+                for invariant in statement.invariants:
+                    self.expect_at(
+                        self._typed_expression(invariant),
+                        VerityType.BOOL,
+                        invariant.span,
+                        "loop invariant",
+                    )
+            finally:
+                self.pure_context = previous_pure
             self.suite(statement.body)
             loop_moved = set(self.moved_bindings)
             loop_borrows = {owner: dict(items) for owner, items in self.owner_borrows.items()}
