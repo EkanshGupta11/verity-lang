@@ -112,7 +112,9 @@ verity ir examples/advanced_types.vpy
 verity compile examples/advanced_types.vpy -o build/advanced_types.py --source-map
 ```
 
-The generated Python manifest remains `UNVERIFIED`. The initial `verity verify` command uses the restricted v0.2 Int/Bool proof profile, so advanced
-M2 constructs may receive `UNKNOWN` until the M3 verifier is integrated with
-typed IR v0.3. Passing static analysis or runtime checks is not a formal
+The generated Python manifest remains `UNVERIFIED`. The `verity verify` command uses typed IR v0.3 by default and currently proves
+the primitive Int/Bool subset, including contracts, refinements, assignments,
+assertions, conditionals, and invariant-based loops. Generic calls, ADT
+constructors/matches, effects, and unsupported theories remain `UNKNOWN`.
+The legacy v0.2 proof profile is available with `--ir-version 0.2`. Passing static analysis or runtime checks is not a formal
 verification or security result.
