@@ -223,9 +223,11 @@ def _prepare_expression(
                 node.function_id, node.type_arguments, arguments,
                 node.result_type, node.effects, node.span,
             )
-            if node.function_id not in verified_callees:
+            call_target = (node.function_id, node.type_arguments)
+            if call_target not in verified_callees:
                 raise _UnsupportedV03(
-                    f"IRV03Call callee function#{node.function_id.value} has not been verified"
+                    f"IRV03Call callee function#{node.function_id.value} "
+                    f"with type arguments {node.type_arguments!r} has not been verified"
                 )
             result = IRV03Variable(
                 SymbolId(next_symbol[0]), node.result_type, node.span
