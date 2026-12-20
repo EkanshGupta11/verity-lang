@@ -127,10 +127,10 @@ fn identity(value: Int) -> Int:
 """,
         "--ir-version",
         "0.2",
+        "--diagnostics-format",
+        "json",
     )
-    payload = json.loads(
-        _run_json_output(capsys, status)
-    ) if False else None
-    output = capsys.readouterr().out
+    payload = json.loads(capsys.readouterr().out)
     assert status == 0
-    assert "VERIFICATION VERIFIED" in output
+    assert payload["status"] == "VERIFIED"
+    assert payload["ir_version"] == "0.2"
