@@ -3,7 +3,15 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir_v03_body import IRV03Binding, IRV03Binary, IRV03Compare, IRV03If, IRV03Return, IRV03Unary, validate_body_module
+from verity.ir_v03_body import (
+    IRV03Binary,
+    IRV03Binding,
+    IRV03Compare,
+    IRV03If,
+    IRV03Return,
+    IRV03Unary,
+    validate_body_module,
+)
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.types import INT
 
