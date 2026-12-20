@@ -21,8 +21,8 @@ from verity.ir_v03 import (
     validate_module_v03,
 )
 from verity.types import (
-    AppliedType,
     BUILTIN_CONSTRUCTORS,
+    AppliedType,
     PrimitiveType,
     TypeAlgebraError,
     TypeExpr,
