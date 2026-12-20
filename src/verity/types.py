@@ -6,8 +6,8 @@ It models types; semantic enforcement is implemented by later M2 passes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import TypeAlias
 
 
@@ -52,6 +52,13 @@ class FunctionType:
 TypeExpr: TypeAlias = (
     PrimitiveType | TypeVariable | AppliedType | RefinementType | FunctionType
 )
+
+
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\\Z")
+
+
+class TypeAlgebraError(ValueError):
+    """Raised when a structural type operation is not well-formed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,12 +113,6 @@ BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "Option": TypeConstructorInfo("Option", 1, ("T",)),
     "Result": TypeConstructorInfo("Result", 2, ("T", "E")),
 }
-
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\\Z")
-
-
-class TypeAlgebraError(ValueError):
-    """Raised when a structural type operation is not well-formed."""
 
 
 def option_type(item: TypeExpr) -> AppliedType:
