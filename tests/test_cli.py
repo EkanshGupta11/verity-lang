@@ -106,3 +106,41 @@ fn increment(value: Int) -> Int:
     assert manifest["source_sha256"]
     assert manifest["verification_status"] == "UNVERIFIED"
     assert "COMPILED" in capsys.readouterr().out
+
+ 
+def test_analyze_json_diagnostics_are_editor_neutral(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "invalid.vpy"
+    source.write_text(
+        """module sample
+
+fn broken(value: Int) -> Int:
+    return missing
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["verity", "analyze", str(source), "--diagnostics-format", "json"]
+    )
+
+    assert main() == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["schema_version"] == "1.0"
+    assert payload["tool"] == "verity analyze"
+    diagnostic = payload["diagnostics"][0]
+    assert diagnostic["code"] == "V1001"
+    assert diagnostic["severity"] == "error"
+    assert diagnostic["range"]["start"]["line"] == 3
+    assert diagnostic["range"]["start"]["character"] >= 0
+
+
+def test_syntax_error_can_be_emitted_as_json(tmp_path, monkeypatch, capsys) -> None:
+    source = tmp_path / "broken.vpy"
+    source.write_text("module sample\nfn broken( -> Int:\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["verity", "check", str(source), "--diagnostics-format", "json"]
+    )
+
+    assert main() == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["diagnostics"][0]["code"] == "V0001"
+    assert payload["diagnostics"][0]["range"] is None
