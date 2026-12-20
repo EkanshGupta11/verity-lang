@@ -12,19 +12,19 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 **Exit gate:** normative specification and conformance examples are internally consistent.
 
 ## M1 — Front-end prototype
-- [ ] Lexer with significant indentation and source spans.
-- [ ] Parser and AST for the specified grammar.
-- [ ] Syntax diagnostics with line and column.
-- [ ] Parser positive/negative test corpus.
+- [x] Lexer with significant indentation and source spans.
+- [x] Parser and source-located AST for the implemented grammar subset.
+- [x] Syntax diagnostics with line and column.
+- [x] Parser positive/negative test corpus for the implemented subset.
 
 **Exit gate:** all grammar examples parse and invalid examples fail deterministically.
 
 ## M2 — Static semantics
-- [ ] Symbol resolution and scope.
-- [ ] Primitive type checker.
-- [ ] Immutable/mutable binding rules.
-- [ ] Return-path analysis.
-- [ ] Typed IR.
+- [x] Function-local symbol resolution and block scopes for the implemented subset.
+- [x] Primitive type checker for the implemented expression subset.
+- [x] Immutable/mutable binding rules.
+- [x] Conservative return-path analysis.
+- [x] Typed source-located IR and validated AST lowering.
 
 **Exit gate:** ill-typed core programs are rejected before code generation.
 
