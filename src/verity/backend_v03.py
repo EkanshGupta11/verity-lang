@@ -1,0 +1,334 @@
+"""Python code generator for validated typed IR v0.3 bodies.
+
+Generated programs preserve function calls, ADT values, pattern matching,
+contracts, assertions, and loop invariants. Generated Python is executable
+but remains UNVERIFIED: code generation is not a formal proof.
+"""
+from __future__ import annotations
+
+import keyword
+import re
+from dataclasses import dataclass
+from typing import Mapping
+
+from verity.backend import GeneratedPython, SourceMapEntry
+from verity.frontend.ast import SourceSpan
+from verity.ir import SymbolId
+from verity.ir_v03 import FunctionId
+from verity.ir_v03_body import (
+    IRV03Assert,
+    IRV03Assign,
+    IRV03Binary,
+    IRV03Binding,
+    IRV03BodyModule,
+    IRV03Call,
+    IRV03Compare,
+    IRV03Constructor,
+    IRV03ConstructorPattern,
+    IRV03FunctionBody,
+    IRV03If,
+    IRV03Literal,
+    IRV03Match,
+    IRV03Return,
+    IRV03Unary,
+    IRV03Variable,
+    IRV03While,
+    IRV03WildcardPattern,
+    IRV03Statement,
+    validate_body_module,
+)
+from verity import __version__
+
+
+class CodegenV03Error(ValueError):
+    """Raised when validated typed IR v0.3 cannot be represented faithfully."""
+
+
+@dataclass(frozen=True, slots=True)
+class _FunctionSymbols:
+    names: Mapping[SymbolId, str]
+
+
+def _function_names(module: IRV03BodyModule) -> dict[FunctionId, str]:
+    declarations = module.declarations.functions
+    source_names = [item.name for item in declarations]
+    if len(source_names) != len(set(source_names)):
+        raise CodegenV03Error("duplicate function names reached code generation")
+    result = {}
+    reserved = set(source_names)
+    allocated = set()
+    for item in declarations:
+        name = item.name
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+            raise CodegenV03Error(f"invalid function identifier {name!r}")
+        if name.isidentifier() and not keyword.iskeyword(name) and not name.startswith("__verity_"):
+            candidate = name
+        else:
+            candidate = f"__verity_fn_{name.encode('utf-8').hex()}"
+        while candidate in allocated or (candidate in reserved and candidate != name):
+            candidate += "_"
+        allocated.add(candidate)
+        result[item.function_id] = candidate
+    return result
+
+
+def _symbols(body: IRV03FunctionBody) -> _FunctionSymbols:
+    found = set(body.parameter_symbols)
+    if body.result_symbol is not None:
+        found.add(body.result_symbol)
+
+    def visit(nodes: tuple[IRV03Statement, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, IRV03Binding):
+                found.add(node.symbol_id)
+            elif isinstance(node, IRV03If):
+                visit(node.then_body)
+                visit(node.else_body)
+            elif isinstance(node, IRV03While):
+                visit(node.body)
+            elif isinstance(node, IRV03Match):
+                for case in node.cases:
+                    if isinstance(case.pattern, IRV03ConstructorPattern):
+                        found.update(symbol for symbol, _ in case.pattern.binders)
+                    visit(case.body)
+
+    visit(body.body)
+    return _FunctionSymbols({symbol: f"__verity_symbol_{symbol.value}" for symbol in found})
+
+
+class _Emitter:
+    def __init__(self, module: IRV03BodyModule) -> None:
+        self.module = module
+        self.lines: list[str] = []
+        self.source_map: list[SourceMapEntry] = []
+        self.function_names = _function_names(module)
+        self.constructor_names = {
+            item.constructor_id: item.name
+            for item in module.declarations.data_constructors
+        }
+        self._temporary = 0
+
+    def emit(self, text: str, depth: int = 0, span: SourceSpan | None = None) -> None:
+        self.lines.append(f"{'    ' * depth}{text}")
+        if span is not None:
+            self.source_map.append(SourceMapEntry(len(self.lines), span))
+
+    def symbol(self, symbols: _FunctionSymbols, symbol_id: SymbolId) -> str:
+        try:
+            return symbols.names[symbol_id]
+        except KeyError as exc:
+            raise CodegenV03Error(
+                f"missing generated name for symbol identity {symbol_id.value}"
+            ) from exc
+
+    def expression(self, node, symbols: _FunctionSymbols) -> str:
+        if isinstance(node, IRV03Literal):
+            if isinstance(node.value, bool):
+                return "True" if node.value else "False"
+            return repr(node.value)
+        if isinstance(node, IRV03Variable):
+            return self.symbol(symbols, node.symbol_id)
+        if isinstance(node, IRV03Unary):
+            operator = "not " if node.operator == "not" else node.operator
+            return f"({operator}{self.expression(node.operand, symbols)})"
+        if isinstance(node, IRV03Binary):
+            left = self.expression(node.left, symbols)
+            right = self.expression(node.right, symbols)
+            return f"({left} {node.operator} {right})"
+        if isinstance(node, IRV03Compare):
+            left = self.expression(node.left, symbols)
+            right = self.expression(node.right, symbols)
+            return f"({left} {node.operator} {right})"
+        if isinstance(node, IRV03Call):
+            target = self.function_names.get(node.function_id)
+            if target is None:
+                raise CodegenV03Error("call references an unknown function identity")
+            arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
+            return f"{target}({arguments})"
+        if isinstance(node, IRV03Constructor):
+            arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
+            if len(node.arguments) == 1:
+                arguments += ","
+            return f"__verity_adt({node.constructor_id.value}, ({arguments}))"
+        raise CodegenV03Error(f"unsupported typed IR expression {type(node).__name__}")
+
+    def check(self, expression, symbols: _FunctionSymbols, depth: int, message: str, span: SourceSpan) -> None:
+        rendered = self.expression(expression, symbols)
+        self.emit(
+            f"if not ({rendered}): raise AssertionError({message!r})",
+            depth,
+            span,
+        )
+
+    def statements(
+        self,
+        nodes: tuple[IRV03Statement, ...],
+        symbols: _FunctionSymbols,
+        depth: int,
+        ensures=(),
+    ) -> None:
+        for node in nodes:
+            if isinstance(node, (IRV03Binding, IRV03Assign)):
+                self.emit(
+                    f"{self.symbol(symbols, node.symbol_id)} = {self.expression(node.value, symbols)}",
+                    depth,
+                    node.span,
+                )
+            elif isinstance(node, IRV03Assert):
+                self.check(node.condition, symbols, depth, "Verity assertion failed", node.span)
+            elif isinstance(node, IRV03Return):
+                if ensures:
+                    self.emit(
+                        f"__verity_result = {self.expression(node.value, symbols)}",
+                        depth,
+                        node.span,
+                    )
+                    for clause in ensures:
+                        self.check(
+                            clause, symbols, depth,
+                            "Verity postcondition failed", clause.span,
+                        )
+                    self.emit("return __verity_result", depth, node.span)
+                else:
+                    self.emit(
+                        f"return {self.expression(node.value, symbols)}",
+                        depth,
+                        node.span,
+                    )
+            elif isinstance(node, IRV03If):
+                self.emit(
+                    f"if {self.expression(node.condition, symbols)}:",
+                    depth,
+                    node.span,
+                )
+                if node.then_body:
+                    self.statements(node.then_body, symbols, depth + 1, ensures)
+                else:
+                    self.emit("pass", depth + 1, node.span)
+                if node.else_body:
+                    self.emit("else:", depth, node.span)
+                    self.statements(node.else_body, symbols, depth + 1, ensures)
+            elif isinstance(node, IRV03While):
+                for invariant in node.invariants:
+                    self.check(
+                        invariant, symbols, depth,
+                        "Verity loop invariant failed before loop", invariant.span,
+                    )
+                self.emit(
+                    f"while {self.expression(node.condition, symbols)}:",
+                    depth,
+                    node.span,
+                )
+                if not node.body:
+                    self.emit("pass", depth + 1, node.span)
+                else:
+                    for invariant in node.invariants:
+                        self.check(
+                            invariant, symbols, depth + 1,
+                            "Verity loop invariant failed at loop head", invariant.span,
+                        )
+                    self.statements(node.body, symbols, depth + 1, ensures)
+                    for invariant in node.invariants:
+                        self.check(
+                            invariant, symbols, depth + 1,
+                            "Verity loop invariant failed after iteration", invariant.span,
+                        )
+            elif isinstance(node, IRV03Match):
+                temporary = f"__verity_match_{self._temporary}"
+                self._temporary += 1
+                self.emit(
+                    f"{temporary} = {self.expression(node.subject, symbols)}",
+                    depth,
+                    node.span,
+                )
+                has_wildcard = any(
+                    isinstance(case.pattern, IRV03WildcardPattern)
+                    for case in node.cases
+                )
+                for index, case in enumerate(node.cases):
+                    if isinstance(case.pattern, IRV03WildcardPattern):
+                        keyword_text = "else:"
+                    else:
+                        pattern = case.pattern
+                        keyword_text = (
+                            f"{'if' if index == 0 else 'elif'} "
+                            f"{temporary}.constructor_id == {pattern.constructor_id.value}:"
+                        )
+                    self.emit(keyword_text, depth, case.span)
+                    if isinstance(case.pattern, IRV03ConstructorPattern):
+                        for field_index, (symbol_id, _field_type) in enumerate(case.pattern.binders):
+                            self.emit(
+                                f"{self.symbol(symbols, symbol_id)} = {temporary}.fields[{field_index}]",
+                                depth + 1,
+                                case.pattern.span,
+                            )
+                    if case.body:
+                        self.statements(case.body, symbols, depth + 1, ensures)
+                    else:
+                        self.emit("pass", depth + 1, case.span)
+                if not has_wildcard:
+                    self.emit("else:", depth, node.span)
+                    self.emit(
+                        "raise AssertionError('invalid closed-ADT constructor tag')",
+                        depth + 1,
+                        node.span,
+                    )
+            else:
+                raise CodegenV03Error(f"unsupported typed IR statement {type(node).__name__}")
+
+    def function(self, body: IRV03FunctionBody) -> None:
+        header = next(
+            item for item in self.module.declarations.functions
+            if item.function_id == body.function_id
+        )
+        symbols = _symbols(body)
+        name = self.function_names[body.function_id]
+        parameters = ", ".join(
+            self.symbol(symbols, item) for item in body.parameter_symbols
+        )
+        self.emit(f"def {name}({parameters}):", span=header.span)
+        if body.requires:
+            for clause in body.requires:
+                self.check(
+                    clause, symbols, 1,
+                    "Verity precondition failed", clause.span,
+                )
+        if body.ensures and body.result_symbol is not None:
+            symbols.names[body.result_symbol] = "__verity_result"
+        if body.body:
+            self.statements(body.body, symbols, 1, body.ensures)
+        else:
+            self.emit("raise AssertionError('empty function body')", 1, header.span)
+
+    def generate(self) -> GeneratedPython:
+        diagnostics = validate_body_module(self.module)
+        if diagnostics:
+            raise CodegenV03Error(
+                f"cannot generate Python from invalid typed IR v0.3: {diagnostics[0].code}: {diagnostics[0].message}"
+            )
+        self.emit("from dataclasses import dataclass as __verity_dataclass")
+        self.emit("")
+        self.emit("@__verity_dataclass(frozen=True, slots=True)")
+        self.emit("class __verity_adt:")
+        self.emit("    constructor_id: int")
+        self.emit("    fields: tuple")
+        self.emit("")
+        for index, body in enumerate(self.module.bodies):
+            if index:
+                self.emit("")
+            self.function(body)
+        code = "\n".join(self.lines) + "\n"
+        manifest = {
+            "compiler": f"verity {__version__}",
+            "ir_schema": self.module.declarations.schema_version,
+            "module": self.module.declarations.name,
+            "target": "python",
+            "verification_status": "UNVERIFIED",
+            "backend": "typed-ir-v0.3",
+        }
+        return GeneratedPython(code, tuple(self.source_map), manifest)
+
+
+def generate_python_v03(module: IRV03BodyModule) -> GeneratedPython:
+    """Validate and generate Python from typed executable IR v0.3."""
+    return _Emitter(module).generate()
