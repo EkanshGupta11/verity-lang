@@ -30,8 +30,8 @@ from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
-    IRV03Compare,
     IRV03Binary,
+    IRV03Compare,
     IRV03FunctionBody,
     IRV03If,
     IRV03Literal,
