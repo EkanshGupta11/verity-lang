@@ -89,8 +89,14 @@ property.
 
 ## 7. Initial checker implementation boundary
 
-The repository now contains a parser-independent lexical ownership state
-machine in `verity.ownership`. It enforces:
+The repository contains a lexical ownership ledger in `verity.ownership`
+and source-level semantic checks for the call forms `move(name)`,
+`borrow(name)`, `borrow_mut(name)`, and `release(borrow_name)`. The source
+checker enforces move/use-after-move rules, shared/exclusive borrow conflicts,
+borrow release, rejection of borrow aliasing/escape, and conservative
+branch/loop state joins. The lowerer still rejects these operations because
+resource-bearing values and borrow operations are not yet representable in
+executable IR or the Python backend. The ledger independently enforces:
 
 - unique owner identities and use-after-move rejection;
 - moves that invalidate the source and create a new owner identity;
@@ -104,12 +110,14 @@ machine in `verity.ownership`. It enforces:
 - forkable ownership snapshots for independent control-flow successors; and
 - exact ownership-state equality checks at branch joins and loop back-edges.
 
-This is an executable checker component with positive and negative tests, but
-it is not yet integrated into source syntax or semantic control-flow analysis.
-The join API is conservative: it rejects divergent branch-local moves/borrows
-and loop back-edges that change ownership state rather than attempting an
-unsound merge. There is no source-level `move`, `&T`, or `&mut T` syntax, no
-ownership-phi representation, and no resource-bearing source type.
+This is an executable checker component with positive and negative tests.
+The source checker currently rejects divergent borrow/release states at
+control-flow joins and conservatively treats a move on either branch as moved
+after the join. Loop borrow state must be restored on every back-edge; moves
+inside a loop are conservatively treated as moved after the loop. The current
+syntax uses intrinsic calls rather than dedicated `move`, `&T`, or `&mut T`
+operators. There is no ownership-phi representation or resource-bearing
+source type, and no resource-bearing operation is accepted by code generation.
 Do not treat resource-bearing values as supported until those integrations
 and backend/FFI rules are complete.
 
