@@ -53,8 +53,8 @@ from verity.ir_v03_body import (
     IRV03WildcardPattern,
 )
 from verity.types import (
-    AppliedType,
     BUILTIN_CONSTRUCTORS,
+    AppliedType,
     PrimitiveType,
     RefinementType,
     TypeExpr,
