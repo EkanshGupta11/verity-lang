@@ -183,11 +183,13 @@ class _Analyzer:
             condition = node.children[0]
             self.expect(self.expression(condition), VerityType.BOOL, condition, "while condition")
             self.scopes.append({})
+            loop_statements = []
             for child in node.children[1:]:
                 if child.kind == "invariant_clause" and child.children:
                     self.expect(self.expression(child.children[0]), VerityType.BOOL, child, "loop invariant")
                 elif child.kind != "invariant_clause":
-                    self.statement(child)
+                    loop_statements.append(child)
+            self.suite(loop_statements)
             self.scopes.pop()
             return False
         return False
