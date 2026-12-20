@@ -1,11 +1,12 @@
 # Typed IR v0.3 Migration Design
 
-**Status:** IR v0.3 declaration/header and executable-body models are
-implemented as transitional prototypes, including deterministic strict
-serialization and independent structural validation. The compiler's production
-lowering path remains IR v0.2; v0.3 is not yet integrated with front-end
-lowering, weakest-precondition verification, or Python generation. This
-document defines the migration needed to preserve M2 semantics end-to-end.
+**Status:** IR v0.3 declaration/header and executable-body models,
+strict serialization, independent structural/type/ownership validation,
+source lowering, and Python code generation are implemented for the documented
+M2 subset. The CLI defaults to v0.3; v0.2 remains an explicit compatibility
+target. Weakest-precondition integration, solver support, and proof reporting
+remain M3 work. This document records the end-to-end M2 representation and the
+remaining verifier boundary.
 
 ## 1. Why a new schema is required
 
@@ -72,14 +73,14 @@ constructor-parent relationships, and malformed binder metadata.
 
 ## 5. Refinement obligations
 
-Refinement predicates must remain explicit typed expressions. The IR must
-carry each obligation's kind, predicate, subject expression, and source span.
-Obligations begin with status `UNVERIFIED`; the verifier may update them only
-through the defined proof-status protocol.
+Refinement predicates must remain explicit typed expressions. The IR carries each refinement check as a typed value expression, predicate,
+value symbol, result refinement type, and source span. Generated manifests
+preserve these obligations with `UNVERIFIED` status. The verifier may update
+proof status only through the defined proof-status protocol.
 
-The backend must not treat an obligation as a runtime assertion and then
-claim it was proved. Runtime validation and formal proof remain separate
-artifacts.
+The backend may emit runtime checks as defense in depth, but it must never
+claim that a runtime check constitutes formal proof. Runtime validation and
+formal proof remain separate artifacts.
 
 ## 6. Effects
 
@@ -131,11 +132,15 @@ The verifier must:
 4. [x] Add closed ADT match nodes, branch-local scopes, pattern binder types,
    constructor-parent checks, exhaustiveness checks, and unreachable-case
    rejection. Front-end lowering and backend execution remain pending.
-5. [ ] Preserve refinement obligations in executable IR and manifests; effect
-   metadata is represented and validated on calls but is not yet integrated
-   through the full compiler pipeline.
-6. [ ] Extend IR validation, substitution, WP generation, and proof reporting.
-7. [ ] Add immutable tagged-union Python generation and source maps.
+5. [x] Preserve refinement checks in executable IR and explicitly
+   `UNVERIFIED` generated-manifest entries; preserve declared effect metadata
+   in serialized IR and generated manifests.
+6. [x] Extend executable-body IR validation for structural types, generic
+   instantiation, purity, effects, ownership dataflow, and control-flow
+   invariants. [ ] Integrate these nodes with WP generation and proof reporting
+   in M3.
+7. [x] Add immutable tagged-union Python generation, pattern matching, and
+   source maps.
 8. [ ] Add differential runtime tests and positive/negative IR conformance tests.
 9. [x] Add strict deterministic executable-body serialization/deserialization
    with duplicate JSON key rejection and post-decode validation.
