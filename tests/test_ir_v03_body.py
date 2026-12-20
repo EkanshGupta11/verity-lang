@@ -15,6 +15,7 @@ from verity.ir_v03 import (
 from verity.ir_v03_body import (
     IRV03Binding,
     IRV03Binary,
+    IRV03Compare,
     IRV03BodyModule,
     IRV03Constructor,
     IRV03ConstructorPattern,
@@ -577,3 +578,32 @@ def test_rejects_invalid_operator_and_operand_types() -> None:
     )
     module = _module((IRV03Return(unsupported, SPAN),))
     assert "V3140" in {item.code for item in validate_body_module(module)}
+
+
+
+def test_comparison_expression_checks_operand_types_and_round_trips() -> None:
+    expression = IRV03Compare(
+        ">",
+        IRV03Variable(SymbolId(0), INT, SPAN),
+        IRV03Literal(0, INT, SPAN),
+        SPAN,
+    )
+    module = _module((IRV03Return(expression, SPAN),), parameter_type=INT)
+    assert validate_body_module(module) == ()
+    assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
+
+    invalid = IRV03Compare(
+        "<",
+        IRV03Literal(True, BOOL, SPAN),
+        IRV03Literal(False, BOOL, SPAN),
+        SPAN,
+    )
+    codes = {
+        item.code
+        for item in validate_body_module(
+            _module((IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+                     IRV03Binding(SymbolId(1), BOOL, False, invalid, SPAN),
+                     IRV03Return(IRV03Literal(0, INT, SPAN), SPAN)))
+        )
+    }
+    assert "V3149" in codes
