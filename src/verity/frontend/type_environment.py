@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-from verity.frontend.ast import (
-    AlgebraicTypeDeclaration,
-    ModuleUnit,
-    TypeReference,
-    module_from_ast,
-    ASTNode,
-)
+from verity.frontend.ast import ASTNode, ModuleUnit, TypeReference, module_from_ast
 from verity.types import (
     AppliedType,
     DataConstructorField,
     DataConstructorInfo,
-    INT,
     BOOL,
+    INT,
     STRING,
     PrimitiveType,
     TypeConstructorInfo,
