@@ -459,9 +459,7 @@ def verify_module(
     if type(timeout_ms) is not int or timeout_ms <= 0:
         raise ValueError("timeout_ms must be a positive integer")
     if not module.functions:
-        return ModuleVerificationReport(
-            "UNKNOWN", (), timeout_ms=timeout_ms, ir_version="0.3"
-        )
+        return ModuleVerificationReport("UNKNOWN", (), timeout_ms=timeout_ms)
     try:
         z3 = _load_z3()
         solver_version = z3.get_version_string()
@@ -501,7 +499,9 @@ def verify_body_module_v03(
     if type(timeout_ms) is not int or timeout_ms <= 0:
         raise ValueError("timeout_ms must be a positive integer")
     if not module.bodies:
-        return ModuleVerificationReport("UNKNOWN", (), timeout_ms=timeout_ms)
+        return ModuleVerificationReport(
+            "UNKNOWN", (), timeout_ms=timeout_ms, ir_version="0.3"
+        )
     try:
         z3 = _load_z3()
         solver_version = z3.get_version_string()
