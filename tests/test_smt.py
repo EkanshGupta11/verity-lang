@@ -179,3 +179,30 @@ fn identity(value: Int) -> Int:
         "Z3 missing for test" in item.unsupported[0]
         for item in report.functions
     )
+
+
+
+def test_z3_respects_short_circuit_and_definedness_for_and() -> None:
+    _, report = _verify(
+        """module short_circuit_and
+
+fn guarded(flag: Bool) -> Bool:
+    requires not flag
+    ensures result == false
+    return flag and (1 // 0 == 0)
+"""
+    )
+    assert report.status == "VERIFIED"
+
+
+def test_z3_respects_short_circuit_and_definedness_for_or() -> None:
+    _, report = _verify(
+        """module short_circuit_or
+
+fn guarded(flag: Bool) -> Bool:
+    requires flag
+    ensures result == true
+    return flag or (1 // 0 == 0)
+"""
+    )
+    assert report.status == "VERIFIED"
