@@ -119,8 +119,8 @@ def test_control_flow_join_rejects_branch_local_borrows() -> None:
     left = ledger.fork()
     right = ledger.fork()
     left.borrow(owner, BorrowKind.SHARED)
-    right.borrow(owner, BorrowKind.SHARED)
-    # Distinct borrow identities make the states intentionally non-joinable.
+    right.borrow(owner, BorrowKind.MUTABLE)
+    # Different branch-local borrow kinds make the states non-joinable.
     with pytest.raises(OwnershipError, match="branch-dependent"):
         left.require_same_state(right, context="if join")
 
