@@ -19,6 +19,7 @@ from verity.ir import (
     IRFunction,
     IRIf,
     IRLiteral,
+    IRModule,
     IRResult,
     IRReturn,
     IRStatement,
@@ -220,6 +221,19 @@ def _sequence(
     return _Fragment(current, tuple(conditions), complete, tuple(unsupported))
 
 
+def _contains_return(statements: tuple[IRStatement, ...]) -> bool:
+    for statement in statements:
+        if isinstance(statement, IRReturn):
+            return True
+        if isinstance(statement, IRIf) and (
+            _contains_return(statement.then_body) or _contains_return(statement.else_body)
+        ):
+            return True
+        if isinstance(statement, IRWhile) and _contains_return(statement.body):
+            return True
+    return False
+
+
 def _statement(statement: IRStatement, postcondition: Formula) -> _Fragment:
     span = statement.span
     if isinstance(statement, IRBinding):
@@ -266,6 +280,12 @@ def _statement(statement: IRStatement, postcondition: Formula) -> _Fragment:
             (*then_fragment.unsupported, *else_fragment.unsupported),
         )
     if isinstance(statement, IRWhile):
+        if _contains_return(statement.body):
+            return _Fragment(
+                BoolConstant(True, span),
+                complete=False,
+                unsupported=("return inside a loop body is outside the initial control-flow proof profile",),
+            )
         if not statement.invariants:
             return _Fragment(
                 BoolConstant(True, span),
@@ -361,7 +381,7 @@ def _has_string_theory(function: IRFunction) -> bool:
 def generate_weakest_preconditions(
     function: IRFunction,
     *,
-    module=None,
+    module: IRModule | None = None,
 ) -> WeakestPreconditionResult:
     """Generate contract and loop VCs for one function, without solving them.
 
