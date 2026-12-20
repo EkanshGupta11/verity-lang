@@ -8,6 +8,9 @@ This page distinguishes implemented behavior from design intent.
 - Indentation-sensitive parser for the initial language subset.
 - Parser-independent AST nodes with source spans and token lexemes.
 - Public `parse_ast` entry point for downstream semantic passes.
+- Name resolution and static type checks for the initial expression and statement subset.
+- Immutable/mutable binding checks and conservative function return-path analysis.
+- `verity analyze <file>` command with source-located diagnostics.
 - Syntax diagnostics with filename, line, and column.
 - CLI command: `verity check <file>`.
 - Parser conformance tests for basic functions, contracts, bindings, invalid declarations, and tab indentation.
@@ -15,8 +18,7 @@ This page distinguishes implemented behavior from design intent.
 
 ## Not implemented
 
-- Name resolution and static type checking.
-- Mutability enforcement.
+- Full lexical/block-scope semantics, definite-assignment analysis, and function-call typing.
 - Intermediate representation.
 - Python code generation.
 - Contract purity checking.
@@ -29,4 +31,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate next gate is M2: implement symbol tables, name resolution, type checking, mutability enforcement, and return-path analysis over the source-located AST. The current AST intentionally preserves grammar structure; a typed semantic model will be introduced as a separate representation.
+The immediate next gate is M3: introduce a typed intermediate representation, improve block/control-flow analysis, and define precise semantics for imports and function calls. The current semantic pass is deliberately limited to the syntax subset and does not establish formal correctness or security.
