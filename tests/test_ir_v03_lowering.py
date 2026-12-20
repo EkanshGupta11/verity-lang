@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir_v03_body import IRV03Binding, IRV03If, IRV03Return, validate_body_module
+from verity.ir_v03_body import IRV03Binding, IRV03Binary, IRV03If, IRV03Return, IRV03Unary, validate_body_module
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.types import INT
 
@@ -38,14 +38,34 @@ fn choose(flag: Bool, value: Int) -> Int:
     assert isinstance(module.bodies[0].body[0], IRV03If)
 
 
-def test_rejects_binary_expression_instead_of_erasing_it() -> None:
+def test_lowers_arithmetic_and_unary_expressions() -> None:
     source = """module arithmetic
 
-fn add_one(value: Int) -> Int:
-    return value + 1
+fn calculate(value: Int) -> Int:
+    let adjusted: Int = -value + 3 * 2
+    return adjusted
 """
-    with pytest.raises(IRV03LoweringError, match="BinaryExpression"):
-        lower_ast_v03(parse_ast(source))
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    binding = module.bodies[0].body[0]
+    assert isinstance(binding, IRV03Binding)
+    assert isinstance(binding.value, IRV03Binary)
+    assert isinstance(binding.value.left, IRV03Unary)
+    assert isinstance(binding.value.right, IRV03Binary)
+
+
+def test_lowers_boolean_operators() -> None:
+    source = """module logic
+
+fn negate_and(flag: Bool, other: Bool) -> Bool:
+    return not flag and other
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    expression = module.bodies[0].body[0].value
+    assert isinstance(expression, IRV03Binary)
+    assert expression.operator == "and"
+    assert isinstance(expression.left, IRV03Unary)
 
 
 def test_rejects_contracts_until_body_ir_preserves_them() -> None:
