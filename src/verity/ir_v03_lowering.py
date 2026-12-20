@@ -593,12 +593,16 @@ class _FunctionLowerer:
                             )
                         binders = []
                         for name, binder_type in zip(case.pattern.bindings, binder_types):
-                            if name in self.scopes[-1]:
-                                raise IRV03LoweringError(
-                                    f"duplicate pattern binder '{name}'"
-                                )
                             symbol = self.symbol()
-                            self.scopes[-1][name] = _Local(symbol, binder_type, False)
+                            if name != "_":
+                                if name in self.scopes[-1]:
+                                    raise IRV03LoweringError(
+                                        f"duplicate pattern binder '{name}'"
+                                    )
+                                self.scopes[-1][name] = _Local(symbol, binder_type, False)
+                            # Even an ignored field gets a unique IR identity so
+                            # constructor field positions remain explicit. The
+                            # underscore is deliberately not visible by name.
                             binders.append((symbol, binder_type))
                         pattern = IRV03ConstructorPattern(
                             constructor.constructor_id, tuple(binders), case.pattern.span
