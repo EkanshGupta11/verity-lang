@@ -64,6 +64,14 @@ class IRV03Binary:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03Compare:
+    operator: str
+    left: IRV03Expression
+    right: IRV03Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Call:
     function_id: FunctionId
     type_arguments: tuple[TypeExpr, ...]
@@ -83,7 +91,7 @@ class IRV03Constructor:
 
 IRV03Expression: TypeAlias = (
     IRV03Literal | IRV03Variable | IRV03Unary | IRV03Binary
-    | IRV03Call | IRV03Constructor
+    | IRV03Compare | IRV03Call | IRV03Constructor
 )
 
 
@@ -346,6 +354,31 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     declared_type, expr.span,
                 )
                 return declared_type
+
+            if isinstance(expr, IRV03Compare):
+                left_type = expression_type(expr.left, visible)
+                right_type = expression_type(expr.right, visible)
+                if expr.operator not in {"==", "!=", "<", "<=", ">", ">="}:
+                    diagnostics.append(
+                        IRV03BodyDiagnostic("V3147", "unsupported comparison operator", expr.span)
+                    )
+                elif left_type is not None and right_type is not None:
+                    if left_type != right_type:
+                        diagnostics.append(
+                            IRV03BodyDiagnostic(
+                                "V3148", "comparison operands must have identical types", expr.span
+                            )
+                        )
+                    elif expr.operator in {"<", "<=", ">", ">="} and left_type not in {
+                        PrimitiveType("Int"), PrimitiveType("String")
+                    }:
+                        diagnostics.append(
+                            IRV03BodyDiagnostic(
+                                "V3149", "ordered comparison requires Int or String operands",
+                                expr.span,
+                            )
+                        )
+                return PrimitiveType("Bool")
 
             if isinstance(expr, IRV03Call):
                 target = functions.get(expr.function_id)
@@ -683,6 +716,12 @@ def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
             "right": _body_expression_to_data(expr.right),
             "result_type": type_to_data(expr.result_type), **common,
         }
+    if isinstance(expr, IRV03Compare):
+        return {
+            "kind": "compare", "operator": expr.operator,
+            "left": _body_expression_to_data(expr.left),
+            "right": _body_expression_to_data(expr.right), **common,
+        }
     if isinstance(expr, IRV03Call):
         return {
             "kind": "call", "function_id": expr.function_id.value,
@@ -834,6 +873,17 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
             item["operator"], _body_expression_from_data(item["left"]),
             _body_expression_from_data(item["right"]),
             type_from_data(item["result_type"]), span,
+        )
+    if kind == "compare":
+        item = _body_object(
+            value, {"kind", "operator", "left", "right", "span"},
+            "comparison expression",
+        )
+        if not isinstance(item["operator"], str):
+            raise ValueError("IR v0.3 comparison operator must be a string")
+        return IRV03Compare(
+            item["operator"], _body_expression_from_data(item["left"]),
+            _body_expression_from_data(item["right"]), span,
         )
     if kind == "call":
         item = _body_object(
