@@ -1,0 +1,354 @@
+"""Restricted Z3 adapter for the initial Verity proof fragment.
+
+Only the typed Int/Bool expression and formula fragment is translated. Every
+obligation is checked by asking whether its negation is satisfiable. Unsupported
+theory, solver unknown, timeout, and adapter errors never become proofs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TypeAlias
+
+from verity.frontend.ast import SourceSpan
+from verity.frontend.semantic import VerityType
+from verity.ir import (
+    IRAssert,
+    IRAssignment,
+    IRBinary,
+    IRBinding,
+    IRExpression,
+    IRFunction,
+    IRIf,
+    IRLiteral,
+    IRModule,
+    IRResult,
+    IRReturn,
+    IRStatement,
+    IRUnary,
+    IRVariable,
+    IRWhile,
+    SymbolId,
+)
+from verity.verification.wp import (
+    BoolConstant,
+    Conjunction,
+    Formula,
+    Implication,
+    Negation,
+    Predicate,
+    VerificationCondition,
+    WPGenerationError,
+    generate_weakest_preconditions,
+)
+
+
+class SolverUnavailableError(RuntimeError):
+    """Raised when the optional Z3 dependency is not installed."""
+
+
+class UnsupportedSMTExpression(ValueError):
+    """An expression falls outside the explicitly supported SMT theory."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Symbol:
+    name: str
+    type: VerityType
+
+
+@dataclass(frozen=True, slots=True)
+class ObligationReport:
+    kind: str
+    status: str
+    span: SourceSpan
+    counterexample: tuple[tuple[str, int | bool], ...] = ()
+    reason: str | None = None
+
+    def to_data(self) -> dict[str, object]:
+        return {
+            "kind": self.kind,
+            "status": self.status,
+            "span": _span_to_data(self.span),
+            "counterexample": dict(self.counterexample) if self.counterexample else None,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationReport:
+    function: str
+    status: str
+    complete: bool
+    obligations: tuple[ObligationReport, ...]
+    unsupported: tuple[str, ...]
+
+    def to_data(self) -> dict[str, object]:
+        return {
+            "function": self.function,
+            "status": self.status,
+            "complete": self.complete,
+            "obligations": [item.to_data() for item in self.obligations],
+            "unsupported": list(self.unsupported),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleVerificationReport:
+    status: str
+    functions: tuple[VerificationReport, ...]
+
+    def to_data(self) -> dict[str, object]:
+        return {
+            "status": self.status,
+            "functions": [item.to_data() for item in self.functions],
+        }
+
+
+def _span_to_data(span: SourceSpan) -> dict[str, int]:
+    return {
+        "start_line": span.start_line,
+        "start_column": span.start_column,
+        "end_line": span.end_line,
+        "end_column": span.end_column,
+    }
+
+
+def _load_z3():
+    try:
+        import z3
+    except ImportError as exc:  # pragma: no cover - covered in dependency-free installs
+        raise SolverUnavailableError(
+            "Z3 is not installed; install Verity with the 'verification' extra"
+        ) from exc
+    return z3
+
+
+def _collect_symbols(function: IRFunction) -> dict[SymbolId, _Symbol]:
+    symbols = {
+        item.symbol_id: _Symbol(item.name, item.type)
+        for item in function.parameters
+    }
+
+    def visit(nodes: tuple[IRStatement, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, IRBinding):
+                symbols[node.symbol_id] = _Symbol(node.name, node.type)
+            elif isinstance(node, IRIf):
+                visit(node.then_body)
+                visit(node.else_body)
+            elif isinstance(node, IRWhile):
+                visit(node.body)
+
+    visit(function.body)
+    return symbols
+
+
+def _translate_expression(expression: IRExpression, symbols: dict[SymbolId, object], z3, values):
+    if isinstance(expression, IRLiteral):
+        if expression.type is VerityType.INT and type(expression.value) is int:
+            return z3.IntVal(expression.value)
+        if expression.type is VerityType.BOOL and type(expression.value) is bool:
+            return z3.BoolVal(expression.value)
+        raise UnsupportedSMTExpression("String and non-primitive literals are outside the SMT profile")
+    if isinstance(expression, IRVariable):
+        symbol = symbols.get(expression.symbol_id)
+        if symbol is None:
+            raise UnsupportedSMTExpression(
+                f"unknown symbol identity {expression.symbol_id.value} reached SMT translation"
+            )
+        if symbol.type not in {VerityType.INT, VerityType.BOOL}:
+            raise UnsupportedSMTExpression(
+                f"type {symbol.type.value} is outside the Int/Bool SMT profile"
+            )
+        if expression.symbol_id not in values:
+            name = f"verity_s{expression.symbol_id.value}_{symbol.name}"
+            values[expression.symbol_id] = (
+                z3.Int(name) if symbol.type is VerityType.INT else z3.Bool(name)
+            )
+        return values[expression.symbol_id]
+    if isinstance(expression, IRResult):
+        raise UnsupportedSMTExpression("unsubstituted result placeholder reached SMT translation")
+    if isinstance(expression, IRUnary):
+        operand = _translate_expression(expression.operand, symbols, z3, values)
+        if expression.operator == "-":
+            return -operand
+        if expression.operator == "not":
+            return z3.Not(operand)
+        raise UnsupportedSMTExpression(
+            f"unsupported unary operator '{expression.operator}'"
+        )
+    if isinstance(expression, IRBinary):
+        left = _translate_expression(expression.left, symbols, z3, values)
+        right = _translate_expression(expression.right, symbols, z3, values)
+        operations = {
+            "+": lambda: left + right,
+            "-": lambda: left - right,
+            "*": lambda: left * right,
+            "//": lambda: left / right,
+            "%": lambda: left % right,
+            "and": lambda: z3.And(left, right),
+            "or": lambda: z3.Or(left, right),
+            "==": lambda: left == right,
+            "!=": lambda: left != right,
+            "<": lambda: left < right,
+            "<=": lambda: left <= right,
+            ">": lambda: left > right,
+            ">=": lambda: left >= right,
+        }
+        operation = operations.get(expression.operator)
+        if operation is None:
+            raise UnsupportedSMTExpression(
+                f"unsupported binary operator '{expression.operator}'"
+            )
+        return operation()
+    raise UnsupportedSMTExpression(
+        f"unsupported expression node '{type(expression).__name__}'"
+    )
+
+
+def _translate_formula(formula: Formula, symbols: dict[SymbolId, object], z3, values):
+    if isinstance(formula, BoolConstant):
+        return z3.BoolVal(formula.value)
+    if isinstance(formula, Predicate):
+        return _translate_expression(formula.expression, symbols, z3, values)
+    if isinstance(formula, Negation):
+        return z3.Not(_translate_formula(formula.operand, symbols, z3, values))
+    if isinstance(formula, Conjunction):
+        return z3.And(*(
+            _translate_formula(item, symbols, z3, values)
+            for item in formula.terms
+        ))
+    if isinstance(formula, Implication):
+        return z3.Implies(
+            _translate_formula(formula.antecedent, symbols, z3, values),
+            _translate_formula(formula.consequent, symbols, z3, values),
+        )
+    raise UnsupportedSMTExpression(
+        f"unsupported formula node '{type(formula).__name__}'"
+    )
+
+
+def _counterexample(model, values, z3) -> tuple[tuple[str, int | bool], ...]:
+    result: list[tuple[str, int | bool]] = []
+    for symbol_id, variable in sorted(values.items(), key=lambda item: item[0].value):
+        value = model.eval(variable, model_completion=True)
+        if z3.is_true(value):
+            decoded: int | bool = True
+        elif z3.is_false(value):
+            decoded = False
+        elif z3.is_int_value(value):
+            decoded = value.as_long()
+        else:
+            continue
+        result.append((f"{variable.decl().name()} [symbol {symbol_id.value}]", decoded))
+    return tuple(result)
+
+
+def _solve_condition(
+    condition: VerificationCondition,
+    symbols: dict[SymbolId, _Symbol],
+    z3,
+    timeout_ms: int,
+) -> ObligationReport:
+    values = {}
+    try:
+        formula = _translate_formula(condition.formula, symbols, z3, values)
+        solver = z3.Solver()
+        solver.set(timeout=timeout_ms)
+        solver.add(z3.Not(formula))
+        result = solver.check()
+        if result == z3.unsat:
+            return ObligationReport(condition.kind, "VERIFIED", condition.span)
+        if result == z3.sat:
+            return ObligationReport(
+                condition.kind,
+                "FAILED",
+                condition.span,
+                _counterexample(solver.model(), values, z3),
+            )
+        return ObligationReport(
+            condition.kind,
+            "UNKNOWN",
+            condition.span,
+            reason=solver.reason_unknown() or "solver returned unknown",
+        )
+    except UnsupportedSMTExpression as exc:
+        return ObligationReport(
+            condition.kind, "UNKNOWN", condition.span, reason=str(exc)
+        )
+    except Exception as exc:  # solver/API failures must fail closed
+        return ObligationReport(
+            condition.kind,
+            "UNKNOWN",
+            condition.span,
+            reason=f"SMT adapter failure: {type(exc).__name__}: {exc}",
+        )
+
+
+def verify_function(
+    module: IRModule,
+    function: IRFunction,
+    *,
+    timeout_ms: int = 5_000,
+) -> VerificationReport:
+    """Verify one function's supported WP obligations using Z3."""
+    if type(timeout_ms) is not int or timeout_ms <= 0:
+        raise ValueError("timeout_ms must be a positive integer")
+    if function not in module.functions:
+        return VerificationReport(
+            function.name, "UNKNOWN", False, (),
+            ("function does not belong to the supplied module",),
+        )
+    try:
+        weakest_preconditions = generate_weakest_preconditions(function, module=module)
+    except WPGenerationError as exc:
+        return VerificationReport(
+            function.name, "UNKNOWN", False, (), (str(exc),)
+        )
+    z3 = _load_z3()
+    symbols = _collect_symbols(function)
+    obligations = tuple(
+        _solve_condition(condition, symbols, z3, timeout_ms)
+        for condition in weakest_preconditions.conditions
+    )
+    unsupported = list(weakest_preconditions.unsupported)
+    if not weakest_preconditions.complete and not unsupported:
+        unsupported.append("weakest-precondition generation is incomplete")
+    if any(item.status == "FAILED" for item in obligations):
+        status = "FAILED"
+    elif (
+        not weakest_preconditions.complete
+        or any(item.status == "UNKNOWN" for item in obligations)
+    ):
+        status = "UNKNOWN"
+    else:
+        status = "VERIFIED"
+    return VerificationReport(
+        function.name,
+        status,
+        weakest_preconditions.complete,
+        obligations,
+        tuple(dict.fromkeys(unsupported)),
+    )
+
+
+def verify_module(
+    module: IRModule,
+    *,
+    timeout_ms: int = 5_000,
+) -> ModuleVerificationReport:
+    """Verify every function; an empty module is UNKNOWN, never vacuously VERIFIED."""
+    if not module.functions:
+        return ModuleVerificationReport("UNKNOWN", ())
+    reports = tuple(
+        verify_function(module, function, timeout_ms=timeout_ms)
+        for function in module.functions
+    )
+    if any(item.status == "FAILED" for item in reports):
+        status = "FAILED"
+    elif any(item.status == "UNKNOWN" for item in reports):
+        status = "UNKNOWN"
+    else:
+        status = "VERIFIED"
+    return ModuleVerificationReport(status, reports)
