@@ -51,7 +51,7 @@ fn main(value: Int) -> Int:
 """
     )
     assert namespace["main"](7) == 7
-    assert namespace["unwrap"](namespace["__verity_adt"](0, ())) == 0
+    assert namespace["unwrap"](namespace["_VerityADT"](0, ())) == 0
 
 
 def test_generates_contract_and_loop_runtime_checks() -> None:
@@ -123,7 +123,7 @@ fn borrowed(value: Int) -> Int:
     )
     assert namespace["transfer"](19) == 19
     assert namespace["borrowed"](23) == 23
-    owner = namespace["__verity_cell"](5)
+    owner = namespace["_VerityCell"](5)
     handle = owner.borrow(True)
     with pytest.raises(RuntimeError, match="mutably borrowed"):
         owner.get()
