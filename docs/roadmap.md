@@ -47,7 +47,10 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
   introducing resource-bearing values; see
   `docs/specification/ownership-effects-v0.1.md`. Enforcement remains pending.
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
-- [ ] Integrate the type system into semantic analysis, typed IR, and backend fail-closed checks.
+- [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
+  advanced constructs at the IR boundary rather than silently erasing them.
+- [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
+  structural local types, and declared effects.
 
 **Exit gate:** well-formed types, generic instantiation, refinements, option/result handling, pattern coverage, ownership rules, and effect constraints are enforced before code generation. No unsupported type feature may silently degrade to `Any` or unchecked Python behavior.
 
