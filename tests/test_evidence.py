@@ -41,7 +41,7 @@ def test_valid_evidence_envelope_remains_unknown_until_independent_checker_exist
 
     assert result.status == "UNKNOWN"
     assert result.artifact is not None
-    assert "not implemented" in (result.reason or "")
+    assert "no supported independent proof object" in (result.reason or "")
 
 
 def test_evidence_reader_rejects_duplicate_json_keys() -> None:
