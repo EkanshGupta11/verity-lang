@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from verity.frontend.parser import parse_ast
-from verity.ir import IRResult, IRReturn, IRVariable, SymbolId
+from verity.ir import IRBinding, IRResult, IRReturn, IRVariable, SymbolId
 from verity.ir_lowering import lower_ast
 from verity.verification.ir_validation import validate_ir
 
@@ -40,9 +40,7 @@ def test_rejects_reference_to_unknown_symbol_identity() -> None:
         returned,
         value=replace(returned.value, symbol_id=SymbolId(9999)),
     )
-    broken_function = replace(
-        function, body=(*function.body[:-1], broken_return)
-    )
+    broken_function = replace(function, body=(*function.body[:-1], broken_return))
     diagnostics = validate_ir(replace(module, functions=(broken_function,)))
     assert any(item.code == "V2005" for item in diagnostics)
 
@@ -80,17 +78,18 @@ def test_rejects_non_visible_branch_local_symbol_outside_branch() -> None:
     function = module.functions[0]
     branch = function.body[1]
     local_binding = branch.then_body[0]
-    assert isinstance(local_binding, object)
+    assert isinstance(local_binding, IRBinding)
     returned = function.body[-1]
     assert isinstance(returned, IRReturn)
     escaped_reference = replace(
-        returned, value=IRVariable(
-            local_binding.symbol_id, local_binding.name,
-            local_binding.type, returned.value.span,
-        )
+        returned,
+        value=IRVariable(
+            local_binding.symbol_id,
+            local_binding.name,
+            local_binding.type,
+            returned.value.span,
+        ),
     )
-    broken_function = replace(
-        function, body=(*function.body[:-1], escaped_reference)
-    )
+    broken_function = replace(function, body=(*function.body[:-1], escaped_reference))
     diagnostics = validate_ir(replace(module, functions=(broken_function,)))
     assert any(item.code == "V2005" for item in diagnostics)
