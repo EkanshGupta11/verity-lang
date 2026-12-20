@@ -25,6 +25,7 @@ Install the development package and use the syntax or static-analysis command be
 
 See:
 - [Language specification](docs/specification/README.md)
+- [Implemented static semantics v0.1](docs/specification/static-semantics-v0.1.md)
 - [Architecture](docs/architecture/README.md)
 - [Roadmap](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md)
