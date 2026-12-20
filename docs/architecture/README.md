@@ -65,9 +65,9 @@ The current IR schema is v0.2, defined in `src/verity/ir.py` and lowered by `src
 
 ## 5. Verification subsystem
 
-The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. It is design-only today. IR v0.2 supplies binding identities as a prerequisite for capture-free substitution; the verifier must still validate symbol resolution and scope before generating obligations.
+The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. The verifier now has an independent structural validation pass in `verity.verification.ir_validation`: it rejects unsupported schema versions, duplicate identities, invisible references, scope escapes, inconsistent binding metadata, immutable assignment targets, invalid node types, misplaced `result` expressions, and malformed source spans. This pass treats typed IR as an untrusted input boundary; it is not a proof of program correctness.
 
-The verifier lowers supported IR paths into verification conditions. The initial formal foundation is Hoare-style reasoning and weakest-precondition calculation for a deliberately small expression and statement subset.
+IR v0.2 supplies the identities required for capture-free substitution. The next verifier stage is identity-based substitution and definedness-aware weakest-precondition generation. Solver integration remains deferred until the generated obligations have independent tests.
 
 The solver adapter must distinguish:
 - satisfiable counterexample queries;
