@@ -37,6 +37,7 @@ from verity.ir_v03_body import (
 from verity.types import BOOL, INT, STRING, AppliedType, TypeConstructorInfo
 
 
+# Source spans are intentionally compact and deterministic in IR unit tests.
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
 
 
