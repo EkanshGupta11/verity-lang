@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from enum import Enum
 
 from verity.frontend.ast import (
-    ASTNode,
-    AssignmentStatement,
     AssertStatement,
+    AssignmentStatement,
+    ASTNode,
     BinaryExpression,
     BooleanLiteral,
     ComparisonExpression,
@@ -17,6 +17,7 @@ from verity.frontend.ast import (
     IfStatement,
     IntegerLiteral,
     LetStatement,
+    ModuleUnit,
     NameExpression,
     ReturnStatement,
     SourceSpan,
@@ -24,7 +25,6 @@ from verity.frontend.ast import (
     StringLiteral,
     UnaryExpression,
     WhileStatement,
-    ModuleUnit,
     module_from_ast,
 )
 
