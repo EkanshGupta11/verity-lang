@@ -55,8 +55,19 @@ readiness or a formal soundness proof.
   signatures; generic type variables are instantiated from arguments, repeated
   variables must agree, nested generic argument types are checked, and the
   instantiated return type participates in surrounding type checks. This is
-  argument-directed instantiation, not general local type inference. Generic
-  ADT constructor expressions remain unimplemented.
+  argument-directed instantiation, not general local type inference.
+- Local `let` and `var` declarations may omit their type annotation; the
+  initializer determines the binding type. Explicit structural annotations
+  remain supported. This is bounded initializer-based inference, not general
+  constraint solving or inference across mutually dependent expressions.
+- Structural type unification is available as a parser-independent API,
+  including nested applied types, function effect equality, substitution
+  resolution, and an occurs check. It is not yet the semantic analyzer's
+  general inference engine.
+- Function declarations may declare `IO`, `State`, `Network`, and `Unsafe`
+  effects with `!{...}`. Calls propagate their declared effects; undeclared
+  effects and unknown/duplicate effect names are diagnosed. Effectful external
+  operations and effect-polymorphic functions are not implemented.
 - Refinement predicate parsing, purity checking, and proof checking are not
   yet implemented.
 
