@@ -316,25 +316,32 @@ def unify_types(
     """
     result = dict(substitutions or {})
 
-    def resolve(value: TypeExpr) -> TypeExpr:
+    def resolve(
+        value: TypeExpr,
+        resolving: frozenset[str] = frozenset(),
+    ) -> TypeExpr:
         if isinstance(value, TypeVariable):
+            if value.name in resolving:
+                raise TypeAlgebraError(
+                    f"cyclic type substitution involving '{value.name}'"
+                )
             replacement = result.get(value.name)
             if replacement is None:
                 return value
-            resolved = resolve(replacement)
+            resolved = resolve(replacement, resolving | {value.name})
             result[value.name] = resolved
             return resolved
         if isinstance(value, AppliedType):
             return AppliedType(
                 value.constructor,
-                tuple(resolve(item) for item in value.arguments),
+                tuple(resolve(item, resolving) for item in value.arguments),
             )
         if isinstance(value, RefinementType):
-            return RefinementType(resolve(value.base), value.predicate)
+            return RefinementType(resolve(value.base, resolving), value.predicate)
         if isinstance(value, FunctionType):
             return FunctionType(
-                tuple(resolve(item) for item in value.parameters),
-                resolve(value.result),
+                tuple(resolve(item, resolving) for item in value.parameters),
+                resolve(value.result, resolving),
                 value.effects,
             )
         return value
