@@ -21,14 +21,7 @@ The project is being developed in small, testable milestones. The first mileston
 
 ## Current prototype
 
-Install the development package and parse a source file:
-
-```bash
-python -m pip install -e ".[dev]"
-verity check examples/arithmetic.vpy
-```
-
-The current command performs syntax parsing only. Static type checking, code generation, formal proofs, and security verification are not implemented yet. See [implementation status](docs/implementation-status.md).
+Install the development package and use the syntax or static-analysis command below. See [implementation status](docs/implementation-status.md) for the exact implemented subset.
 
 See:
 - [Language specification](docs/specification/README.md)
