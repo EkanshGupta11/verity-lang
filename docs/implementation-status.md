@@ -46,8 +46,10 @@ readiness or a formal soundness proof.
   expected return/local-binding type. Built-in Option/Result constructors are
   available explicitly as `None()`, `Some(value)`, `Ok(value)`, and
   `Err(error)`; expected types can supply otherwise-uninferred type arguments.
-  There is no null literal or implicit nullable conversion. Pattern matching
-  and exhaustiveness checking are not implemented.
+  There is no null literal or implicit nullable conversion. Constructor
+  pattern matching supports closed ADTs, `Option`, and `Result`, including
+  payload binding, wildcard cases, duplicate/unreachable-case checks, and
+  exhaustiveness diagnostics.
 - Generic function declarations carry typed type-parameter and structural
   parameter/return references. Semantic analysis validates generic-variable
   scope, reserved/duplicate type parameters, and referenced type-constructor
