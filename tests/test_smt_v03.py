@@ -126,7 +126,7 @@ fn unwrap(value: Maybe[Int]) -> Int:
             return 0
 """
     )
-    assert call.status == "UNKNOWN"
+    assert call.status == "VERIFIED"
     assert match.status == "UNKNOWN"
 
 
@@ -421,3 +421,61 @@ fn right(value: Int) -> Int:
     for report in (recursive, mutual):
         assert report.status == "UNKNOWN"
         assert all(item.status == "UNKNOWN" for item in report.functions)
+
+
+
+def test_v03_z3_composes_verified_pure_call_preconditions_and_postconditions() -> None:
+    report = _verify(
+        """module v03_modular_calls
+
+fn positive(value: Int) -> Int:
+    requires value > 0
+    ensures result > 0
+    return value
+
+fn caller(value: Int) -> Int:
+    requires value > 0
+    ensures result > 0
+    return positive(value)
+"""
+    )
+    assert report.status == "VERIFIED"
+    assert {item.function for item in report.functions} == {"positive", "caller"}
+    assert all(item.status == "VERIFIED" for item in report.functions)
+
+
+def test_v03_z3_does_not_assume_a_callee_precondition_without_proving_it() -> None:
+    report = _verify(
+        """module v03_unproved_call_precondition
+
+fn positive(value: Int) -> Int:
+    requires value > 0
+    ensures result > 0
+    return value
+
+fn caller(value: Int) -> Int:
+    ensures result > 0
+    return positive(value)
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "FAILED"
+    assert any(item.status == "FAILED" for item in caller.obligations)
+
+
+def test_v03_z3_keeps_recursive_modular_calls_unknown() -> None:
+    report = _verify(
+        """module v03_recursive_call
+
+fn recursive(value: Int) -> Int:
+    requires value >= 0
+    ensures result >= 0
+    if value == 0:
+        return 0
+    else:
+        return recursive(value - 1)
+"""
+    )
+    assert report.status == "UNKNOWN"
+    assert report.functions[0].status == "UNKNOWN"
+    assert any("recursive call component" in item for item in report.functions[0].unsupported)
