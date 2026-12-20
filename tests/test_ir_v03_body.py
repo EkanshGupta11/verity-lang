@@ -589,6 +589,11 @@ def test_comparison_expression_checks_operand_types_and_round_trips() -> None:
         SPAN,
     )
     module = _module((IRV03Return(expression, SPAN),), parameter_type=INT)
+    from dataclasses import replace
+
+    function = replace(module.declarations.functions[0], result_type=BOOL)
+    declarations = replace(module.declarations, functions=(function,))
+    module = replace(module, declarations=declarations)
     assert validate_body_module(module) == ()
     assert deserialize_body_module_v03(serialize_body_module_v03(module)) == module
 
