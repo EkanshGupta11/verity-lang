@@ -166,7 +166,10 @@ def test_rejects_pattern_binder_type_mismatch() -> None:
         ),
         SPAN,
     )
-    assert "V3135" in {item.code for item in validate_body_module(_module((match,)))}
+    assert "V3135" in {
+        item.code
+        for item in validate_body_module(_module((match,), AppliedType("Maybe", (INT,))))
+    }
 
 
 def test_validates_explicit_generic_call_instantiation() -> None:
@@ -286,3 +289,31 @@ def test_body_module_serializer_refuses_invalid_expression_types() -> None:
     module = _module((IRV03Return(IRV03Literal(True, INT, SPAN), SPAN),))
     with pytest.raises(ValueError, match="cannot serialize invalid IR v0.3 body"):
         serialize_body_module_v03(module)
+
+
+def test_rejects_constructor_field_type_mismatch() -> None:
+    expr = IRV03Constructor(
+        ConstructorId(1),
+        (IRV03Literal("wrong", STRING, SPAN),),
+        AppliedType("Maybe", (INT,)),
+        SPAN,
+    )
+    body = (
+        IRV03Binding(SymbolId(1), AppliedType("Maybe", (INT,)), False, expr, SPAN),
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    )
+    assert "V3131" in {item.code for item in validate_body_module(_module(body))}
+
+
+def test_accepts_constructor_with_matching_field_type() -> None:
+    expr = IRV03Constructor(
+        ConstructorId(1),
+        (IRV03Literal(42, INT, SPAN),),
+        AppliedType("Maybe", (INT,)),
+        SPAN,
+    )
+    body = (
+        IRV03Binding(SymbolId(1), AppliedType("Maybe", (INT,)), False, expr, SPAN),
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    )
+    assert validate_body_module(_module(body)) == ()
