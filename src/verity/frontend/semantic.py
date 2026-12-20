@@ -241,11 +241,9 @@ class _Analyzer:
             reference = parameter.type_reference
             expected_argument: VerityType | str | None = None
             if reference is not None:
-                required_variables = self._reference_variables(reference) & variables
-                if required_variables <= substitutions.keys():
-                    expected_argument = self._instantiate_type_reference(
-                        reference, substitutions
-                    )
+                expected_argument = self._instantiate_type_reference(
+                    reference, substitutions
+                )
             actual = self._typed_expression(argument, expected_argument)
             if actual is None:
                 continue
@@ -924,10 +922,10 @@ class _Analyzer:
                         declaration.span,
                     )
                 )
-            reserved_parameters = {
-                item for item in declaration.type_parameters
-                if item in {"Int", "Bool", "String", "Option", "Result"}
-            }
+            reserved_parameters = set(declaration.type_parameters) & (
+                {"Int", "Bool", "String", "Option", "Result"}
+                | type_arities.keys()
+            )
             if reserved_parameters:
                 self.diagnostics.append(
                     SemanticDiagnostic(
@@ -986,9 +984,10 @@ class _Analyzer:
                         function.span,
                     )
                 )
-            reserved = set(function.type_parameters) & {
-                "Int", "Bool", "String", "Option", "Result"
-            }
+            reserved = set(function.type_parameters) & (
+                {"Int", "Bool", "String", "Option", "Result"}
+                | type_arities.keys()
+            )
             if reserved:
                 self.diagnostics.append(
                     SemanticDiagnostic(
