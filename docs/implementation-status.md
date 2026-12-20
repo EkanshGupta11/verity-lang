@@ -14,6 +14,7 @@ This page distinguishes implemented behavior from design intent.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
 - `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
+- `verity compile <file> -o <path>` command for Python output, manifest, and optional source map.
 - Syntax diagnostics with filename, line, and column.
 - CLI command: `verity check <file>`.
 - Parser and AST tests for functions, contracts, bindings, invalid declarations, tab indentation, and source locations.
@@ -24,7 +25,8 @@ This page distinguishes implemented behavior from design intent.
 ## Not implemented
 
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
-- Python code generation.
+- Restricted Python source generation for the current typed-IR subset.
+- Generated-line source maps and build manifests; output is explicitly marked UNVERIFIED.
 - Contract purity checking.
 - Verification-condition generation.
 - SMT integration or proof certificates.
@@ -35,4 +37,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate next gate is M3: implement a restricted Python backend for the validated IR, with explicit unsupported-feature errors, source mapping, and differential execution tests. Imports and function calls remain rejected until their semantics are defined.
+The immediate next gate is M3 hardening: expand differential execution tests, define runtime behavior for edge cases, and tighten generated artifact reproducibility. Imports and function calls remain rejected until their semantics are defined.
