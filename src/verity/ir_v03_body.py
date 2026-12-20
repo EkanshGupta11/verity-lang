@@ -112,6 +112,12 @@ class IRV03Assign:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03Assert:
+    condition: IRV03Expression
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Return:
     value: IRV03Expression
     span: SourceSpan
@@ -163,7 +169,7 @@ class IRV03Match:
 
 
 IRV03Statement: TypeAlias = (
-    IRV03Binding | IRV03Assign | IRV03Return | IRV03If | IRV03While | IRV03Match
+    IRV03Binding | IRV03Assign | IRV03Assert | IRV03Return | IRV03If | IRV03While | IRV03Match
 )
 
 
@@ -542,6 +548,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                     expected = body_symbol_types.get(statement.symbol_id)
                     if actual is not None and expected is not None:
                         report_type_error("V3152", expected, actual, statement.span)
+                elif isinstance(statement, IRV03Assert):
+                    condition_type = expression_type(statement.condition, visible)
+                    if condition_type is not None:
+                        report_type_error("V3155", PrimitiveType("Bool"), condition_type, statement.condition.span)
                 elif isinstance(statement, IRV03Return):
                     actual = expression_type(statement.value, visible)
                     if actual is not None:
@@ -813,6 +823,11 @@ def _body_statement_to_data(statement: IRV03Statement) -> dict[str, object]:
             "kind": "assign", "symbol_id": statement.symbol_id.value,
             "value": _body_expression_to_data(statement.value), "span": span,
         }
+    if isinstance(statement, IRV03Assert):
+        return {
+            "kind": "assert", "condition": _body_expression_to_data(statement.condition),
+            "span": span,
+        }
     if isinstance(statement, IRV03Return):
         return {"kind": "return", "value": _body_expression_to_data(statement.value), "span": span}
     if isinstance(statement, IRV03If):
@@ -1016,6 +1031,9 @@ def _body_statement_from_data(value: object) -> IRV03Statement:
             SymbolId(_body_int(item["symbol_id"], "assignment target identity")),
             _body_expression_from_data(item["value"]), span,
         )
+    if kind == "assert":
+        item = _body_object(value, {"kind", "condition", "span"}, "assert statement")
+        return IRV03Assert(_body_expression_from_data(item["condition"]), span)
     if kind == "return":
         item = _body_object(value, {"kind", "value", "span"}, "return")
         return IRV03Return(_body_expression_from_data(item["value"]), span)
