@@ -143,11 +143,12 @@ readiness or a formal soundness proof.
 - Import resolution, interprocedural verification, and definite-assignment
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
-- Refinement types and collection abstractions. ADTs, generic declarations
-  and calls, constructor typing, initializer-based inference, declared effect
-  propagation, and exhaustive match analysis are implemented for the documented
-  subset, but advanced values and match control flow are not yet representable
-  in IR schema 0.2 and therefore cannot be compiled to Python.
+- Collection abstractions. Refinement predicate checking and obligation
+  generation, ADTs, generic declarations and calls, constructor typing,
+  initializer-based inference, declared effect propagation, and exhaustive
+  match analysis are implemented for the documented subset. Advanced values
+  and match control flow are not yet representable in IR schema 0.2 and
+  therefore cannot be compiled to Python.
 - Security/taint analysis, trust-boundary types, sanitizer/sink models,
   information-flow analysis, and resource lifecycle analysis.
 - Typed Python FFI and declared contracts for external Python functions.
@@ -182,11 +183,12 @@ positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-M2 now includes source-level generic ADT declarations, a validated bridge to
-the structural type environment, and generic function declarations with
-signature type-variable and constructor-arity validation. The standalone type
-algebra includes primitive, variable, applied, refinement, and function types;
-explicit Option/Result constructors; recursive substitution; and free-variable
-collection. Generic function calls and constructor expressions are not yet
-implemented. Refinement proofs, inference, pattern coverage, effect checking,
-and ownership enforcement remain future work.
+M2 now includes source-level generic ADT declarations, generic function
+signatures and calls, ADT and Option/Result constructor typing, contextual
+constructor inference, bounded local inference, structural unification with
+an occurs check, declared effect propagation, exhaustive pattern analysis,
+and refinement predicate checking with explicit UNVERIFIED use-site
+obligations. Ownership and aliasing rules are specified, but no borrow checker
+is implemented. Refinement proof discharge, general semantic inference,
+ownership enforcement, and full typed-IR/backend support remain future work.
+This is not an M2 completion claim.
