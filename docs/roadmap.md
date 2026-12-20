@@ -6,7 +6,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Project goals and trust assumptions documented.
 - [x] Initial EBNF grammar drafted.
 - [x] Core typing and contract semantics scoped.
-- [ ] Grammar reviewed against executable parser tests.
+- [x] Normative EBNF reconciled with the executable parser grammar and positive/negative conformance tests.
 - [ ] Open semantic questions resolved.
 
 **Exit gate:** normative specification and conformance examples are internally consistent.
@@ -16,7 +16,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Parser and source-located AST for the implemented grammar subset.
 - [x] Syntax diagnostics with line and column.
 - [x] Editor-neutral JSON diagnostics with stable codes and zero-based source ranges where available.
-- [x] Parser positive/negative test corpus for the implemented subset.
+- [x] Parser positive/negative test corpus for the implemented subset, including imports, suite cardinality, recursive unary operators, integer lexical policy, and comparison chaining.
 
 **Exit gate:** all grammar examples parse and invalid examples fail deterministically.
 
