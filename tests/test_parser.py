@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from verity.frontend.ast import module_from_ast
 from verity.frontend.parser import VeritySyntaxError, parse_ast, parse_source
 
 
@@ -606,3 +607,47 @@ def test_parser_rejects_clause_order_empty_else_and_multiline_expression(
 ) -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
+
+
+
+def test_parses_generic_algebraic_data_type_declarations() -> None:
+    source = """module collections
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+type Tree[T] = Leaf(value: T) | Node(left: Tree[T], right: Tree[T])
+
+fn identity(value: Int) -> Int:
+    return value
+"""
+    module = module_from_ast(parse_ast(source))
+    assert [item.name for item in module.type_declarations] == ["List", "Tree"]
+    list_type = module.type_declarations[0]
+    assert list_type.type_parameters == ("T",)
+    assert [variant.name for variant in list_type.variants] == ["Nil", "Cons"]
+    cons = list_type.variants[1]
+    assert [field.name for field in cons.fields] == ["head", "tail"]
+    assert cons.fields[1].type.name == "List"
+    assert cons.fields[1].type.arguments[0].name == "T"
+
+
+def test_type_declarations_preserve_top_level_source_order() -> None:
+    source = """module ordered
+
+fn first() -> Int:
+    return 1
+
+type Marker = Start | Stop
+
+import helper.tools as tools
+"""
+    module = module_from_ast(parse_ast(source))
+    assert [type(item).__name__ for item in module.members] == [
+        "FunctionDeclaration",
+        "AlgebraicTypeDeclaration",
+        "ImportDeclaration",
+    ]
+
+
+def test_rejects_malformed_generic_adt_syntax() -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source("module broken\n\ntype List[T] = Cons(value: T, )\n")
