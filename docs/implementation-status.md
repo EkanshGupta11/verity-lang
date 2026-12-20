@@ -20,7 +20,7 @@ This page distinguishes implemented behavior from design intent.
 
 ## Not implemented
 
-- Full lexical/block-scope semantics, definite-assignment analysis, and function-call typing.
+- Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
 - Intermediate representation.
 - Python code generation.
 - Contract purity checking.
