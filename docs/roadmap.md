@@ -22,8 +22,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Typed AST nodes for expression literals, names, unary/binary operators, and comparisons, with source spans.
 - [x] Typed AST nodes for functions, parameters, bindings, assignments, returns, assertions, conditionals, and loops.
 - [x] Migrate semantic analysis and IR lowering to consume typed declarations/statements rather than generic grammar nodes.
-- [ ] Complete typed AST for module/function declarations, parameters, and statements; migrate downstream consumers away from generic grammar-node inspection.
-- [ ] Canonical token/lexer layer and consistent source spans for lexical errors.
+- [x] Complete typed AST for module/function declarations, parameters, and statements; migrate semantic analysis and IR lowering away from generic grammar-node inspection.
+- [x] Canonical IDE-neutral token model and tokenizer API, reusing the parser's lexer and exposing source spans.
 - [ ] Conformance corpus covering every production and malformed boundary case.
 
 **Exit gate:** the complete documented front-end grammar has stable typed AST representations, deterministic diagnostics, and conformance coverage; parsing remains IDE-neutral.
