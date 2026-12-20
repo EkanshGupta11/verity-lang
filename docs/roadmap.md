@@ -28,14 +28,20 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 
 **Exit gate:** the complete documented front-end grammar has stable typed AST representations, deterministic diagnostics, and conformance coverage; parsing remains IDE-neutral.
 
-## M2 — Static semantics
-- [x] Function-local symbol resolution and block scopes for the implemented subset.
-- [x] Primitive type checker for the implemented expression subset.
-- [x] Immutable/mutable binding rules.
-- [x] Conservative return-path analysis.
-- [x] Typed source-located IR v0.2 with deterministic module-local symbol identities and validated AST lowering.
+## M2 — Advanced type system
+- [x] Preserve the M1 front-end acceptance gate and IDE-neutral token/diagnostic interfaces.
+- [ ] Define a structural type algebra independent of parser and IDE implementations.
+- [ ] Add generic type constructors and type variables with arity and well-formedness checks.
+- [ ] Add algebraic data type declarations and constructor typing.
+- [ ] Add `Option[T]` and `Result[T, E]` as explicit sum types; prohibit implicit null values.
+- [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
+- [ ] Add local type inference with explicit boundaries and deterministic diagnostics.
+- [ ] Add exhaustive pattern matching over closed sum types.
+- [ ] Specify ownership/borrowing and aliasing rules before implementing resource-sensitive semantics.
+- [ ] Add effect sets to function types and define effect checking.
+- [ ] Integrate the type system into semantic analysis, typed IR, and backend fail-closed checks.
 
-**Exit gate:** ill-typed core programs are rejected before code generation.
+**Exit gate:** well-formed types, generic instantiation, refinements, option/result handling, pattern coverage, ownership rules, and effect constraints are enforced before code generation. No unsupported type feature may silently degrade to `Any` or unchecked Python behavior.
 
 ## M3 — Python backend
 - [x] Typed core IR and source-preserving IR inspection command.
