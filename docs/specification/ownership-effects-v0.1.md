@@ -1,7 +1,9 @@
 # Ownership, Borrowing, and Effects v0.1
 
-**Status:** normative design for the current M2 boundary; resource-bearing
-references are not yet implemented.
+**Status:** normative design for the supported M2 value model. Core ownership
+operations are implemented in source semantics, typed executable IR v0.3, and
+the Python backend. Foreign resource handles and FFI ownership remain deferred
+to M5.
 
 This document makes the aliasing and effect assumptions explicit before Verity
 adds mutable aggregate values or unrestricted Python interoperability.
@@ -89,15 +91,20 @@ property.
 
 ## 7. Initial checker implementation boundary
 
-The repository contains a lexical ownership ledger in `verity.ownership`
-and source-level semantic checks for the call forms `move(name)`,
-`borrow(name)`, `borrow_mut(name)`, and `release(borrow_name)`. The source
-checker enforces move/use-after-move rules, shared/exclusive borrow conflicts,
-borrow release, rejection of borrow aliasing/escape, prohibition of ownership
-operations in pure refinement predicates, and conservative branch/loop state
-joins. The lowerer still rejects these operations because
-resource-bearing values and borrow operations are not yet representable in
-executable IR or the Python backend. The ledger independently enforces:
+The repository contains a lexical ownership ledger in `verity.ownership`,
+source-level semantic checks, typed IR v0.3 nodes, an independent IR ownership
+dataflow validator, and generated Python runtime cells for the call forms
+`move(name)`, `borrow(name)`, `borrow_mut(name)`, and
+`release(borrow_name)`. The source checker and IR validator enforce
+move/use-after-move rules, shared/exclusive borrow conflicts, owner access and
+mutation restrictions while borrowed, release validity, rejection of borrow
+aliasing/escape, prohibition of ownership operations in pure predicates, and
+conservative branch/loop/match state joins. Conditional branch-dependent moves
+carry explicit ownership-phi nodes; match arms conservatively union moved
+states and require borrow states to agree. The backend enforces runtime move,
+borrow, and release state as a defense-in-depth boundary. These semantics apply
+to the supported Verity value model; external resource handles and FFI
+ownership are deferred to M5. The ledger independently enforces:
 
 - unique owner identities and use-after-move rejection;
 - moves that invalidate the source and create a new owner identity;
@@ -117,10 +124,9 @@ control-flow joins and conservatively treats a move on either branch as moved
 after the join. Loop borrow state must be restored on every back-edge; moves
 inside a loop are conservatively treated as moved after the loop. The current
 syntax uses intrinsic calls rather than dedicated `move`, `&T`, or `&mut T`
-operators. There is no ownership-phi representation or resource-bearing
-source type, and no resource-bearing operation is accepted by code generation.
-Do not treat resource-bearing values as supported until those integrations
-and backend/FFI rules are complete.
+operators. The current IR has ownership-phi nodes for conditional move joins. No
+resource-bearing external source type or FFI transfer is supported, and no
+claim is made that arbitrary Python objects obey Verity ownership rules.
 
 The current M2 implementation also includes declared effect-set checking for
 module-local calls and immutable value semantics for the supported core.
