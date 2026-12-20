@@ -142,7 +142,7 @@ class OwnershipLedger:
         if kind is BorrowKind.SHARED and any(
             item.kind is BorrowKind.MUTABLE for item in active
         ):
-            raise OwnershipError("shared borrow conflicts with a live mutable borrow")
+            raise OwnershipError("shared borrow requires exclusive access and conflicts with a live mutable borrow")
         borrow_id = BorrowId(self._next_borrow)
         self._next_borrow += 1
         self._borrows[borrow_id] = BorrowRecord(
