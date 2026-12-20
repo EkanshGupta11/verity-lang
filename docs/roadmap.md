@@ -38,10 +38,13 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 **Exit gate:** supported programs execute with documented semantics; unsupported constructs fail closed.
 
 ## M4 — Contract verification
-- [ ] Contract expression typing and purity.
-- [ ] Weakest-precondition rules for core statements.
-- [ ] Z3 adapter.
-- [ ] Counterexample extraction.
+- [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
+- [ ] Introduce stable symbol identities in typed IR before any substitution-based proof logic.
+- [ ] Contract expression typing and purity checks enforced by the verifier.
+- [ ] Weakest-precondition implementation with source-located obligations.
+- [ ] Definedness obligations for floor division and modulo.
+- [ ] Z3 adapter restricted to the explicitly supported theory.
+- [ ] Counterexample extraction and stable diagnostics.
 - [ ] VERIFIED / FAILED / UNKNOWN / UNVERIFIED reporting.
 
 **Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.

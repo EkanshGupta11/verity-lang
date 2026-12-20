@@ -65,6 +65,8 @@ The initial IR is defined in `src/verity/ir.py` and lowered by `src/verity/ir_lo
 
 ## 5. Verification subsystem
 
+The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. It is design-only today. In particular, the current name-only IR cannot safely support substitution in the presence of lexical shadowing. A symbol-identity IR revision is a prerequisite to VC generation.
+
 The verifier lowers supported IR paths into verification conditions. The initial formal foundation is Hoare-style reasoning and weakest-precondition calculation for a deliberately small expression and statement subset.
 
 The solver adapter must distinguish:

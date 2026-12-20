@@ -26,6 +26,7 @@ Install the development package and use the syntax or static-analysis command be
 See:
 - [Language specification](docs/specification/README.md)
 - [Implemented static semantics v0.1](docs/specification/static-semantics-v0.1.md)
+- [Verification model v0.1 (design only)](docs/specification/verification-model-v0.1.md)
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
 - [Roadmap](docs/roadmap.md)
