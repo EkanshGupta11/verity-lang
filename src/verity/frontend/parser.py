@@ -35,7 +35,9 @@ start: module_decl (_NL | import_decl | function_decl | type_decl)*
 module_decl: "module" qualified_name _NL
 import_decl: "import" qualified_name ["as" NAME] _NL
 
-function_decl: "fn" NAME [type_parameters] "(" [parameters] ")" "->" type_ref ":" _NL _INDENT contract_clause* statement+ _DEDENT
+function_decl: "fn" NAME [type_parameters] "(" [parameters] ")" "->" type_ref [effect_clause] ":" _NL _INDENT contract_clause* statement+ _DEDENT
+effect_clause: "!" "{" effect_names "}"
+effect_names: NAME ("," NAME)*
 
 type_decl: "type" NAME [type_parameters] "=" variant_decl ("|" variant_decl)* _NL
 type_parameters: "[" NAME ("," NAME)* "]"
