@@ -68,7 +68,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [x] Enforce the supported M2 subset in semantic analysis and reject unsupported
   advanced constructs at the IR boundary rather than silently erasing them.
-- [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
+- [x] Add an additive typed executable-body IR v0.3 prototype with identity-based variables, calls, constructors, bindings, returns, conditionals, ADT match patterns, and an independent structural validator. Full type compatibility, generic substitution, lowering, verifier integration, and backend support remain pending.\n- [ ] Extend typed IR and the Python backend to represent ADTs, generic calls,
   structural local types, refinements, matches, and declared effects; see the
   [IR v0.3 migration design](architecture/typed-ir-v0.3-design.md).
 
