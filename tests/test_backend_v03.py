@@ -14,7 +14,7 @@ def _execute(source: str) -> dict[str, object]:
     generated = generate_python_v03(module)
     ast.parse(generated.code)
     namespace: dict[str, object] = {}
-    exec(compile(generated.code, "<verity-generated>", "exec"), namespace)
+    exec(compile(generated.code, "<verity-generated>", "exec"), namespace)  # noqa: S102
     assert generated.manifest["verification_status"] == "UNVERIFIED"
     return namespace
 
