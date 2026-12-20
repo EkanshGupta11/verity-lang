@@ -62,8 +62,8 @@ ensures_clause: "ensures" expression _NL
           | if_stmt
           | while_stmt
 
-let_stmt: "let" NAME ":" type_ref "=" expression _NL
-var_stmt: "var" NAME ":" type_ref "=" expression _NL
+let_stmt: "let" NAME [":" type_ref] "=" expression _NL
+var_stmt: "var" NAME [":" type_ref] "=" expression _NL
 assignment: NAME "=" expression _NL
 return_stmt: "return" [expression] _NL
 assert_stmt: "assert" expression _NL
