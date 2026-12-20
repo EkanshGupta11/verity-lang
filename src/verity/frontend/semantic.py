@@ -883,6 +883,11 @@ class _Analyzer:
                 self.moved_bindings.discard(statement.name)
             return False
         if isinstance(statement, ReturnStatement):
+            if isinstance(statement.value, NameExpression) and statement.value.name in self.borrow_bindings:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1064", "borrowed references cannot escape their owning function",
+                    statement.value.span,
+                ))
             if statement.value is None:
                 self.diagnostics.append(
                     SemanticDiagnostic(
