@@ -81,7 +81,7 @@ The initial core uses nominal primitive types:
 - `Bool`: logical truth values.
 - `String`: immutable Unicode text.
 
-No implicit coercions are permitted in the core. Type inference may infer local expression types but cannot weaken declared function signatures.
+No implicit coercions are permitted in the core. The v0.1 implementation requires explicit types for parameters and local bindings; local type inference is deferred.
 
 Future types such as `Bytes`, `Path`, `List[T]`, `Option[T]`, `Result[T, E]`, refinement types, and taint-qualified values require separate normative definitions.
 
@@ -89,7 +89,7 @@ Future types such as `Bytes`, `Path`, `List[T]`, `Option[T]`, `Result[T, E]`, re
 
 Expressions are side-effect free in the initial core. Evaluation is left-to-right. Integer arithmetic uses mathematical-integer semantics in the verifier. The compiler must not silently map these semantics to an incompatible bounded representation.
 
-The initial expression subset is integer and boolean literals, identifiers, unary negation/not, arithmetic, comparisons, equality, and boolean conjunction/disjunction. Division, modulo, function calls, collection literals, and attribute access are excluded until their semantics are specified.
+The initial expression subset is integer, Boolean, and string literals; identifiers; unary negation/not; addition, subtraction, multiplication, floor division (`//`), modulo (`%`); comparisons; equality; and Boolean conjunction/disjunction. Division-by-zero behavior must be specified before executable code generation. Function calls, collection literals, and attribute access remain excluded.
 
 ## 7. Verification statuses
 
