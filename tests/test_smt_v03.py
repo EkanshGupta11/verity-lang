@@ -526,3 +526,24 @@ fn caller(value: Int) -> Int:
     caller = next(item for item in report.functions if item.function == "caller")
     assert caller.status == "FAILED"
     assert any(item.status == "FAILED" for item in caller.obligations)
+
+
+
+def test_v03_z3_verifies_adt_constructor_and_exhaustive_match_contracts() -> None:
+    report = _verify(
+        """module v03_adt_match_proof
+
+type Maybe[T] = Empty | Full(value: T)
+
+fn unwrap_five(value: Maybe[Int]) -> Int:
+    requires value == Full(5)
+    ensures result == 5
+    match value:
+        case Full(item):
+            return item
+        case Empty:
+            return 0
+"""
+    )
+    assert report.status == "VERIFIED"
+    assert report.functions[0].status == "VERIFIED"
