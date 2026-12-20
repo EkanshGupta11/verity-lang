@@ -275,11 +275,9 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         quantified = frozenset(function.type_parameters)
         symbol_types: dict[SymbolId, TypeExpr] = {}
         symbol_mutability: dict[SymbolId, bool] = {}
-        symbol_mutability: dict[SymbolId, bool] = {}
         defined_symbols = set(body.parameter_symbols)
         for symbol, parameter_type in zip(body.parameter_symbols, function.parameter_types):
             symbol_types[symbol] = parameter_type
-            symbol_mutability[symbol] = False
             symbol_mutability[symbol] = False
 
         def expression_type(
