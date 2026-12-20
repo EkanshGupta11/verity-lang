@@ -523,9 +523,26 @@ class _Analyzer:
         if isinstance(expression, CallExpression):
             return self._call_expression(expression, expected_type)
         if isinstance(expression, NameExpression):
+            if expression.name in self.moved_bindings:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1050", f"use of moved binding '{expression.name}'", expression.span
+                ))
+                return None
+            if expression.name in self.released_borrows:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1051", f"use of released borrow '{expression.name}'", expression.span
+                ))
+                return None
             for scope in reversed(self.scopes):
                 binding = scope.get(expression.name)
                 if binding is not None:
+                    active = self.owner_borrows.get(expression.name, {})
+                    if "mutable" in active.values():
+                        self.diagnostics.append(SemanticDiagnostic(
+                            "V1052",
+                            f"cannot access '{expression.name}' while it has an active mutable borrow",
+                            expression.span,
+                        ))
                     if self.pure_context and binding.mutable:
                         self.diagnostics.append(
                             SemanticDiagnostic(
@@ -840,6 +857,12 @@ class _Analyzer:
                 statement.value, binding.type if binding is not None else None
             )
             if binding is not None:
+                if self.owner_borrows.get(statement.name):
+                    self.diagnostics.append(SemanticDiagnostic(
+                        "V1058",
+                        f"cannot assign to '{statement.name}' while it is borrowed",
+                        statement.span,
+                    ))
                 if not binding.mutable:
                     self.diagnostics.append(
                         SemanticDiagnostic(
@@ -856,6 +879,8 @@ class _Analyzer:
                             statement.value.span,
                         )
                     )
+            if binding is not None and statement.name in self.moved_bindings:
+                self.moved_bindings.discard(statement.name)
             return False
         if isinstance(statement, ReturnStatement):
             if statement.value is None:
