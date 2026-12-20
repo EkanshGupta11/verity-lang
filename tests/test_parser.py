@@ -392,7 +392,7 @@ def test_tokenizer_preserves_escaped_strings_and_keyword_boundaries() -> None:
     from verity.frontend.tokens import TokenKind
 
     source = r"""module sample
-fn text() -> String:
+fn text(modulex: String) -> String:
     return "a\nb"
 """
     tokens = tokenize_source(source)
@@ -402,8 +402,8 @@ fn text() -> String:
     ]
 
     assert string.lexeme == chr(34) + "a" + chr(92) + "nb" + chr(34)
-    assert "modulex" not in identifiers
-    assert "sample" in identifiers
+    assert "modulex" in identifiers
+    assert "module" not in identifiers
 
 
 def test_tokenizer_rejects_tabs_in_indentation_with_coordinates() -> None:
