@@ -141,3 +141,27 @@ fn identity(value: String) -> String:
     )
     assert report.status == "UNKNOWN"
     assert not report.functions[0].complete
+
+
+
+def test_v03_loop_invariant_definedness_is_rechecked_after_assignment() -> None:
+    report = _verify(
+        """module v03_loop_definedness
+
+fn break_invariant(value: Int) -> Int:
+    requires value > 0
+    var divisor: Int = value
+    while divisor > 0:
+        invariant 10 // divisor >= 0
+        divisor = 0
+    return divisor
+"""
+    )
+    function = report.functions[0]
+    assert function.status == "FAILED"
+    failed = [
+        item for item in function.obligations
+        if item.status == "FAILED"
+    ]
+    assert failed
+    assert any(item.kind == "loop_invariant_preservation" for item in failed)
