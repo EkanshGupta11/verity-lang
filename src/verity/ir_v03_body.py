@@ -13,8 +13,8 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import (
     ConstructorId,
-    IRConstructorHeaderV03,
     FunctionId,
+    IRConstructorHeaderV03,
     IRModuleV03,
     module_v03_from_data,
     module_v03_to_data,
