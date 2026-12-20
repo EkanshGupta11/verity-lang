@@ -338,10 +338,10 @@ def test_tokenizer_exposes_stable_categories_and_exact_lexemes() -> None:
     from verity.frontend.tokens import TokenKind
 
     source = (
-        'module sample\\n'
-        'fn calculate(value: Int) -> Int:\\n'
-        '    let total: Int = 42 # ignored comment\\n'
-        '    return total + value\\n'
+        'module sample\n'
+        'fn calculate(value: Int) -> Int:\n'
+        '    let total: Int = 42 # ignored comment\n'
+        '    return total + value\n'
     )
     tokens = tokenize_source(source)
     pairs = [(token.kind, token.lexeme) for token in tokens]
@@ -358,7 +358,7 @@ def test_tokenizer_reports_half_open_source_spans() -> None:
     from verity.frontend.parser import tokenize_source
     from verity.frontend.tokens import TokenKind
 
-    source = "module sample\\nfn value() -> Int:\\n    return 123\\n"
+    source = "module sample\nfn value() -> Int:\n    return 123\n"
     tokens = tokenize_source(source)
     integer = next(token for token in tokens if token.kind is TokenKind.INTEGER)
 
@@ -373,7 +373,7 @@ def test_tokenizer_exposes_indentation_and_newline_tokens() -> None:
     from verity.frontend.parser import tokenize_source
     from verity.frontend.tokens import TokenKind
 
-    tokens = tokenize_source("module sample\\nfn value() -> Int:\\n    return 1\\n")
+    tokens = tokenize_source("module sample\nfn value() -> Int:\n    return 1\n")
     kinds = [token.kind for token in tokens]
 
     assert TokenKind.NEWLINE in kinds
@@ -385,14 +385,14 @@ def test_tokenizer_preserves_escaped_strings_and_keyword_boundaries() -> None:
     from verity.frontend.parser import tokenize_source
     from verity.frontend.tokens import TokenKind
 
-    source = 'module sample\\nfn text() -> String:\\n    return "a\\\\nb"\\n'
+    source = 'module sample\nfn text() -> String:\n    return "a\\\nb"\n'
     tokens = tokenize_source(source)
     string = next(token for token in tokens if token.kind is TokenKind.STRING)
     identifiers = [
         token.lexeme for token in tokens if token.kind is TokenKind.IDENTIFIER
     ]
 
-    assert string.lexeme == '"a\\\\nb"'
+    assert string.lexeme == '"a\\\nb"'
     assert "modulex" not in identifiers
     assert "sample" in identifiers
 
@@ -401,7 +401,7 @@ def test_tokenizer_rejects_tabs_in_indentation_with_coordinates() -> None:
     from verity.frontend.parser import VeritySyntaxError, tokenize_source
 
     with pytest.raises(VeritySyntaxError) as captured:
-        tokenize_source("module sample\\nfn value() -> Int:\\n\\treturn 1\\n")
+        tokenize_source("module sample\nfn value() -> Int:\n\\treturn 1\n")
 
     assert captured.value.line == 3
     assert captured.value.column == 1
