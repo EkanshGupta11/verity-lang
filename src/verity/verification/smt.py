@@ -54,23 +54,7 @@ from verity.verification.wp import (
 from verity.verification.wp_v03 import (
     V03Predicate,
     generate_weakest_preconditions_v03,
-)from verity.types import PrimitiveType, RefinementType, TypeExpr
-from verity.verification.wp_v03 import (
-    V03Predicate,
-    generate_weakest_preconditions_v03,
 )
-from verity.verification.wp import (
-    BoolConstant,
-    Conjunction,
-    Formula,
-    Implication,
-    Negation,
-    Predicate,
-    VerificationCondition,
-    WPGenerationError,
-    generate_weakest_preconditions,
-)
-
 
 class SolverUnavailableError(RuntimeError):
     """Raised when the optional Z3 dependency is not installed."""
