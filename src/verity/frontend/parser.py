@@ -129,7 +129,7 @@ def parse_source(source: str, *, filename: str = "<string>"):
     Raises:
         VeritySyntaxError: if the source does not conform to the current grammar.
     """
-    if re.search(r"(?m)^[ \\t]*\\t", source):
+    if re.search(r"(?m)^[ \t]*\t", source):
         raise VeritySyntaxError(f"{filename}: tabs are not allowed in indentation; use spaces")
     try:
         return _parser().parse(source)
