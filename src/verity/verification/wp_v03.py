@@ -395,6 +395,52 @@ def _substitute_statements(
     return tuple(rewritten)
 
 
+def _call_event_requirements(
+    events: tuple[_CallEvent, ...],
+) -> V03Formula:
+    requirements: list[V03Formula] = []
+    prior_ensures: list[V03Formula] = []
+    span = events[0].requires[0].span if events and events[0].requires else SourceSpan(1, 1, 1, 1, 0, 0)
+    for event in events:
+        event_requirements = _and_v03(
+            [
+                *[_defined(item) for item in event.arguments],
+                *[
+                    _and_v03(
+                        [_defined(item), V03Predicate(item, item.span)], item.span
+                    )
+                    for item in event.requires
+                ],
+            ],
+            span,
+        )
+        previous_guarantees = _and_v03(prior_ensures, span)
+        requirements.append(
+            _implies_v03(previous_guarantees, event_requirements, span)
+        )
+        prior_ensures.extend(
+            _and_v03(
+                [_defined(item), V03Predicate(item, item.span)], item.span
+            )
+            for item in event.ensures
+        )
+    return _and_v03(requirements, span)
+
+
+def _call_event_guarantees(
+    events: tuple[_CallEvent, ...],
+) -> V03Formula:
+    guarantees = [
+        _and_v03(
+            [_defined(item), V03Predicate(item, item.span)], item.span
+        )
+        for event in events
+        for item in event.ensures
+    ]
+    span = events[0].ensures[0].span if events and events[0].ensures else SourceSpan(1, 1, 1, 1, 0, 0)
+    return _and_v03(guarantees, span)
+
+
 def _defined(expression: IRV03Expression) -> V03Formula:
     if isinstance(expression, (IRV03Literal, IRV03Variable, IRV03Move)):
         return BoolConstant(True, expression.span)
@@ -688,22 +734,40 @@ def _statement(
             [_defined(item) for item in statement.invariants], span
         )
         loop_entry = _and_v03([invariant_definedness, invariant], span)
-        guard = V03Predicate(statement.condition, statement.condition.span)
+        guard_expression, guard_events = _prepare_expression(
+            statement.condition, module, verified_callees, next_symbol, extra_symbols
+        )
+        guard = V03Predicate(guard_expression, guard_expression.span)
+        guard_requirements = _call_event_requirements(guard_events)
+        guard_guarantees = _call_event_guarantees(guard_events)
         body_fragment = _sequence(
             statement.body, loop_entry, result_symbol, module, verified_callees,
             next_symbol, extra_symbols,
         )
-        preservation_path = _and_v03([loop_entry, guard], span)
+        preservation_path = _and_v03(
+            [loop_entry, guard_requirements, guard_guarantees, guard], span
+        )
         exit_path = _and_v03(
-            [loop_entry, _not_v03(guard, span)], span
+            [
+                loop_entry, guard_requirements, guard_guarantees,
+                _not_v03(guard, span),
+            ],
+            span,
         )
         exit_goal = _and_v03(
             [_formula_defined(postcondition), postcondition], span
         )
+        guard_definedness = _and_v03(
+            [
+                guard_requirements,
+                _implies_v03(guard_guarantees, _defined(guard_expression), span),
+            ],
+            span,
+        )
         conditions = (
             V03VerificationCondition(
                 "loop_guard_definedness",
-                _implies_v03(loop_entry, _defined(statement.condition), span),
+                _implies_v03(loop_entry, guard_definedness, span),
                 span,
             ),
             V03VerificationCondition(
