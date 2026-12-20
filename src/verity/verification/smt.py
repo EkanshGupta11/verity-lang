@@ -97,10 +97,16 @@ class VerificationReport:
 class ModuleVerificationReport:
     status: str
     functions: tuple[VerificationReport, ...]
+    solver_version: str | None = None
+    timeout_ms: int = 5_000
 
     def to_data(self) -> dict[str, object]:
         return {
             "status": self.status,
+            "proof_profile": "verity-int-bool-v0.1",
+            "solver": "Z3",
+            "solver_version": self.solver_version,
+            "timeout_ms": self.timeout_ms,
             "functions": [item.to_data() for item in self.functions],
         }
 
@@ -255,7 +261,7 @@ def _solve_condition(
     try:
         formula = _translate_formula(condition.formula, symbols, z3, values)
         solver = z3.Solver()
-        solver.set(timeout=timeout_ms)
+        solver.set(timeout=timeout_ms, random_seed=0)
         solver.add(z3.Not(formula))
         result = solver.check()
         if result == z3.unsat:
@@ -291,6 +297,7 @@ def verify_function(
     function: IRFunction,
     *,
     timeout_ms: int = 5_000,
+    _z3=None,
 ) -> VerificationReport:
     """Verify one function's supported WP obligations using Z3."""
     if type(timeout_ms) is not int or timeout_ms <= 0:
@@ -306,7 +313,7 @@ def verify_function(
         return VerificationReport(
             function.name, "UNKNOWN", False, (), (str(exc),)
         )
-    z3 = _load_z3()
+    z3 = _z3 if _z3 is not None else _load_z3()
     symbols = _collect_symbols(function)
     obligations = tuple(
         _solve_condition(condition, symbols, z3, timeout_ms)
@@ -339,10 +346,27 @@ def verify_module(
     timeout_ms: int = 5_000,
 ) -> ModuleVerificationReport:
     """Verify every function; an empty module is UNKNOWN, never vacuously VERIFIED."""
+    if type(timeout_ms) is not int or timeout_ms <= 0:
+        raise ValueError("timeout_ms must be a positive integer")
     if not module.functions:
-        return ModuleVerificationReport("UNKNOWN", ())
+        return ModuleVerificationReport("UNKNOWN", (), timeout_ms=timeout_ms)
+    try:
+        z3 = _load_z3()
+        solver_version = z3.get_version_string()
+    except SolverUnavailableError as exc:
+        reports = tuple(
+            VerificationReport(
+                function.name, "UNKNOWN", False, (), (str(exc),)
+            )
+            for function in module.functions
+        )
+        return ModuleVerificationReport(
+            "UNKNOWN", reports, timeout_ms=timeout_ms
+        )
     reports = tuple(
-        verify_function(module, function, timeout_ms=timeout_ms)
+        verify_function(
+            module, function, timeout_ms=timeout_ms, _z3=z3
+        )
         for function in module.functions
     )
     if any(item.status == "FAILED" for item in reports):
@@ -351,4 +375,6 @@ def verify_module(
         status = "UNKNOWN"
     else:
         status = "VERIFIED"
-    return ModuleVerificationReport(status, reports)
+    return ModuleVerificationReport(
+        status, reports, solver_version, timeout_ms
+    )
