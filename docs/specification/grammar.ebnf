@@ -11,7 +11,12 @@ code generation. Typing and semantic restrictions are defined in
 
 The parser uses Python-style significant indentation. The lexer emits
 `_NL`, `_INDENT`, and `_DEDENT`. Indentation consists of spaces only.
-Blank lines and comments are ignored by the indentation processor.
+Blank lines and comments are ignored by the indentation processor. The public
+`tokenize_source` API exposes immutable tokens grouped into stable categories
+(keyword, identifier, integer, string, operator, punctuation, newline, indent,
+and dedent), preserving exact lexemes and half-open source spans. Span line and
+column coordinates are one-based; offsets are zero-based Python string offsets.
+The tokenizer and parser share the same Lark lexer and indentation processor.
 
 ```ebnf
 start              = module_decl, { separator | import_decl | function_decl } ;
