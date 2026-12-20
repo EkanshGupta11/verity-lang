@@ -169,9 +169,9 @@ def _collect_symbols(function: IRFunction) -> dict[SymbolId, _Symbol]:
 def _python_floor_division(left, right, z3):
     """Encode Python's floor-division rule over Z3's integer arithmetic.
 
-    SMT integer div/mod use a non-negative remainder convention. Python's
-    quotient rounds toward negative infinity, so adjust the truncating/Euclidean
-    quotient when the operands have opposite signs and the remainder is nonzero.
+    SMT integer div/mod use a non-negative remainder convention. For a
+    negative divisor, the SMT quotient differs from Python floor division when
+    the remainder is nonzero; subtract one in that case.
     """
     quotient = left / right
     remainder = left % right
