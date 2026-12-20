@@ -1138,7 +1138,6 @@ class _Analyzer:
 
         module = module_from_ast(root)
         self._validate_module_namespace(module)
-        self._validate_type_declarations(module)
         self.functions = {function.name: function for function in module.declarations}
         self.constructors = {
             variant.name: (declaration, variant)
@@ -1153,6 +1152,7 @@ class _Analyzer:
             (declaration.name, len(declaration.type_parameters))
             for declaration in module.type_declarations
         )
+        self._validate_type_declarations(module)
         self._validate_function_signatures(module)
         for imported in module.imports:
             self.diagnostics.append(
@@ -1164,7 +1164,7 @@ class _Analyzer:
             )
         for function in module.declarations:
             self.function(function)
-        return SemanticResult(tuple(self.diagnostics))
+        return SemanticResult(tuple(self.diagnostics), tuple(self.obligations))
 
 
 def analyze_ast(root: ASTNode) -> SemanticResult:
