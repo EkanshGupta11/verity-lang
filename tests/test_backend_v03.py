@@ -206,3 +206,24 @@ fn main(value: Int) -> Int:
 """
     )
     assert namespace["main"](37) == 37
+
+
+
+def test_generated_match_arms_preserve_branch_local_move_behavior() -> None:
+    namespace = _execute(
+        """module match_ownership
+
+type Maybe[T] = Empty | Full(value: T)
+
+fn choose(flag: Maybe[Int], item: Int) -> Int:
+    match flag:
+        case Full(_):
+            let moved = move(item)
+            return moved
+        case Empty:
+            return item
+"""
+    )
+    full = namespace["main"] if "main" in namespace else namespace["choose"]
+    assert full(namespace["_VerityADT"](1, ()), 29) == 29
+    assert full(namespace["_VerityADT"](0, ()), 31) == 31
