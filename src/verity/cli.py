@@ -33,6 +33,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    capabilities = subparsers.add_parser(
+        "capabilities",
+        help="emit the implemented language, target, and verification capability profile",
+    )
+    capabilities.add_argument("--format", choices=("json", "text"), default="json")
+
     check = subparsers.add_parser(
         "check",
         help="parse a .vpy file (syntax only; no type checking or proofs yet)",
@@ -162,6 +168,66 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "capabilities":
+        profile = {
+            "schema": "verity-capabilities",
+            "schema_version": "1.0",
+            "compiler_version": __version__,
+            "language": {
+                "source_extension": ".vpy",
+                "ir_versions": ["0.2", "0.3"],
+                "implemented_frontend": ["parser", "name_resolution", "static_types"],
+                "generic_functions": "bounded_argument_result_directed",
+                "algebraic_data_types": "typed_ir_and_structural_validation",
+            },
+            "targets": {
+                "hosted_python": {
+                    "status": "implemented_prototype",
+                    "verification_status": "UNVERIFIED",
+                },
+                "hosted_native": {"status": "not_implemented"},
+                "freestanding": {"status": "not_implemented"},
+                "bare_metal": {"status": "not_implemented"},
+            },
+            "verification": {
+                "solver": "Z3",
+                "profile": "verity-int-bool-v0.1",
+                "supported_ir": ["0.2", "0.3"],
+                "status_values": ["VERIFIED", "FAILED", "UNKNOWN"],
+                "independent_proof_checker": "not_implemented",
+                "m4_security_engine": "not_implemented",
+            },
+            "commands": {
+                "check": "implemented",
+                "analyze": "implemented",
+                "ir": "implemented",
+                "compile": "implemented",
+                "verify": "implemented_limited_profile",
+                "format": "not_implemented",
+                "test": "not_implemented",
+                "project": "not_implemented",
+                "lsp": "not_implemented",
+            },
+            "python_interop": {
+                "backend": "generated_python",
+                "native_extension_abi": "not_implemented",
+                "external_python_code_verified": False,
+            },
+            "agent_contract": {
+                "machine_readable_diagnostics": True,
+                "project_manifest": "not_implemented",
+                "stable_capability_query": True,
+                "verification_is_fail_closed": True,
+            },
+        }
+        if args.format == "json":
+            print(json.dumps(profile, ensure_ascii=False, sort_keys=True))
+        else:
+            print(f"Verity {__version__}")
+            print("Hosted Python: implemented prototype (UNVERIFIED)")
+            print("Verification: limited Int/Bool profile; unsupported constructs are UNKNOWN")
+            print("Native, freestanding, LSP, project manifest, and M4: not implemented")
+        return 0
     if args.command in {"check", "analyze", "ir", "compile", "verify"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
