@@ -118,15 +118,15 @@ checks are runtime checks, not formal proof evidence.
 
 ## Current development gate
 
-The initial M1 front-end acceptance gate is complete for the documented
-language subset: typed immutable syntax nodes, typed-AST consumers, canonical
+The M1 front-end acceptance gate is complete for the documented language
+subset: typed immutable syntax nodes, typed-AST consumers, canonical
 IDE-neutral tokenization, source-ordered module namespace diagnostics, and
 positive/negative conformance coverage are implemented. The generic parser AST
 remains an internal conversion boundary. CI validates Python 3.11, 3.12, and
 3.13.
 
-The next language-completeness work should expand the source language before
-expanding the proof engine: function-call expressions and local call
-resolution, import/module resolution, richer type forms, and explicit Python
-interoperability boundaries. Imports are currently parsed and namespace-
-checked, but unresolved; function calls are not yet part of the grammar.
+M2 begins with a standalone, structurally typed type representation. The
+initial type algebra is a foundation only: it does not yet imply that generic,
+refinement, algebraic, effect, or ownership rules are enforced by the source
+analyzer. Those capabilities will be enabled incrementally with explicit
+well-formedness rules and tests.
