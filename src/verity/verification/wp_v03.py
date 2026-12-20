@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
-from verity.ir_v03 import IRFunctionHeaderV03
+from verity.ir_v03 import ConstructorId, IRFunctionHeaderV03
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Assign,
@@ -58,14 +58,16 @@ from verity.verification.wp import (
 @dataclass(frozen=True, slots=True)
 class V03ADTIsConstructor:
     subject: IRV03Expression
-    constructor_id: object
+    subject_type: TypeExpr
+    constructor_id: ConstructorId
     span: SourceSpan
 
 
 @dataclass(frozen=True, slots=True)
 class V03ADTField:
     subject: IRV03Expression
-    constructor_id: object
+    subject_type: TypeExpr
+    constructor_id: ConstructorId
     field_index: int
     type: TypeExpr
     span: SourceSpan
@@ -120,12 +122,14 @@ def _substitute_expression(
     if isinstance(expression, V03ADTIsConstructor):
         return V03ADTIsConstructor(
             _substitute_expression(expression.subject, replacements),
+            expression.subject_type,
             expression.constructor_id,
             expression.span,
         )
     if isinstance(expression, V03ADTField):
         return V03ADTField(
             _substitute_expression(expression.subject, replacements),
+            expression.subject_type,
             expression.constructor_id,
             expression.field_index,
             expression.type,
@@ -288,6 +292,23 @@ def _apply_call_events(
             postcondition.span,
         )
     return current
+
+
+def _expression_type(expression: IRV03Expression) -> TypeExpr:
+    if isinstance(expression, (IRV03Literal, IRV03Variable)):
+        return expression.type
+    if isinstance(
+        expression,
+        (IRV03Unary, IRV03Binary, IRV03Call, IRV03Constructor, IRV03Move, IRV03Borrow),
+    ):
+        return expression.result_type
+    if isinstance(expression, IRV03RefinementCheck):
+        return expression.result_type
+    if isinstance(expression, IRV03Compare):
+        return PrimitiveType("Bool")
+    raise _UnsupportedV03(
+        f"cannot determine typed IR expression type for {type(expression).__name__}"
+    )
 
 
 def _defined(expression: IRV03Expression) -> V03Formula:
@@ -638,12 +659,14 @@ def _statement(
             if isinstance(case.pattern, IRV03ConstructorPattern):
                 for index, (symbol_id, field_type) in enumerate(case.pattern.binders):
                     replacements[symbol_id] = V03ADTField(
-                        subject, case.pattern.constructor_id, index,
-                        field_type, case.pattern.span,
+                        subject, _expression_type(subject),
+                        case.pattern.constructor_id, index, field_type,
+                        case.pattern.span,
                     )
                 guard: V03Formula = V03Predicate(
                     V03ADTIsConstructor(
-                        subject, case.pattern.constructor_id, case.pattern.span
+                        subject, _expression_type(subject),
+                        case.pattern.constructor_id, case.pattern.span
                     ),
                     case.pattern.span,
                 )
