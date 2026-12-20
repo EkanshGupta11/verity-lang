@@ -24,6 +24,7 @@ from verity.types import (
     BUILTIN_CONSTRUCTORS,
     AppliedType,
     PrimitiveType,
+    RefinementType,
     TypeAlgebraError,
     TypeExpr,
     TypeVariable,
@@ -92,9 +93,18 @@ class IRV03Constructor:
     span: SourceSpan
 
 
+@dataclass(frozen=True, slots=True)
+class IRV03RefinementCheck:
+    value: IRV03Expression
+    predicate: IRV03Expression
+    value_symbol: SymbolId
+    result_type: RefinementType
+    span: SourceSpan
+
+
 IRV03Expression: TypeAlias = (
     IRV03Literal | IRV03Variable | IRV03Unary | IRV03Binary
-    | IRV03Compare | IRV03Call | IRV03Constructor
+    | IRV03Compare | IRV03Call | IRV03Constructor | IRV03RefinementCheck
 )
 
 
