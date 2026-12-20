@@ -1,7 +1,7 @@
 """Fail-closed lowering from the validated source AST into typed IR v0.3.
 
 This first integration slice deliberately supports only primitive signatures,
-literal/name/operator/comparison expressions, local bindings, returns, and conditionals. It does
+literal/name/operator/comparison expressions, local bindings, mutable assignments, returns, and conditionals. It does
 not replace the v0.2 compiler. Every source construct outside this exact
 profile is rejected rather than erased or approximated.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from verity.frontend.ast import (
+    AssignmentStatement,
     BinaryExpression,
     BooleanLiteral,
     ComparisonExpression,
@@ -28,6 +29,7 @@ from verity.frontend.semantic import analyze_ast
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
+    IRV03Assign,
     IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
@@ -54,6 +56,7 @@ _PRIMITIVES: dict[str, TypeExpr] = {"Int": INT, "Bool": BOOL, "String": STRING}
 class _Local:
     symbol: SymbolId
     type: TypeExpr
+    mutable: bool = False
 
 
 class _FunctionLowerer:
@@ -168,8 +171,20 @@ class _FunctionLowerer:
                         f"local '{statement.name}' initializer type disagrees with its annotation"
                     )
                 symbol = self.symbol()
-                self.scopes[-1][statement.name] = _Local(symbol, declared)
+                self.scopes[-1][statement.name] = _Local(symbol, declared, statement.mutable)
                 lowered.append(IRV03Binding(symbol, declared, statement.mutable, value, statement.span))
+            elif isinstance(statement, AssignmentStatement):
+                local = self.lookup(statement.name)
+                if not local.mutable:
+                    raise IRV03LoweringError(
+                        f"cannot assign to immutable binding '{statement.name}'"
+                    )
+                value, value_type = self.expression(statement.value)
+                if value_type != local.type:
+                    raise IRV03LoweringError(
+                        f"assignment to '{statement.name}' has a mismatched type"
+                    )
+                lowered.append(IRV03Assign(local.symbol, value, statement.span))
             elif isinstance(statement, ReturnStatement):
                 if statement.value is None:
                     raise IRV03LoweringError("bare return is not representable in typed IR v0.3")
@@ -203,7 +218,7 @@ class _FunctionLowerer:
                     f"parameter '{parameter.name}' type is outside the primitive IR v0.3 lowering profile"
                 )
             symbol = self.symbol()
-            self.scopes[0][parameter.name] = _Local(symbol, value_type)
+            self.scopes[0][parameter.name] = _Local(symbol, value_type, False)
             parameter_symbols.append(symbol)
         body = self.statements(self.declaration.body)
         return IRV03FunctionBody(function_id, tuple(parameter_symbols), body)
@@ -213,7 +228,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
     """Lower a semantically valid primitive subset of a source module to IR v0.3.
 
     The source analyzer runs first. Unsupported imports, ADTs, generic/refined
-    types, effects, calls, mutation, loops, assertions, and matches
+    types, effects, calls, loops, assertions, and matches
     are rejected by this deliberately narrow integration boundary.
     """
     semantic = analyze_ast(root)
