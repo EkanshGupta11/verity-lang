@@ -851,7 +851,13 @@ fn head_of_five(value: List[Int], tail: List[Int]) -> Int:
             return 0
 """
     )
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", (
+        report.functions[0].unsupported,
+        [
+            (item.kind, item.status, item.counterexample, item.reason)
+            for item in report.functions[0].obligations
+        ],
+    )
 
 
 def test_v03_verifies_calls_in_loop_guards_under_loop_invariants() -> None:
