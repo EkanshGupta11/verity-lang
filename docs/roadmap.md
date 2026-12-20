@@ -43,7 +43,9 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [ ] Add refinement types with a restricted, side-effect-free predicate language and proof obligations.
 - [x] Add bounded initializer-based local type inference with explicit annotations retained as a supported boundary and deterministic diagnostics.
 - [ ] Add exhaustive pattern matching over closed sum types.
-- [ ] Specify ownership/borrowing and aliasing rules before implementing resource-sensitive semantics.
+- [x] Specify ownership, borrowing, aliasing, and effect boundaries before
+  introducing resource-bearing values; see
+  `docs/specification/ownership-effects-v0.1.md`. Enforcement remains pending.
 - [x] Add explicit function effect sets and check effect propagation against declarations for the current module-local call graph.
 - [ ] Integrate the type system into semantic analysis, typed IR, and backend fail-closed checks.
 
