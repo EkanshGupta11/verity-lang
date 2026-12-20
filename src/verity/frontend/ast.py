@@ -408,16 +408,12 @@ class ImportDeclaration:
 
 @dataclass(frozen=True, slots=True)
 class ModuleUnit:
-    """Structured view of a parsed compilation unit.
-
-    Function declarations remain ASTNode values until their own typed AST
-    representation is introduced. Imports and the module identity are exposed
-    explicitly so downstream tools do not need to understand Lark trees.
-    """
+    """Structured view of a parsed compilation unit in source order."""
 
     module_path: tuple[str, ...]
     imports: tuple[ImportDeclaration, ...]
     declarations: tuple[FunctionDeclaration, ...]
+    members: tuple[ImportDeclaration | FunctionDeclaration, ...]
     span: SourceSpan
 
 
@@ -451,6 +447,7 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
 
     imports: list[ImportDeclaration] = []
     declarations: list[FunctionDeclaration] = []
+    members: list[ImportDeclaration | FunctionDeclaration] = []
     for child in root.children:
         if child.kind == "import_decl":
             path_node = next(
@@ -466,19 +463,22 @@ def module_from_ast(root: ASTNode) -> ModuleUnit:
                 ),
                 None,
             )
-            imports.append(
-                ImportDeclaration(
-                    module_path=_qualified_name(path_node),
-                    alias=alias_node.value if alias_node else None,
-                    span=child.span,
-                )
+            imported = ImportDeclaration(
+                module_path=_qualified_name(path_node),
+                alias=alias_node.value if alias_node else None,
+                span=child.span,
             )
+            imports.append(imported)
+            members.append(imported)
         elif child.kind == "function_decl":
-            declarations.append(function_from_ast(child))
+            function = function_from_ast(child)
+            declarations.append(function)
+            members.append(function)
 
     return ModuleUnit(
         module_path=_qualified_name(module_name),
         imports=tuple(imports),
         declarations=tuple(declarations),
+        members=tuple(members),
         span=root.span,
     )
