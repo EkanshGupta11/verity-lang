@@ -18,6 +18,7 @@ from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
+from verity.verification.evidence import serialize_evidence_envelope
 from verity.verification.smt import (
     SolverUnavailableError,
     verify_body_module_v03,
@@ -68,6 +69,10 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
     verify.add_argument("--timeout-ms", type=int, default=5_000)
     verify.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
+    verify.add_argument(
+        "--evidence",
+        help="write a hash-bound v0.3 evidence envelope (independent status remains UNKNOWN)",
+    )
     return parser
 
 
@@ -265,9 +270,35 @@ def main() -> int:
                 else:
                     print(f"UNKNOWN: {exc}")
                 return 2
+            if args.evidence:
+                if args.ir_version != "0.3":
+                    print(
+                        "verity: proof evidence export currently requires IR v0.3",
+                        file=sys.stderr,
+                    )
+                    return 2
+                try:
+                    evidence_text = serialize_evidence_envelope(
+                        module,
+                        source_text,
+                        report,
+                        producer_version=__version__,
+                    )
+                    evidence_path = Path(args.evidence)
+                    evidence_path.write_text(
+                        evidence_text + "\\n", encoding="utf-8", newline="\\n"
+                    )
+                except (OSError, TypeError, ValueError) as exc:
+                    print(f"verity: evidence export failed: {exc}", file=sys.stderr)
+                    return 2
             if args.diagnostics_format == "json":
                 payload = report.to_data()
                 payload.update({"tool": "verity verify", "source": args.file})
+                if args.evidence:
+                    payload["evidence_export"] = {
+                        "path": str(Path(args.evidence)),
+                        "independent_checker_status": "UNKNOWN",
+                    }
                 print(json.dumps(payload, ensure_ascii=False))
             else:
                 for function_report in report.functions:
@@ -287,6 +318,10 @@ def main() -> int:
                     for unsupported in function_report.unsupported:
                         print(f"  unsupported: {unsupported}")
                 print(f"VERIFICATION {report.status}")
+                if args.evidence:
+                    print(
+                        "EVIDENCE EXPORTED: envelope only; independent checker status UNKNOWN"
+                    )
             return {
                 "VERIFIED": 0,
                 "FAILED": 1,
