@@ -545,5 +545,5 @@ fn unwrap_five(value: Maybe[Int]) -> Int:
             return 0
 """
     )
-    assert report.status == "VERIFIED"
+    assert report.status == "VERIFIED", report.to_data()
     assert report.functions[0].status == "VERIFIED"
