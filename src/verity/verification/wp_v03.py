@@ -349,14 +349,20 @@ def _statement(
             postcondition, {statement.symbol_id: statement.value}
         )
         return _Fragment(
-            _and_v03([_defined(statement.value), rewritten], span)
+            _and_v03(
+                [_defined(statement.value), _formula_defined(rewritten), rewritten],
+                span,
+            )
         )
     if isinstance(statement, IRV03Assign):
         rewritten = _substitute_formula(
             postcondition, {statement.symbol_id: statement.value}
         )
         return _Fragment(
-            _and_v03([_defined(statement.value), rewritten], span)
+            _and_v03(
+                [_defined(statement.value), _formula_defined(rewritten), rewritten],
+                span,
+            )
         )
     if isinstance(statement, IRV03Return):
         replacements = (
