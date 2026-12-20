@@ -304,9 +304,10 @@ def _contains_return(statements: tuple[IRV03Statement, ...]) -> bool:
             return True
         if isinstance(statement, IRV03While) and _contains_return(statement.body):
             return True
-        if isinstance(statement, IRV03Match):
-            if any(_contains_return(case.body) for case in statement.cases):
-                return True
+        if isinstance(statement, IRV03Match) and any(
+            _contains_return(case.body) for case in statement.cases
+        ):
+            return True
     return False
 
 
@@ -500,10 +501,7 @@ def _collect_symbol_types(
         elif isinstance(node, (IRV03Binary, IRV03Compare)):
             expression(node.left)
             expression(node.right)
-        elif isinstance(node, IRV03Call):
-            for argument in node.arguments:
-                expression(argument)
-        elif isinstance(node, IRV03Constructor):
+        elif isinstance(node, (IRV03Call, IRV03Constructor)):
             for argument in node.arguments:
                 expression(argument)
         elif isinstance(node, IRV03Borrow):
