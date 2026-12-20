@@ -10,7 +10,7 @@ from pathlib import Path
 
 from verity import __version__
 from verity.backend import CodegenError, generate_python, source_map_json
-from verity.frontend.ast import ASTNode
+from verity.frontend.ast import ASTNode, expression_label
 from verity.frontend.parser import VeritySyntaxError, parse_ast
 from verity.frontend.semantic import analyze_ast
 from verity.ir import format_ir
@@ -52,7 +52,14 @@ def _walk(node: ASTNode):
         yield from _walk(child)
 
 
-def _emit_diagnostics(diagnostics, *, filename: str, output_format: str, tool: str) -> None:
+def _emit_diagnostics(
+    diagnostics,
+    *,
+    filename: str,
+    output_format: str,
+    tool: str,
+    obligations=(),
+) -> None:
     if output_format == "json":
         payload = {
             "schema_version": "1.0",
@@ -75,6 +82,25 @@ def _emit_diagnostics(diagnostics, *, filename: str, output_format: str, tool: s
                     },
                 }
                 for diagnostic in diagnostics
+            ],
+            "proof_obligations": [
+                {
+                    "kind": obligation.kind,
+                    "predicate": expression_label(obligation.predicate),
+                    "value": expression_label(obligation.value),
+                    "status": "UNVERIFIED",
+                    "range": {
+                        "start": {
+                            "line": obligation.span.start_line - 1,
+                            "character": obligation.span.start_column - 1,
+                        },
+                        "end": {
+                            "line": obligation.span.end_line - 1,
+                            "character": obligation.span.end_column - 1,
+                        },
+                    },
+                }
+                for obligation in obligations
             ],
         }
         print(json.dumps(payload, ensure_ascii=False))
@@ -171,6 +197,7 @@ def main() -> int:
                 filename=args.file,
                 output_format=args.diagnostics_format,
                 tool="verity analyze",
+                obligations=result.obligations,
             )
             if args.diagnostics_format == "json":
                 return 0 if result.ok else 1
@@ -178,6 +205,11 @@ def main() -> int:
                 print(f"ANALYSIS FAILED: {len(result.diagnostics)} diagnostic(s)")
                 return 1
             print(f"ANALYSIS OK: {args.file} ({functions} function(s))")
+            if result.obligations:
+                print(
+                    f"REFINEMENT OBLIGATIONS: {len(result.obligations)} "
+                    "(UNVERIFIED; proof not attempted)"
+                )
             print("Note: static checks only; no formal proof or security guarantee.")
             return 0
         print(f"SYNTAX OK: {args.file} ({functions} function(s))")
