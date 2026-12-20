@@ -8,7 +8,7 @@ from verity.backend import CodegenError, generate_python, source_map_json
 from verity.frontend.ast import SourceSpan
 from verity.frontend.parser import parse_ast
 from verity.frontend.semantic import VerityType
-from verity.ir import IRFunction, IRModule, IRReturn
+from verity.ir import IRBinding, IRFunction, IRLiteral, IRModule, IRReturn, IRVariable, SymbolId
 from verity.ir_lowering import lower_ast
 
 
@@ -136,6 +136,26 @@ fn absolute(value: Int) -> Int:
     assert namespace["absolute"](5) == 5
 
 
+def test_backend_preserves_lexical_shadowing() -> None:
+    namespace = _execute(
+        """module shadowing
+
+fn choose(flag: Bool, value: Int) -> Int:
+    var total: Int = value
+    if flag:
+        let total: Int = 10
+        assert total > 0
+    else:
+        let total: Int = 20
+        assert total > 0
+    total = total + 1
+    return total
+"""
+    )
+    assert namespace["choose"](True, 4) == 5
+    assert namespace["choose"](False, 4) == 5
+
+
 def test_source_map_and_manifest_are_emitted() -> None:
     generated = _generate(
         """module sample
@@ -149,6 +169,7 @@ fn identity(value: Int) -> Int:
     assert source_map[0]["generated_line"] == 4
     assert generated.manifest["verification_status"] == "UNVERIFIED"
     assert generated.manifest["contract_mode"] == "runtime-checks"
+    assert generated.manifest["ir_schema"] == "0.2"
 
 
 def test_backend_rejects_duplicate_function_symbols_in_malformed_ir() -> None:
@@ -183,9 +204,89 @@ def test_backend_rejects_unknown_ir_nodes() -> None:
         generate_python(malformed)
 
 
-
 def test_backend_rejects_malformed_module_metadata() -> None:
     span = SourceSpan(1, 1, 1, 1, 0, 0)
     malformed = IRModule("sample\\nraise RuntimeError('injected')", (), span)
     with pytest.raises(CodegenError, match="invalid Verity module name"):
         generate_python(malformed)
+
+
+def test_backend_rejects_unknown_ir_schema_version() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    malformed = IRModule("sample", (), span, schema_version="0.1")
+    with pytest.raises(CodegenError, match="unsupported IR schema"):
+        generate_python(malformed)
+
+
+def test_backend_rejects_duplicate_symbol_identities() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    shared = SymbolId(7)
+    function = IRFunction(
+        "broken",
+        (),
+        VerityType.INT,
+        (),
+        (),
+        (
+            # Two declarations cannot own the same identity.
+            IRBinding(
+                shared, "left", VerityType.INT, False,
+                IRLiteral(1, VerityType.INT, span), span,
+            ),
+            IRBinding(
+                shared, "right", VerityType.INT, False,
+                IRLiteral(2, VerityType.INT, span), span,
+            ),
+            IRReturn(IRLiteral(0, VerityType.INT, span), span),
+        ),
+        span,
+    )
+    with pytest.raises(CodegenError, match="duplicate symbol identity"):
+        generate_python(IRModule("sample", (function,), span))
+
+
+def test_backend_rejects_variable_reference_to_unknown_identity() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    function = IRFunction(
+        "broken",
+        (),
+        VerityType.INT,
+        (),
+        (),
+        (IRReturn(IRVariable(SymbolId(99), "missing", VerityType.INT, span), span),),
+        span,
+    )
+    with pytest.raises(CodegenError, match="undeclared symbol identity"):
+        generate_python(IRModule("sample", (function,), span))
+
+
+
+def test_backend_rejects_symbol_identity_reuse_across_functions() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    shared = SymbolId(4)
+    first = IRFunction(
+        "first",
+        (),
+        VerityType.INT,
+        (),
+        (),
+        (
+            IRBinding(shared, "value", VerityType.INT, False, IRLiteral(1, VerityType.INT, span), span),
+            IRReturn(IRLiteral(1, VerityType.INT, span), span),
+        ),
+        span,
+    )
+    second = IRFunction(
+        "second",
+        (),
+        VerityType.INT,
+        (),
+        (),
+        (
+            IRBinding(shared, "other", VerityType.INT, False, IRLiteral(2, VerityType.INT, span), span),
+            IRReturn(IRLiteral(2, VerityType.INT, span), span),
+        ),
+        span,
+    )
+    with pytest.raises(CodegenError, match="unique across the module"):
+        generate_python(IRModule("sample", (first, second), span))

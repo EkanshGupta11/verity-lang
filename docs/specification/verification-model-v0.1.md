@@ -173,19 +173,23 @@ These obligations establish partial correctness, not loop termination.
 
 ## 6. Binding identity is a prerequisite
 
-The current IR stores variable names as strings. The source semantics permit
-shadowing in nested blocks, so two different declarations may have the same
-spelling but denote different variables.
+IR schema v0.2 now assigns a `SymbolId` to each parameter and local
+declaration. Every variable reference and assignment carries that identity;
+source spelling is retained for diagnostics and readable IR output. IDs are
+deterministically allocated in source traversal order and are unique within a
+lowered module. They are not persistent identifiers across source edits or
+compiler revisions.
 
-A sound weakest-precondition implementation must not substitute by spelling.
-Before VC generation, IR v0.2 must assign a stable, unique `SymbolId` to each
-parameter and declaration, and every variable reference and assignment must
-point to that identity. Pretty-printing may retain source names, but proof
-logic must use identities.
+The postcondition pseudo-variable `result` is represented by a distinct
+`IRResult` node rather than a source-name lookup. This prevents it from
+aliasing a parameter or local that happens to have the same spelling.
 
-The current IR v0.1 is therefore **not yet a sound input format for WP
-generation**. Do not implement substitution or claim proof support on top of
-its name-only representation.
+The v0.2 representation is the prerequisite for capture-free substitution
+over binding identities. Before WP generation, the verifier must still
+validate the symbol table, ensure every reference resolves to the declared
+identity, and preserve lexical scope and source locations. The IR revision
+removes the name-aliasing obstacle; it does not itself constitute a proof
+engine or establish verifier soundness.
 
 ## 7. Solver profile and verdicts
 

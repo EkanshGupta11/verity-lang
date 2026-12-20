@@ -10,7 +10,9 @@ from dataclasses import dataclass
 
 from verity import __version__
 from verity.frontend.ast import SourceSpan
+from verity.frontend.semantic import VerityType
 from verity.ir import (
+    IR_SCHEMA_VERSION,
     IRAssert,
     IRAssignment,
     IRBinary,
@@ -20,11 +22,13 @@ from verity.ir import (
     IRIf,
     IRLiteral,
     IRModule,
+    IRResult,
     IRReturn,
     IRStatement,
     IRUnary,
     IRVariable,
     IRWhile,
+    SymbolId,
 )
 
 
@@ -45,22 +49,118 @@ class GeneratedPython:
     manifest: Mapping[str, str]
 
 
+_SymbolInfo = tuple[str, VerityType, bool]
+
+
+def _declarations(function: IRFunction) -> dict[SymbolId, _SymbolInfo]:
+    symbols: dict[SymbolId, _SymbolInfo] = {}
+
+    def declare(symbol_id: SymbolId, name: str, value_type: VerityType, mutable: bool) -> None:
+        if symbol_id in symbols:
+            raise CodegenError(f"duplicate symbol identity {symbol_id.value}")
+        symbols[symbol_id] = (name, value_type, mutable)
+
+    for parameter in function.parameters:
+        declare(parameter.symbol_id, parameter.name, parameter.type, False)
+
+    def visit(nodes: tuple[IRStatement, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, IRBinding):
+                declare(node.symbol_id, node.name, node.type, node.mutable)
+            elif isinstance(node, IRIf):
+                visit(node.then_body)
+                visit(node.else_body)
+            elif isinstance(node, IRWhile):
+                visit(node.body)
+
+    visit(function.body)
+    return symbols
+
+
+def _validate_expression(
+    node: IRExpression,
+    symbols: dict[SymbolId, _SymbolInfo],
+    *,
+    allow_result: bool = False,
+) -> None:
+    if isinstance(node, IRLiteral):
+        return
+    if isinstance(node, IRVariable):
+        declaration = symbols.get(node.symbol_id)
+        if declaration is None:
+            raise CodegenError(f"reference to undeclared symbol identity {node.symbol_id.value}")
+        if declaration[:2] != (node.name, node.type):
+            raise CodegenError(f"symbol identity {node.symbol_id.value} has inconsistent metadata")
+        return
+    if isinstance(node, IRResult):
+        if not allow_result:
+            raise CodegenError("postcondition result used outside an ensures clause")
+        return
+    if isinstance(node, IRUnary):
+        _validate_expression(node.operand, symbols, allow_result=allow_result)
+        return
+    if isinstance(node, IRBinary):
+        _validate_expression(node.left, symbols, allow_result=allow_result)
+        _validate_expression(node.right, symbols, allow_result=allow_result)
+        return
+    raise CodegenError(f"unsupported IR expression: {type(node).__name__}")
+
+
+def _validate_function(function: IRFunction) -> dict[SymbolId, _SymbolInfo]:
+    symbols = _declarations(function)
+    for expression in function.requires:
+        _validate_expression(expression, symbols)
+    for expression in function.ensures:
+        _validate_expression(expression, symbols, allow_result=True)
+
+    def visit(nodes: tuple[IRStatement, ...]) -> None:
+        for node in nodes:
+            if isinstance(node, IRBinding):
+                _validate_expression(node.value, symbols)
+            elif isinstance(node, IRAssignment):
+                declaration = symbols.get(node.symbol_id)
+                if declaration is None:
+                    raise CodegenError(
+                        f"assignment to undeclared symbol identity {node.symbol_id.value}"
+                    )
+                if declaration[:2] != (node.name, node.type):
+                    raise CodegenError(
+                        f"assignment has inconsistent metadata for symbol {node.symbol_id.value}"
+                    )
+                if not declaration[2]:
+                    raise CodegenError(
+                        f"assignment targets immutable symbol identity {node.symbol_id.value}"
+                    )
+                _validate_expression(node.value, symbols)
+            elif isinstance(node, IRReturn):
+                _validate_expression(node.value, symbols)
+            elif isinstance(node, IRAssert):
+                _validate_expression(node.condition, symbols)
+            elif isinstance(node, IRIf):
+                _validate_expression(node.condition, symbols)
+                visit(node.then_body)
+                visit(node.else_body)
+            elif isinstance(node, IRWhile):
+                _validate_expression(node.condition, symbols)
+                for invariant in node.invariants:
+                    _validate_expression(invariant, symbols)
+                visit(node.body)
+            else:
+                raise CodegenError(f"unsupported IR statement: {type(node).__name__}")
+
+    visit(function.body)
+    return symbols
+
+
 class _Emitter:
     def __init__(self, functions: tuple[IRFunction, ...]) -> None:
         self.lines: list[str] = []
         self.source_map: list[SourceMapEntry] = []
         self.function_names = self._allocate_function_names(functions)
+        self.symbol_names: dict[SymbolId, str] = {}
 
     @staticmethod
-    def _allocate_function_names(
-        functions: tuple[IRFunction, ...],
-    ) -> dict[str, str]:
-        """Allocate collision-free Python symbols while preserving normal names.
-
-        The generated namespace is reserved for compiler-created symbols. This
-        prevents a Verity function named like an escaped Python keyword from
-        overwriting another user-defined function.
-        """
+    def _allocate_function_names(functions: tuple[IRFunction, ...]) -> dict[str, str]:
         source_names = [function.name for function in functions]
         for name in source_names:
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
@@ -96,13 +196,8 @@ class _Emitter:
             self.source_map.append(SourceMapEntry(len(self.lines), span))
 
     @staticmethod
-    def _name(name: str) -> str:
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
-            raise CodegenError(
-                f"invalid Verity identifier reached Python code generation: {name!r}"
-            )
-        # Local names are mangled so they cannot collide with backend internals.
-        return f"__verity_user_{name}"
+    def _symbol_name(symbol_id: SymbolId) -> str:
+        return f"__verity_symbol_{symbol_id.value}"
 
     def expression(self, node: IRExpression, *, postcondition: bool = False) -> str:
         if isinstance(node, IRLiteral):
@@ -112,9 +207,16 @@ class _Emitter:
                 return repr(node.value)
             return str(node.value)
         if isinstance(node, IRVariable):
-            if postcondition and node.name == "result":
-                return "__verity_result"
-            return self._name(node.name)
+            try:
+                return self.symbol_names[node.symbol_id]
+            except KeyError as exc:
+                raise CodegenError(
+                    f"reference to undeclared symbol identity {node.symbol_id.value}"
+                ) from exc
+        if isinstance(node, IRResult):
+            if not postcondition:
+                raise CodegenError("postcondition result used outside an ensures clause")
+            return "__verity_result"
         if isinstance(node, IRUnary):
             return f"({node.operator} {self.expression(node.operand, postcondition=postcondition)})"
         if isinstance(node, IRBinary):
@@ -146,9 +248,15 @@ class _Emitter:
         ensures: tuple[IRExpression, ...] = (),
     ) -> None:
         for node in nodes:
-            if isinstance(node, (IRBinding, IRAssignment)):
+            if isinstance(node, IRBinding):
                 self.emit(
-                    f"{self._name(node.name)} = {self.expression(node.value)}",
+                    f"{self._symbol_name(node.symbol_id)} = {self.expression(node.value)}",
+                    depth,
+                    node.span,
+                )
+            elif isinstance(node, IRAssignment):
+                self.emit(
+                    f"{self._symbol_name(node.symbol_id)} = {self.expression(node.value)}",
                     depth,
                     node.span,
                 )
@@ -196,17 +304,17 @@ class _Emitter:
                 raise CodegenError(f"unsupported IR statement: {type(node).__name__}")
 
     def function(self, function: IRFunction) -> None:
+        symbols = _validate_function(function)
+        self.symbol_names = {
+            symbol_id: self._symbol_name(symbol_id) for symbol_id in symbols
+        }
         parameters = ", ".join(
-            self._name(parameter.name) for parameter in function.parameters
+            self.symbol_names[parameter.symbol_id] for parameter in function.parameters
         )
         python_name = self.function_names[function.name]
         self.emit(f"def {python_name}({parameters}):", 0, function.span)
         for precondition in function.requires:
-            self.condition_check(
-                precondition,
-                1,
-                "Verity precondition failed",
-            )
+            self.condition_check(precondition, 1, "Verity precondition failed")
         if not function.body:
             self.emit("pass", 1, function.span)
         else:
@@ -219,6 +327,10 @@ def generate_python(module: IRModule) -> GeneratedPython:
     Contracts and invariants become explicit runtime checks. This backend does
     not prove them, and generated Python is not a verified translation.
     """
+    if module.schema_version != IR_SCHEMA_VERSION:
+        raise CodegenError(
+            f"unsupported IR schema {module.schema_version!r}; expected {IR_SCHEMA_VERSION!r}"
+        )
     if re.fullmatch(
         r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*",
         module.name,
@@ -226,9 +338,15 @@ def generate_python(module: IRModule) -> GeneratedPython:
         raise CodegenError(
             f"invalid Verity module name reached Python code generation: {module.name!r}"
         )
+    module_symbol_ids: set[SymbolId] = set()
+    for function in module.functions:
+        function_symbol_ids = set(_declarations(function))
+        if module_symbol_ids.intersection(function_symbol_ids):
+            raise CodegenError("symbol identities must be unique across the module")
+        module_symbol_ids.update(function_symbol_ids)
+
     emitter = _Emitter(module.functions)
     emitter.emit("# Generated by Verity; runtime checks are not formal proofs.", 0)
-    # repr keeps externally constructed metadata from injecting source lines.
     emitter.emit(f"# Source module: {module.name!r}", 0)
     emitter.emit("", 0)
     for index, function in enumerate(module.functions):
@@ -243,7 +361,7 @@ def generate_python(module: IRModule) -> GeneratedPython:
     manifest = {
         "compiler": f"verity {__version__}",
         "backend": "python-source",
-        "ir_schema": "0.1",
+        "ir_schema": IR_SCHEMA_VERSION,
         "source_module": module.name,
         "contract_mode": "runtime-checks",
         "verification_status": "UNVERIFIED",

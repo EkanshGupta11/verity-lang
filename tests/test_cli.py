@@ -55,8 +55,8 @@ fn increment(value: Int) -> Int:
     assert main() == 0
     output = capsys.readouterr().out
     assert "module sample" in output
-    assert "fn increment(value: Int) -> Int:" in output
-    assert "return (value + 1)" in output
+    assert "fn increment(value#0: Int) -> Int:" in output
+    assert "return (value#0 + 1)" in output
 
 
 def test_ir_command_refuses_semantically_invalid_source(tmp_path, monkeypatch, capsys) -> None:

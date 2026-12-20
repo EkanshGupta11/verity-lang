@@ -61,11 +61,11 @@ IR nodes must preserve source locations. The IR must not silently erase contract
 
 ## 4. Current typed IR
 
-The initial IR is defined in `src/verity/ir.py` and lowered by `src/verity/ir_lowering.py`. It represents primitive literals and variables, typed unary/binary operations, local bindings, assignments, assertions, returns, conditionals, loops, contracts, parameters, and functions. Each node preserves a source span. Lowering first runs static analysis and refuses programs with diagnostics. Imports and function calls are intentionally unsupported at this stage.
+The current IR schema is v0.2, defined in `src/verity/ir.py` and lowered by `src/verity/ir_lowering.py`. It represents primitive literals, symbol-resolved variables, a distinct postcondition-result expression, typed unary/binary operations, local bindings, assignments, assertions, returns, conditionals, loops, contracts, parameters, and functions. Each node preserves a source span. Every parameter and declaration receives a deterministic module-local `SymbolId`; references and assignments target that identity rather than a source spelling. Lowering first runs static analysis and refuses programs with diagnostics. Imports and function calls are intentionally unsupported at this stage.
 
 ## 5. Verification subsystem
 
-The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. It is design-only today. In particular, the current name-only IR cannot safely support substitution in the presence of lexical shadowing. A symbol-identity IR revision is a prerequisite to VC generation.
+The normative initial proof fragment is specified in `docs/specification/verification-model-v0.1.md`. It defines expression definedness, weakest-precondition rules, loop-invariant obligations, solver verdicts, and the distinction between source-level proof and executable assurance. It is design-only today. IR v0.2 supplies binding identities as a prerequisite for capture-free substitution; the verifier must still validate symbol resolution and scope before generating obligations.
 
 The verifier lowers supported IR paths into verification conditions. The initial formal foundation is Hoare-style reasoning and weakest-precondition calculation for a deliberately small expression and statement subset.
 

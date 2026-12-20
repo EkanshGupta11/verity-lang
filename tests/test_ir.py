@@ -3,7 +3,17 @@ from __future__ import annotations
 import pytest
 
 from verity.frontend.parser import parse_ast
-from verity.ir import IRBinary, IRIf, IRReturn, IRWhile
+from verity.ir import (
+    IRAssignment,
+    IRAssert,
+    IRBinding,
+    IRIf,
+    IRResult,
+    IRReturn,
+    IRVariable,
+    IRWhile,
+    SymbolId,
+)
 from verity.ir_lowering import IRLoweringError, lower_ast
 
 
@@ -21,18 +31,18 @@ fn increment(value: Int) -> Int:
     )
 
     assert module.name == "arithmetic"
+    assert module.schema_version == "0.2"
     assert len(module.functions) == 1
     function = module.functions[0]
     assert function.name == "increment"
     assert len(function.parameters) == 1
     assert function.parameters[0].type.value == "Int"
-    assert len(function.requires) == 1
-    assert len(function.ensures) == 1
+    assert isinstance(function.requires[0].left, IRVariable)
+    assert function.requires[0].left.symbol_id == function.parameters[0].symbol_id
+    assert isinstance(function.ensures[0].left, IRResult)
     returned = function.body[0]
     assert isinstance(returned, IRReturn)
-    assert isinstance(returned.value, IRBinary)
-    assert returned.value.operator == "+"
-    assert returned.value.type.value == "Int"
+    assert returned.value.left.symbol_id == function.parameters[0].symbol_id
 
 
 def test_lowers_if_and_loop_control_flow() -> None:
@@ -60,6 +70,98 @@ fn calculate(flag: Bool, count: Int) -> Int:
     assert isinstance(body[2], IRWhile)
     assert len(body[2].invariants) == 1
     assert isinstance(body[3], IRReturn)
+
+
+def test_symbol_ids_distinguish_shadowed_bindings_and_references() -> None:
+    source = """module shadowing
+
+fn choose(flag: Bool, value: Int) -> Int:
+    var total: Int = value
+    if flag:
+        let total: Int = 10
+        assert total > 0
+    else:
+        let total: Int = 20
+        assert total > 0
+    total = total + 1
+    return total
+"""
+    module = lower_ast(parse_ast(source))
+    function = module.functions[0]
+    outer = function.body[0]
+    branch = function.body[1]
+    assignment = function.body[2]
+    returned = function.body[3]
+
+    assert isinstance(outer, IRBinding)
+    assert isinstance(branch, IRIf)
+    assert isinstance(branch.then_body[0], IRBinding)
+    assert isinstance(branch.else_body[0], IRBinding)
+    then_binding = branch.then_body[0]
+    else_binding = branch.else_body[0]
+    assert isinstance(branch.then_body[1], IRAssert)
+    assert isinstance(branch.else_body[1], IRAssert)
+    assert isinstance(assignment, IRAssignment)
+    assert isinstance(returned, IRReturn)
+
+    identities = {
+        outer.symbol_id,
+        then_binding.symbol_id,
+        else_binding.symbol_id,
+    }
+    assert len(identities) == 3
+    assert branch.then_body[1].condition.left.symbol_id == then_binding.symbol_id
+    assert branch.else_body[1].condition.left.symbol_id == else_binding.symbol_id
+    assert assignment.symbol_id == outer.symbol_id
+    assert assignment.value.left.symbol_id == outer.symbol_id
+    assert returned.value.symbol_id == outer.symbol_id
+
+
+def test_symbol_ids_are_deterministic_for_identical_source() -> None:
+    source = """module stable
+
+fn add(value: Int) -> Int:
+    let copy: Int = value
+    return copy
+"""
+    first = lower_ast(parse_ast(source))
+    second = lower_ast(parse_ast(source))
+    first_function = first.functions[0]
+    second_function = second.functions[0]
+    assert first_function.parameters[0].symbol_id == second_function.parameters[0].symbol_id
+    first_binding = first_function.body[0]
+    second_binding = second_function.body[0]
+    assert isinstance(first_binding, IRBinding)
+    assert isinstance(second_binding, IRBinding)
+    assert first_binding.symbol_id == second_binding.symbol_id
+    assert first_binding.symbol_id != first_function.parameters[0].symbol_id
+    assert isinstance(first_binding.symbol_id, SymbolId)
+
+
+def test_symbol_ids_are_unique_across_functions_in_a_module() -> None:
+    module = lower_ast(
+        parse_ast(
+            """module identities
+
+fn first(value: Int) -> Int:
+    let copy: Int = value
+    return copy
+
+fn second(value: Int) -> Int:
+    let copy: Int = value
+    return copy
+"""
+        )
+    )
+    identities = []
+    for function in module.functions:
+        identities.extend(parameter.symbol_id for parameter in function.parameters)
+        identities.extend(
+            statement.symbol_id
+            for statement in function.body
+            if isinstance(statement, IRBinding)
+        )
+    assert len(identities) == len(set(identities))
 
 
 def test_refuses_to_lower_semantically_invalid_program() -> None:

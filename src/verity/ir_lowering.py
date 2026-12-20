@@ -1,8 +1,9 @@
-"""Lower the validated source AST into Verity's typed core IR."""
+"""Lower the validated source AST into Verity's typed core IR v0.2."""
 
 from __future__ import annotations
 
 import ast as python_ast
+from dataclasses import dataclass
 
 from verity.frontend.ast import ASTNode
 from verity.frontend.semantic import VerityType, analyze_ast
@@ -17,16 +18,25 @@ from verity.ir import (
     IRLiteral,
     IRModule,
     IRParameter,
+    IRResult,
     IRReturn,
     IRStatement,
     IRUnary,
     IRVariable,
     IRWhile,
+    SymbolId,
 )
 
 
 class IRLoweringError(ValueError):
     """Raised when a source tree cannot be represented by the typed core IR."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Binding:
+    type: VerityType
+    mutable: bool
+    symbol_id: SymbolId | None
 
 
 _TYPE_RULES = {
@@ -57,12 +67,18 @@ def _declared_type(node: ASTNode) -> VerityType:
 
 class _Lowerer:
     def __init__(self) -> None:
-        self.scopes: list[dict[str, tuple[VerityType, bool]]] = []
+        self.scopes: list[dict[str, _Binding]] = []
+        self._next_symbol_id = 0
 
-    def _lookup(self, name: str) -> VerityType:
+    def _new_symbol(self) -> SymbolId:
+        symbol = SymbolId(self._next_symbol_id)
+        self._next_symbol_id += 1
+        return symbol
+
+    def _lookup(self, name: str) -> _Binding:
         for scope in reversed(self.scopes):
             if name in scope:
-                return scope[name][0]
+                return scope[name]
         raise IRLoweringError(f"internal error: unresolved name '{name}' reached IR lowering")
 
     def _expression(self, node: ASTNode) -> IRExpression:
@@ -79,7 +95,10 @@ class _Lowerer:
             return IRLiteral(False, VerityType.BOOL, node.span)
         if kind == "name":
             name = node.children[0].value or ""
-            return IRVariable(name, self._lookup(name), node.span)
+            binding = self._lookup(name)
+            if binding.symbol_id is None:
+                return IRResult(binding.type, node.span)
+            return IRVariable(binding.symbol_id, name, binding.type, node.span)
         if kind in {"negate", "logical_not"}:
             operand = self._expression(node.children[0])
             operator = "-" if kind == "negate" else "not"
@@ -110,14 +129,17 @@ class _Lowerer:
             declared = _declared_type(type_node)
             value = self._expression(value_node)
             mutable = kind == "var_stmt"
-            self.scopes[-1][name] = (declared, mutable)
-            return IRBinding(name, declared, mutable, value, node.span)
+            symbol_id = self._new_symbol()
+            self.scopes[-1][name] = _Binding(declared, mutable, symbol_id)
+            return IRBinding(symbol_id, name, declared, mutable, value, node.span)
         if kind == "assignment":
             name_node, value_node = node.children[:2]
             name = name_node.value or ""
-            value_type = self._lookup(name)
+            binding = self._lookup(name)
+            if binding.symbol_id is None:
+                raise IRLoweringError("internal error: assignment resolved to the postcondition result")
             value = self._expression(value_node)
-            return IRAssignment(name, value_type, value, node.span)
+            return IRAssignment(binding.symbol_id, name, binding.type, value, node.span)
         if kind == "return_stmt":
             return IRReturn(self._expression(node.children[0]), node.span)
         if kind == "assert_stmt":
@@ -178,10 +200,13 @@ class _Lowerer:
                 parameter_name, parameter_type_node = parameter.children[:2]
                 parameter_name_value = parameter_name.value or ""
                 parameter_type = _declared_type(parameter_type_node)
+                symbol_id = self._new_symbol()
                 parameters.append(
-                    IRParameter(parameter_name_value, parameter_type, parameter.span)
+                    IRParameter(symbol_id, parameter_name_value, parameter_type, parameter.span)
                 )
-                self.scopes[-1][parameter_name_value] = (parameter_type, False)
+                self.scopes[-1][parameter_name_value] = _Binding(
+                    parameter_type, False, symbol_id
+                )
 
         body_start = next(
             index + 1
@@ -195,7 +220,9 @@ class _Lowerer:
             if clause.kind == "requires_clause" and clause.children:
                 requires.append(self._expression(clause.children[0]))
             elif clause.kind == "ensures_clause" and clause.children:
-                self.scopes.append({"result": (return_type, False)})
+                self.scopes.append(
+                    {"result": _Binding(return_type, False, None)}
+                )
                 ensures.append(self._expression(clause.children[0]))
                 self.scopes.pop()
 
@@ -233,12 +260,13 @@ class _Lowerer:
 
 
 def lower_ast(root: ASTNode, *, filename: str = "<string>") -> IRModule:
-    """Validate and lower a source AST to typed IR.
+    """Validate and lower a source AST to typed IR v0.2.
 
-    Lowering is deliberately unavailable for programs that fail static analysis.
+    Lowering is unavailable for programs that fail static analysis. Symbol IDs
+    are deterministic for a fixed source traversal and unique within the module.
     """
     result = analyze_ast(root)
     if not result.ok:
-        details = "\n".join(item.format() for item in result.diagnostics)
+        details = "\n".join(item.format(filename) for item in result.diagnostics)
         raise IRLoweringError(f"cannot lower a program with semantic errors:\n{details}")
     return _Lowerer().lower(root)

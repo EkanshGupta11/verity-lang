@@ -10,7 +10,10 @@ This page distinguishes implemented behavior from design intent.
 - Public `parse_ast` entry point for downstream semantic passes.
 - Name resolution and static type checks for the initial expression and statement subset.
 - Immutable/mutable binding checks and conservative function return-path analysis.
-- Typed, source-located IR for literals, variables, operators, bindings, assignments, control flow, contracts, and functions.
+- Typed, source-located IR schema v0.2 for literals, symbol-resolved variables, a distinct postcondition-result node, operators, bindings, assignments, control flow, contracts, and functions.
+- Deterministic module-local `SymbolId` allocation for parameters and local declarations; variable references and assignments target identities rather than names.
+- Python code generation keyed by symbol identity, preserving lexical shadowing in generated code.
+- Backend structural validation for duplicate/unknown symbol identities, inconsistent symbol metadata, immutable assignment targets, and unsupported IR schema versions.
 - Fail-closed AST-to-IR lowering that refuses programs with semantic errors.
 - `verity analyze <file>` command with source-located diagnostics.
 - `verity ir <file>` command for deterministic typed-IR inspection; invalid programs fail closed.
@@ -25,9 +28,7 @@ This page distinguishes implemented behavior from design intent.
 ## Not implemented
 
 - Function-call and import resolution, interprocedural typing, and definite-assignment analysis.
-- Restricted Python source generation for the current typed-IR subset.
-- Generated-line source maps and build manifests, including source SHA-256 and Python target; output is explicitly marked UNVERIFIED.
-- Runtime checks for preconditions, postconditions, assertions, and loop invariants in generated Python.
+
 - Contract purity checking.
 - Verification-condition generation.
 - SMT integration or proof certificates.
@@ -38,4 +39,4 @@ A successful `verity check` means only that the file parses according to the imp
 
 ## Current development gate
 
-The immediate next gate is M3 hardening: expand differential execution tests, define runtime behavior for edge cases, and tighten generated artifact reproducibility. Imports and function calls remain rejected until their semantics are defined.
+The immediate next gate is M4 verifier infrastructure: validate identity-based symbol tables, implement capture-free substitution and weakest-precondition generation for the documented fragment, then test proof obligations before integrating an SMT solver. Imports and function calls remain rejected until their semantics are defined.

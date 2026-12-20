@@ -24,7 +24,7 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Primitive type checker for the implemented expression subset.
 - [x] Immutable/mutable binding rules.
 - [x] Conservative return-path analysis.
-- [x] Typed source-located IR and validated AST lowering.
+- [x] Typed source-located IR v0.2 with deterministic module-local symbol identities and validated AST lowering.
 
 **Exit gate:** ill-typed core programs are rejected before code generation.
 
@@ -39,7 +39,8 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 
 ## M4 — Contract verification
 - [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
-- [ ] Introduce stable symbol identities in typed IR before any substitution-based proof logic.
+- [x] Introduce deterministic module-local `SymbolId` identities for parameters and declarations; make references and assignments identity-based.
+- [ ] Add verifier-side symbol-table validation and binding-identity substitution tests before WP generation.
 - [ ] Contract expression typing and purity checks enforced by the verifier.
 - [ ] Weakest-precondition implementation with source-located obligations.
 - [ ] Definedness obligations for floor division and modulo.

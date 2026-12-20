@@ -1,4 +1,10 @@
-"""Typed, source-located intermediate representation for Verity's core subset."""
+"""Typed, source-located intermediate representation for Verity's core subset.
+
+IR schema 0.2 assigns deterministic, module-local symbol identities to every
+parameter and local declaration. Variable references and assignments resolve
+to those identities; source names are retained only for diagnostics and
+pretty-printing.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +14,19 @@ from typing import TypeAlias
 
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
+
+IR_SCHEMA_VERSION = "0.2"
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class SymbolId:
+    """Deterministic identity unique within one lowered module."""
+
+    value: int
+
+    def __post_init__(self) -> None:
+        if self.value < 0:
+            raise ValueError("symbol identity must be non-negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,7 +38,16 @@ class IRLiteral:
 
 @dataclass(frozen=True, slots=True)
 class IRVariable:
+    symbol_id: SymbolId
     name: str
+    type: VerityType
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
+class IRResult:
+    """The value returned at the current normal return, used in postconditions."""
+
     type: VerityType
     span: SourceSpan
 
@@ -41,11 +69,12 @@ class IRBinary:
     span: SourceSpan
 
 
-IRExpression: TypeAlias = IRLiteral | IRVariable | IRUnary | IRBinary
+IRExpression: TypeAlias = IRLiteral | IRVariable | IRResult | IRUnary | IRBinary
 
 
 @dataclass(frozen=True, slots=True)
 class IRParameter:
+    symbol_id: SymbolId
     name: str
     type: VerityType
     span: SourceSpan
@@ -53,6 +82,7 @@ class IRParameter:
 
 @dataclass(frozen=True, slots=True)
 class IRBinding:
+    symbol_id: SymbolId
     name: str
     type: VerityType
     mutable: bool
@@ -62,6 +92,7 @@ class IRBinding:
 
 @dataclass(frozen=True, slots=True)
 class IRAssignment:
+    symbol_id: SymbolId
     name: str
     type: VerityType
     value: IRExpression
@@ -115,11 +146,11 @@ class IRModule:
     name: str
     functions: tuple[IRFunction, ...]
     span: SourceSpan
-
+    schema_version: str = IR_SCHEMA_VERSION
 
 
 def format_ir(module: IRModule) -> str:
-    """Render typed IR in a deterministic, source-like diagnostic format."""
+    """Render typed IR with symbol identities visible for diagnostics."""
 
     def expression(node: IRExpression) -> str:
         if isinstance(node, IRLiteral):
@@ -129,7 +160,9 @@ def format_ir(module: IRModule) -> str:
                 return json.dumps(node.value, ensure_ascii=False)
             return str(node.value)
         if isinstance(node, IRVariable):
-            return node.name
+            return f"{node.name}#{node.symbol_id.value}"
+        if isinstance(node, IRResult):
+            return "result"
         if isinstance(node, IRUnary):
             return f"({node.operator} {expression(node.operand)})"
         if isinstance(node, IRBinary):
@@ -143,10 +176,13 @@ def format_ir(module: IRModule) -> str:
             if isinstance(node, IRBinding):
                 keyword = "var" if node.mutable else "let"
                 lines.append(
-                    f"{prefix}{keyword} {node.name}: {node.type.value} = {expression(node.value)}"
+                    f"{prefix}{keyword} {node.name}#{node.symbol_id.value}: "
+                    f"{node.type.value} = {expression(node.value)}"
                 )
             elif isinstance(node, IRAssignment):
-                lines.append(f"{prefix}{node.name} = {expression(node.value)}")
+                lines.append(
+                    f"{prefix}{node.name}#{node.symbol_id.value} = {expression(node.value)}"
+                )
             elif isinstance(node, IRReturn):
                 lines.append(f"{prefix}return {expression(node.value)}")
             elif isinstance(node, IRAssert):
@@ -169,7 +205,7 @@ def format_ir(module: IRModule) -> str:
     rendered_functions: list[str] = []
     for function in module.functions:
         parameters = ", ".join(
-            f"{parameter.name}: {parameter.type.value}"
+            f"{parameter.name}#{parameter.symbol_id.value}: {parameter.type.value}"
             for parameter in function.parameters
         )
         lines = [f"fn {function.name}({parameters}) -> {function.return_type.value}:"]
@@ -177,4 +213,4 @@ def format_ir(module: IRModule) -> str:
         lines.extend(f"    ensures {expression(item)}" for item in function.ensures)
         lines.extend(statements(function.body, 1))
         rendered_functions.append("\n".join(lines))
-    return f"module {module.name}\n\n" + "\n\n".join(rendered_functions)
+    return f"module {module.name} [IR {module.schema_version}]\n\n" + "\n\n".join(rendered_functions)
