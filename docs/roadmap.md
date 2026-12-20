@@ -32,6 +32,10 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Preserve the M1 front-end acceptance gate and IDE-neutral token/diagnostic interfaces.
 - [x] Define a structural type algebra independent of parser and IDE implementations.
 - [x] Add generic type-constructor metadata, declared type-variable validation, arity checks, and recursive substitution in the type-model API.
+- [x] Add structural type unification with occurs/cycle checks and strict,
+  deterministic JSON serialization/deserialization for type nodes.
+- [x] Bridge source-level generic function signatures into structural
+  `FunctionType` values, preserving refinements and declared effects.
 - [x] Add generic algebraic data type declarations, typed declaration nodes,
   type-variable scope checks, and a validated structural type-environment bridge.
 - [x] Add generic function declarations and validate signature type variables,
