@@ -734,3 +734,24 @@ fn unwrap(value: Option[Int]) -> Int:
     assert isinstance(statement.cases[0].pattern, ConstructorPattern)
     assert statement.cases[0].pattern.name == "Some"
     assert statement.cases[0].pattern.bindings == ("item",)
+
+
+@pytest.mark.parametrize("ending", ["", "\n", "\r\n"])
+def test_parser_accepts_missing_or_existing_terminal_newline(ending: str) -> None:
+    source = (
+        "module terminal_newline\n\n"
+        "fn calculate(value: Int) -> Int:\n"
+        "    return value * value"
+        + ending
+    )
+    assert parse_source(source).data == "start"
+
+
+def test_tokenizer_closes_indentation_when_terminal_newline_is_missing() -> None:
+    from verity.frontend.parser import tokenize_source
+    from verity.frontend.tokens import TokenKind
+
+    source = "module terminal_newline\nfn calculate() -> Int:\n    return 4"
+    kinds = [token.kind for token in tokenize_source(source)]
+    assert TokenKind.NEWLINE in kinds
+    assert TokenKind.DEDENT in kinds
