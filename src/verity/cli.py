@@ -93,7 +93,22 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
                 "code": "V0001",
                 "severity": "error",
                 "message": str(exc),
-                "range": None,
+                "range": (
+                    {
+                        "start": {
+                            "line": exc.line - 1,
+                            "character": exc.column - 1,
+                        },
+                        "end": {
+                            "line": (exc.end_line or exc.line) - 1,
+                            "character": (exc.end_column or exc.column) - 1,
+                        },
+                    }
+                    if isinstance(exc, VeritySyntaxError)
+                    and exc.line is not None
+                    and exc.column is not None
+                    else None
+                ),
             }],
         }, ensure_ascii=False))
     else:
