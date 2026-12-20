@@ -21,6 +21,7 @@ from verity.types import (
     result_type,
     substitute_type,
     validate_type,
+    unify_types,
 )
 
 
@@ -269,3 +270,45 @@ def test_adt_environment_rejects_builtin_sum_constructor_shadowing() -> None:
             constructors=(TypeConstructorInfo("Maybe", 0, ()),),
             data_constructors=(DataConstructorInfo("Some", "Maybe"),),
         )
+
+
+def test_unification_infers_nested_generic_type_variables() -> None:
+    inferred = unify_types(
+        option_type(TypeVariable("T")),
+        option_type(INT),
+    )
+    assert inferred == {"T": INT}
+
+
+def test_unification_resolves_chained_type_variable_constraints() -> None:
+    inferred = unify_types(
+        FunctionType((TypeVariable("T"),), TypeVariable("U")),
+        FunctionType((TypeVariable("U"),), INT),
+    )
+    assert inferred["T"] == INT
+    assert inferred["U"] == INT
+
+
+def test_unification_rejects_occurs_check_cycle() -> None:
+    with pytest.raises(TypeAlgebraError, match="occurs check"):
+        unify_types(TypeVariable("T"), option_type(TypeVariable("T")))
+
+
+def test_unification_rejects_incompatible_primitives() -> None:
+    with pytest.raises(TypeAlgebraError, match="cannot unify primitive"):
+        unify_types(INT, BOOL)
+
+
+def test_unification_requires_matching_function_effects() -> None:
+    with pytest.raises(TypeAlgebraError, match="different effect sets"):
+        unify_types(
+            FunctionType((INT,), BOOL, frozenset({"io"})),
+            FunctionType((INT,), BOOL, frozenset()),
+        )
+
+
+def test_unification_does_not_mutate_input_substitutions() -> None:
+    initial = {"T": TypeVariable("U")}
+    inferred = unify_types(TypeVariable("U"), INT, initial)
+    assert initial == {"T": TypeVariable("U")}
+    assert inferred == {"T": INT, "U": INT}
