@@ -473,3 +473,56 @@ fn recursive(value: Int) -> Int:
     assert report.status == "UNKNOWN"
     assert report.functions[0].status == "UNKNOWN"
     assert any("recursive call component" in item for item in report.functions[0].unsupported)
+
+
+def test_v03_modular_calls_do_not_strengthen_weak_callee_postconditions() -> None:
+    report = _verify(
+        """module v03_weak_callee_contract
+
+fn helper(value: Int) -> Int:
+    ensures result >= value
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    ensures result > value
+    return helper(value)
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "FAILED"
+    assert any(item.status == "FAILED" for item in caller.obligations)
+
+
+def test_v03_modular_calls_allocate_distinct_results_and_compose_nested_calls() -> None:
+    report = _verify(
+        """module v03_distinct_call_results
+
+fn increment(value: Int) -> Int:
+    ensures result == value + 1
+    return value + 1
+
+fn caller(value: Int) -> Int:
+    ensures result == value + 3
+    let first: Int = increment(value)
+    let second: Int = increment(first)
+    return increment(second)
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED"
+
+
+def test_v03_modular_calls_check_argument_definedness() -> None:
+    report = _verify(
+        """module v03_call_argument_definedness
+
+fn identity(value: Int) -> Int:
+    return value
+
+fn caller(value: Int) -> Int:
+    return identity(10 // value)
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "FAILED"
+    assert any(item.status == "FAILED" for item in caller.obligations)
