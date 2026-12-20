@@ -181,7 +181,7 @@ def _prepare_expression(
             )
             if node.function_id not in verified_callees:
                 raise _UnsupportedV03(
-                    f"callee function#{node.function_id.value} has not been verified"
+                    f"IRV03Call callee function#{node.function_id.value} has not been verified"
                 )
             result = IRV03Variable(
                 SymbolId(next_symbol[0]), node.result_type, node.span
