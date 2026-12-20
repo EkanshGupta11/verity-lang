@@ -25,7 +25,7 @@ module_decl        = "module", qualified_name, newline ;
 
 import_decl        = "import", qualified_name, [ "as", IDENT ], newline ;
 
-function_decl      = "fn", IDENT, "(", [ parameters ], ")", "->", type_name,
+function_decl      = "fn", IDENT, [ type_parameters ], "(", [ parameters ], ")", "->", type_ref,
                      ":", newline, INDENT, { contract_clause },
                      statement, { statement }, DEDENT ;
 
@@ -38,7 +38,7 @@ constructor_field  = IDENT, ":", type_ref ;
 type_ref           = IDENT, [ "[", type_ref, { ",", type_ref }, "]" ] ;
 
 parameters         = parameter, { ",", parameter } ;
-parameter          = IDENT, ":", type_name ;
+parameter          = IDENT, ":", type_ref ;
 
 contract_clause    = requires_clause | ensures_clause ;
 requires_clause    = "requires", expression, newline ;
@@ -75,7 +75,7 @@ atom               = INTEGER | STRING | "true" | "false" | IDENT
 compare_op         = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 type_name          = "Int" | "Bool" | "String" ;
 
-(* type_ref is used by ADT constructor fields in the current M2 subset. *)
+(* type_ref is used by generic function signatures and ADT constructor fields. *)
 qualified_name     = IDENT, { ".", IDENT } ;
 
 IDENT              = LETTER, { LETTER | DIGIT | "_" } ;
