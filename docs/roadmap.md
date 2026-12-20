@@ -18,8 +18,9 @@ This roadmap is a sequence of acceptance gates, not a claim that the features ar
 - [x] Editor-neutral JSON diagnostics with stable codes and zero-based source ranges where available.
 - [x] Parser positive/negative test corpus for the implemented subset, including imports, suite cardinality, recursive unary operators, integer lexical policy, and comparison chaining.
 - [x] Structured module/import AST view with qualified module paths, aliases, source spans, and declaration inventory.
-- [ ] Duplicate module-level names and import-alias collisions diagnosed deterministically.
-- [ ] Complete typed AST for declarations, statements, and expressions (remove downstream dependence on generic grammar-node inspection).
+- [x] Duplicate module-level names and import-alias collisions diagnosed deterministically.
+- [x] Typed AST nodes for expression literals, names, unary/binary operators, and comparisons, with source spans.
+- [ ] Complete typed AST for module/function declarations, parameters, and statements; migrate downstream consumers away from generic grammar-node inspection.
 - [ ] Canonical token/lexer layer and consistent source spans for lexical errors.
 - [ ] Conformance corpus covering every production and malformed boundary case.
 
