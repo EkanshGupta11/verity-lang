@@ -1274,3 +1274,48 @@ fn positive(value: Int where move(value) > 0) -> Int:
 """
     )
     assert any(item.code == "V1067" for item in result.diagnostics)
+
+
+def test_rejects_effectful_call_in_requires_contract() -> None:
+    result = _analyze(
+        """module contracts
+
+fn external_check() -> Bool !{IO}:
+    return true
+
+fn guarded(value: Int) -> Int:
+    requires external_check()
+    return value
+"""
+    )
+    assert any(item.code == "V1040" for item in result.diagnostics)
+
+
+def test_rejects_effectful_call_in_ensures_contract() -> None:
+    result = _analyze(
+        """module contracts
+
+fn external_check() -> Bool !{Network}:
+    return true
+
+fn guarded(value: Int) -> Int:
+    ensures external_check()
+    return value
+"""
+    )
+    assert any(item.code == "V1040" for item in result.diagnostics)
+
+
+def test_pure_contract_does_not_add_effect_to_function_effect_set() -> None:
+    result = _analyze(
+        """module contracts
+
+fn pure_check(value: Int) -> Bool:
+    return value > 0
+
+fn guarded(value: Int) -> Int:
+    requires pure_check(value)
+    return value
+"""
+    )
+    assert result.ok, result.diagnostics
