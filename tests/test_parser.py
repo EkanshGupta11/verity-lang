@@ -293,10 +293,13 @@ fn add(left: Int, right: Int) -> Int:
     assert isinstance(function, FunctionDeclaration)
     assert function.name == "add"
     assert function.return_type == "Int"
-    assert function.parameters == (
-        ParameterDeclaration("left", "Int", function.parameters[0].span),
-        ParameterDeclaration("right", "Int", function.parameters[1].span),
-    )
+    assert [(item.name, item.type_name) for item in function.parameters] == [
+        ("left", "Int"),
+        ("right", "Int"),
+    ]
+    assert all(item.type_reference is not None for item in function.parameters)
+    assert function.return_type_reference is not None
+    assert function.return_type_reference.name == "Int"
     assert len(function.requires) == 1
     assert len(function.ensures) == 1
     assert isinstance(function.body[0], ReturnStatement)
