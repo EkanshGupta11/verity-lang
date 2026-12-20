@@ -7,8 +7,8 @@ theory, solver unknown, timeout, and adapter errors never become proofs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
+from dataclasses import dataclass
 
 from verity.frontend.ast import SourceSpan
 from verity.frontend.semantic import VerityType
@@ -40,7 +40,13 @@ from verity.ir_v03_body import (
     IRV03Unary,
     IRV03Variable,
 )
-from verity.types import AppliedType, PrimitiveType, RefinementType, TypeConstructorInfo, TypeExpr, substitute_type
+from verity.types import (
+    AppliedType,
+    PrimitiveType,
+    RefinementType,
+    TypeExpr,
+    substitute_type,
+)
 from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.wp import (
     BoolConstant,
@@ -130,32 +136,39 @@ class _ADTContext:
                 f"ADT {type_expr.constructor!r} has no declared constructors"
             )
         self._active.add(type_expr)
-        substitutions = dict(zip(info.type_parameters, type_expr.arguments))
-        instantiated_fields = tuple(
-            tuple(substitute_type(field, substitutions) for field in header.field_types)
-            for header in headers
-        )
-        digest = hashlib.sha256(repr(type_expr).encode("utf-8")).hexdigest()[:12]
-        datatype = self._z3.Datatype(f"verity_adt_{type_expr.constructor}_{digest}")
-        for header, fields in zip(headers, instantiated_fields):
-            field_sorts = [
-                (f"field_{index}", self.sort_for(field))
-                for index, field in enumerate(fields)
-            ]
-            datatype.declare(
-                f"verity_ctor_{header.constructor_id.value}_{digest}",
-                *field_sorts,
+        try:
+            substitutions = dict(zip(info.type_parameters, type_expr.arguments))
+            instantiated_fields = tuple(
+                tuple(substitute_type(field, substitutions) for field in header.field_types)
+                for header in headers
             )
-        sort = datatype.create()
-        self._sorts[type_expr] = sort
-        for index, (header, fields) in enumerate(zip(headers, instantiated_fields)):
-            self._operations[(type_expr, header.constructor_id)] = _ADTConstructorOps(
-                sort.constructor(index),
-                sort.recognizer(index),
-                tuple(sort.accessor(index, field_index) for field_index in range(len(fields))),
+            digest = hashlib.sha256(repr(type_expr).encode("utf-8")).hexdigest()[:12]
+            datatype = self._z3.Datatype(
+                f"verity_adt_{type_expr.constructor}_{digest}"
             )
-        self._active.remove(type_expr)
-        return sort
+            for header, fields in zip(headers, instantiated_fields):
+                field_sorts = [
+                    (f"field_{index}", self.sort_for(field))
+                    for index, field in enumerate(fields)
+                ]
+                datatype.declare(
+                    f"verity_ctor_{header.constructor_id.value}_{digest}",
+                    *field_sorts,
+                )
+            sort = datatype.create()
+            self._sorts[type_expr] = sort
+            for index, (header, fields) in enumerate(zip(headers, instantiated_fields)):
+                self._operations[(type_expr, header.constructor_id)] = _ADTConstructorOps(
+                    sort.constructor(index),
+                    sort.recognizer(index),
+                    tuple(
+                        sort.accessor(index, field_index)
+                        for field_index in range(len(fields))
+                    ),
+                )
+            return sort
+        finally:
+            self._active.remove(type_expr)
 
     def operations(self, type_expr: TypeExpr, constructor_id):
         if not isinstance(type_expr, AppliedType):
