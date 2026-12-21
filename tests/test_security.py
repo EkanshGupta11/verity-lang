@@ -119,3 +119,28 @@ def test_invalid_schema_is_rejected():
     except SecurityIRError:
         return
     raise AssertionError("invalid schema was accepted")
+
+def test_trusted_source_requires_policy_root_binding():
+    unbound = analyze_security_ir(program([
+        {"op": "source", "target": "config", "trust": "trusted",
+         "origin": "config_file", "domain": "deployment"},
+        {"op": "sink", "kind": "public", "inputs": ["config"]},
+    ]))
+    assert "SEC-TRUST-ASSUMPTION-UNBOUND" in codes(unbound)
+    bound = analyze_security_ir(program([
+        {"op": "source", "target": "config", "trust": "trusted",
+         "origin": "config_file", "domain": "deployment"},
+        {"op": "sink", "kind": "public", "inputs": ["config"]},
+    ], trusted_sources={"config_file": "deployment"}))
+    assert bound.status == "ANALYZED"
+
+
+def test_path_sink_requires_matching_directory_capability():
+    report = analyze_security_ir(program([
+        {"op": "capability_grant", "capability": "uploads", "actions": ["read"]},
+        {"op": "source", "target": "name"},
+        {"op": "sink", "kind": "path", "inputs": ["name"],
+         "directory_capability": "uploads", "literal_path": "avatar.png",
+         "required_action": "write"},
+    ]))
+    assert "SEC-PATH-CAPABILITY" in codes(report)
