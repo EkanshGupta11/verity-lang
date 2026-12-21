@@ -9,7 +9,7 @@ only as a compatibility target; the CLI defaults to v0.3.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields as dataclass_fields, is_dataclass
 
 from verity.frontend.ast import (
     AssertStatement,
@@ -851,7 +851,7 @@ def lower_ast_v03(
         if isinstance(value, CallExpression) and "." in value.name:
             used_external_names.add(value.name)
         if is_dataclass(value):
-            for item in fields(value):
+            for item in dataclass_fields(value):
                 collect_external_calls(getattr(value, item.name))
         elif isinstance(value, (tuple, list)):
             for item in value:
