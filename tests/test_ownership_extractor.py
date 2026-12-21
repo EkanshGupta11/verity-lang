@@ -370,4 +370,4 @@ def test_extractor_tracks_move_state_across_match_arm_scopes():
     from verity.verification.ownership_proof import check_ownership_trace
 
     assert check_ownership_trace(trace)
-    assert trace[1]["kind"] == "match"
+    assert trace[2]["kind"] == "match"
