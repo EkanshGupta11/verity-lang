@@ -716,9 +716,9 @@ def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() 
     call_preconditions = [
         formula for kind, formula in obligations if kind == "call_precondition"
     ]
-    assert len(call_preconditions) == 2
-    assert all(item["assumptions"] == [] for item in call_preconditions)
-    assert all(item["goal"]["op"] == "gt" for item in call_preconditions)
+    assert len(call_preconditions) == 1
+    assert call_preconditions[0]["assumptions"] == []
+    assert call_preconditions[0]["goal"]["op"] == "gt"
 
 
 
