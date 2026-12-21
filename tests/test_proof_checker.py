@@ -238,3 +238,38 @@ def test_bound_farkas_proof_rejects_certificate_not_matching_obligation() -> Non
     with pytest.raises(ValueError, match="do not match obligation"):
         seal_farkas_obligation(_linear_obligation(), certificate)
 
+def test_fourier_motzkin_generates_checkable_farkas_certificate() -> None:
+    from verity.verification.proof_checker import generate_farkas_certificate
+
+    constraints = [
+        {"coefficients": {"x": [1, 1], "y": [1, 1]}, "bound": [0, 1]},
+        {"coefficients": {"x": [-1, 1]}, "bound": [-1, 1]},
+        {"coefficients": {"y": [-1, 1]}, "bound": [-1, 1]},
+    ]
+    certificate = generate_farkas_certificate(["x", "y"], constraints)
+    assert certificate is not None
+    assert check_farkas_certificate(certificate) is True
+
+
+def test_fourier_motzkin_returns_none_for_feasible_system() -> None:
+    from verity.verification.proof_checker import generate_farkas_certificate
+
+    constraints = [
+        {"coefficients": {"x": [1, 1]}, "bound": [2, 1]},
+        {"coefficients": {"x": [-1, 1]}, "bound": [2, 1]},
+    ]
+    assert generate_farkas_certificate(["x"], constraints) is None
+
+
+def test_fourier_motzkin_enforces_intermediate_row_limit() -> None:
+    from verity.verification.proof_checker import generate_farkas_certificate
+
+    constraints = [
+        {"coefficients": {"x": [1, 1], "y": [1, 1]}, "bound": [0, 1]},
+        {"coefficients": {"x": [1, 1], "z": [1, 1]}, "bound": [0, 1]},
+        {"coefficients": {"x": [-1, 1]}, "bound": [0, 1]},
+        {"coefficients": {"x": [-1, 1], "z": [-1, 1]}, "bound": [0, 1]},
+    ]
+    with pytest.raises(OverflowError, match="row limit"):
+        generate_farkas_certificate(["x", "y", "z"], constraints, max_rows=1)
+
