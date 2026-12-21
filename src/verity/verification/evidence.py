@@ -61,7 +61,17 @@ def build_evidence_envelope(
         if isinstance(item, dict) and type(item.get("function_id")) is int
     }
     functions: list[dict[str, Any]] = []
+    module_sha256 = hashlib.sha256(serialized_ir.encode("utf-8")).hexdigest()
     for header in declaration_data["functions"]:
+        from verity.verification.ownership_extractor import (
+            UnsupportedOwnershipIR, extract_and_seal_ownership_trace,
+        )
+        try:
+            ownership_trace = extract_and_seal_ownership_trace(
+                module, function_id=header["id"]
+            )
+        except UnsupportedOwnershipIR:
+            ownership_trace = None
         if not isinstance(header, dict):
             raise TypeError("validated IR function header has an unexpected shape")
         function_id = header["id"]
@@ -106,6 +116,7 @@ def build_evidence_envelope(
                 "obligations": obligations,
                 "unsupported": unsupported,
                 "proof_object": None,
+                "ownership_trace": ownership_trace,
             }
         )
 
@@ -313,6 +324,7 @@ def validate_evidence_envelope(
         "function_id", "name", "signature_sha256", "body_sha256",
         "contract_sha256", "signature", "body", "contract",
         "solver_status", "complete", "obligations", "unsupported", "proof_object",
+        "ownership_trace",
     }
     all_functions_checked = bool(value["functions"])
     linear_proof_checked = False
@@ -333,6 +345,8 @@ def validate_evidence_envelope(
             return EvidenceEnvelopeResult("REJECTED", reason="function obligations and unsupported must be arrays")
         if function["proof_object"] is not None and not isinstance(function["proof_object"], dict):
             return EvidenceEnvelopeResult("REJECTED", reason="proof_object must be an object or null")
+        if function["ownership_trace"] is not None and not isinstance(function["ownership_trace"], dict):
+            return EvidenceEnvelopeResult("REJECTED", reason="ownership_trace must be an object or null")
 
         function_checked = (
             function["solver_status"] == "VERIFIED"
@@ -425,6 +439,34 @@ def validate_evidence_envelope(
             or function["contract"] != contract
         ):
             return EvidenceEnvelopeResult("REJECTED", reason="function record does not match bound IR")
+        # Reconstruct ownership events from bound typed IR. Never accept a
+        # caller-supplied event list as evidence about function behavior.
+        from verity.ir_v03_body import deserialize_body_module_v03
+        from verity.verification.ownership_extractor import (
+            UnsupportedOwnershipIR,
+            extract_and_seal_ownership_trace,
+        )
+        from verity.verification.ownership_proof import check_sealed_ownership_trace
+        try:
+            bound_module = deserialize_body_module_v03(_canonical_json(value["module"]["ir"]))
+            expected_trace = extract_and_seal_ownership_trace(bound_module, function_id)
+        except UnsupportedOwnershipIR:
+            expected_trace = None
+        except (TypeError, ValueError, KeyError) as exc:
+            return EvidenceEnvelopeResult("REJECTED", reason=f"cannot reconstruct ownership trace: {exc}")
+        if function["ownership_trace"] != expected_trace:
+            return EvidenceEnvelopeResult(
+                "REJECTED", reason="ownership trace does not match independently extracted IR events"
+            )
+        if expected_trace is not None:
+            try:
+                check_sealed_ownership_trace(
+                    expected_trace,
+                    expected_ir_sha256=value["module"]["ir_sha256"],
+                    expected_function_id=function_id,
+                )
+            except (TypeError, ValueError, OverflowError) as exc:
+                return EvidenceEnvelopeResult("REJECTED", reason=f"invalid ownership proof trace: {exc}")
         literal_body = function["body"]
         trivial_function = (
             function["solver_status"] == "VERIFIED"
