@@ -1182,3 +1182,33 @@ def test_accepts_branch_local_borrows_released_before_join() -> None:
         (branch, IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN)),
     )
     assert validate_body_module(IRV03BodyModule(declarations, (body,))) == ()
+
+
+
+def test_external_ir_declarations_cannot_have_verty_function_bodies() -> None:
+    base = _module((
+        IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+    ))
+    external = IRFunctionHeaderV03(
+        FunctionId(0),
+        "__verity_external_0",
+        (),
+        (INT,),
+        INT,
+        frozenset(),
+        SPAN,
+        "math",
+        "m",
+        "gcd",
+        "trusted_interface",
+    )
+    declarations = IRModuleV03(
+        base.declarations.name,
+        base.declarations.type_constructors,
+        base.declarations.data_constructors,
+        (external,),
+    )
+    malformed = IRV03BodyModule(declarations, base.bodies)
+    assert "V3200" in {
+        item.code for item in validate_body_module(malformed)
+    }
