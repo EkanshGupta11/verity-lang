@@ -441,7 +441,7 @@ fn calculate() -> Int:
     assert main() == 0
     capsys.readouterr()
     generated_code = output.read_text(encoding="utf-8")
-    assert "__verity_externals['py'].call('add', 20, 22)" in generated_code
+    assert "__verity_external_bindings['py'].call('add', 20, 22)" in generated_code
     artifact_manifest = json.loads(
         output.with_suffix(".py.manifest.json").read_text(encoding="utf-8")
     )
