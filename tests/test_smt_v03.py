@@ -1073,7 +1073,7 @@ fn caller(value: Int) -> Int:
     assert caller.status == "VERIFIED", caller.to_data()
 
 
-def test_v03_keeps_specification_calls_without_result_definition_unknown() -> None:
+def test_v03_rejects_weak_specification_call_for_stronger_claim() -> None:
     report = _verify(
         """module v03_weak_specification_call
 
@@ -1087,6 +1087,9 @@ fn caller(value: Int) -> Int:
 """
     )
     caller = next(item for item in report.functions if item.function == "caller")
-    assert caller.status == "UNKNOWN"
-    assert any("equality determining the call result" in item for item in caller.unsupported)
+    assert caller.status == "FAILED", caller.to_data()
+    assert any(
+        item.kind == "function_contract" and item.status == "FAILED"
+        for item in caller.obligations
+    )
 
