@@ -395,6 +395,19 @@ fn calculate() -> Int:
             mismatched_environment.execution_globals(),
         )  # noqa: S102
 
+    mismatched_signature = json.loads(manifest_path.read_text(encoding="utf-8"))
+    mismatched_signature["functions"][0]["parameters"][0]["type"] = "String"
+    signature_path = tmp_path / "mismatched-signature.verity.json"
+    signature_path.write_text(json.dumps(mismatched_signature), encoding="utf-8")
+    signature_environment = PythonImportEnvironment.resolve(
+        root, {"ext": signature_path}, check_dependencies=False
+    )
+    with pytest.raises(RuntimeError, match="parameter contract mismatch"):
+        exec(
+            compile(generated.code, "<verity-generated-signature-mismatch>", "exec"),
+            signature_environment.execution_globals(),
+        )  # noqa: S102
+
     from verity.verification.smt import verify_body_module_v03
 
     report = verify_body_module_v03(typed_ir)
