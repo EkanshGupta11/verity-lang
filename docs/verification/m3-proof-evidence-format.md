@@ -67,12 +67,19 @@ The checker also exposes strict bounded JSON parsing (including duplicate-key
 and non-standard numeric-constant rejection), canonical JSON serialization, and
 a sealed record whose SHA-256 digest is recomputed before the arithmetic proof
 is checked.
-This detects accidental or adversarial mutation of the standalone certificate
-record and makes its representation reproducible. The digest is not a semantic
-binding: the checker still does not parse source, reconstruct WP conditions,
-or establish that a supplied constraint set corresponds to a Verity obligation.
-It is not yet wired into evidence-envelope validation or the Z3 adapter. No
-current solver result is upgraded to independently CHECKED by this implementation.
+The module also defines a versioned `verity-linear-obligation` payload and
+bound Farkas proof record. The independent checker verifies that the certificate
+uses exactly the obligation's variables and constraints, that both payload
+digests are intact, and that the obligation carries the expected verification-
+condition digest supplied by the caller. This prevents a certificate for one
+linear system or condition identity from being silently substituted for another.
+
+This is an important binding layer, not yet a complete source-to-proof chain.
+The checker does not independently derive the linear obligation from Verity IR
+or reconstruct the WP condition; the translation from a canonical VC to this
+linear payload remains a trusted producer boundary and is not yet integrated
+into the Z3 adapter or evidence-envelope validation. No current solver result
+is upgraded to independently CHECKED by this implementation.
 
 ## 7. Status model
 
