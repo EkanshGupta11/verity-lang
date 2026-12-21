@@ -283,9 +283,9 @@ def test_evidence_reader_reconstructs_and_rejects_tampered_ownership_trace() -> 
     from verity.verification.smt import verify_body_module_v03
 
     source = (
-        "module ownership_evidence\\n\\n"
-        "fn identity(value: Int) -> Int:\\n"
-        "    return value\\n"
+        "module ownership_evidence\n\n"
+        "fn identity(value: Int) -> Int:\n"
+        "    return value\n"
     )
     module = lower_ast_v03(parse_ast(source))
     report = verify_body_module_v03(module)
