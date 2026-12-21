@@ -304,13 +304,13 @@ def test_evidence_reader_reconstructs_and_rejects_tampered_ownership_trace() -> 
     assert "ownership trace" in (result.reason or "")
 
 
-def _linear_ir_evidence_artifact() -> dict[str, object]:
+def _linear_ir_evidence_artifact(source: str | None = None) -> dict[str, object]:
     from verity.frontend.parser import parse_ast
     from verity.ir_v03_lowering import lower_ast_v03
     from verity.verification.evidence import build_evidence_envelope
     from verity.verification.smt import verify_body_module_v03
 
-    source = (
+    source = source or (
         "module independent_linear_ir\n\n"
         "fn nonnegative(value: Int) -> Int:\n"
         "    requires value >= 0\n"
@@ -379,3 +379,35 @@ def test_evidence_reader_rejects_valid_certificate_for_wrong_ir_condition() -> N
 
     assert result.status == "REJECTED"
     assert "does not match independently reconstructed IR" in (result.reason or "")
+
+
+
+def test_evidence_reconstructs_linear_vc_through_immutable_local_binding() -> None:
+    source = (
+        "module independent_linear_local\\n\\n"
+        "fn increment(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 1\\n"
+        "    let adjusted: Int = value + 1\\n"
+        "    return adjusted\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
+
+
+def test_evidence_reconstructs_linear_vc_through_mutable_assignment() -> None:
+    source = (
+        "module independent_linear_assignment\\n\\n"
+        "fn increment(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 1\\n"
+        "    var current: Int = value\\n"
+        "    current = current + 1\\n"
+        "    return current\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
