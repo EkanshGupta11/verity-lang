@@ -71,23 +71,23 @@ def test_translation_validator_rejects_tampered_runtime_read_helper():
 
 
 def test_translation_validator_fails_closed_on_effectful_functions():
-    module = _module()
-    body = module.bodies[0]
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "identity", (), (INT,), INT, frozenset({"io"}), SPAN
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),),
+    )
     module = IRV03BodyModule(
-        module.declarations,
-        (IRV03FunctionBody(
-            body.function_id,
-            body.parameter_symbols,
-            body.body,
-            requires=(IRV03Literal(True, BOOL, SPAN),),
-        ),),
+        IRModuleV03("translation_effects", (), (), (header,)),
+        (body,),
     )
     generated = generate_python_v03(module)
     result = validate_generated_python_v03(module, generated.code)
 
     assert result.status == "UNKNOWN"
     assert result.unsupported
-
 
 
 def test_translation_validator_checks_straight_line_bindings_assignments_and_assertions():
