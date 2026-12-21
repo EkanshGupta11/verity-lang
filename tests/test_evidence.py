@@ -662,13 +662,14 @@ def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() 
 
 def test_evidence_independently_checks_each_linear_branch_path() -> None:
     source = (
-        "module independent_linear_branch_evidence\\n\\n"
-        "fn absolute(value: Int) -> Int:\\n"
-        "    ensures result >= 0\\n"
-        "    if value >= 0:\\n"
-        "        return value\\n"
-        "    else:\\n"
-        "        return 0 - value\\n"
+        "module independent_linear_branch_evidence\n\n"
+        "fn absolute(value: Int) -> Int:\n"
+        "    ensures result >= 0\n"
+        "    if value >= 0:\n"
+        "        assert value >= 0\n"
+        "    else:\n"
+        "        assert value < 0\n"
+        "    return value if value >= 0 else 0 - value\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
