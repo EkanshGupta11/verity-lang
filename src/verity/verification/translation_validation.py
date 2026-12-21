@@ -304,12 +304,87 @@ def _validate_cell_get(module: ast.Module) -> bool:
         "    self.value = value\n"
         "    self.live = True\n"
     ).body[0]
+    expected_take = ast.parse(
+        "def take(self):\n"
+        "    if not self.live:\n"
+        "        raise RuntimeError('use after move')\n"
+        "    if self.shared or self.mutable:\n"
+        "        raise RuntimeError('move while borrowed')\n"
+        "    self.live = False\n"
+        "    return self.value\n"
+    ).body[0]
+    expected_borrow = ast.parse(
+        "def borrow(self, mutable):\n"
+        "    if not self.live:\n"
+        "        raise RuntimeError('borrow after move')\n"
+        "    if mutable and (self.shared or self.mutable):\n"
+        "        raise RuntimeError('conflicting mutable borrow')\n"
+        "    if not mutable and self.mutable:\n"
+        "        raise RuntimeError('shared borrow conflicts with mutable borrow')\n"
+        "    if mutable:\n"
+        "        self.mutable = True\n"
+        "    else:\n"
+        "        self.shared += 1\n"
+        "    return _VerityBorrowHandle(self, mutable)\n"
+    ).body[0]
+    expected_release = ast.parse(
+        "def _release(self, mutable):\n"
+        "    if mutable:\n"
+        "        if not self.mutable:\n"
+        "            raise RuntimeError('invalid mutable borrow release')\n"
+        "        self.mutable = False\n"
+        "    else:\n"
+        "        if self.shared <= 0:\n"
+        "            raise RuntimeError('invalid shared borrow release')\n"
+        "        self.shared -= 1\n"
+    ).body[0]
+    methods = {
+        item.name: item for item in cell.body
+        if isinstance(item, ast.FunctionDef)
+    }
+    expected_methods = {
+        "__init__": expected_init,
+        "get": expected_get,
+        "take": expected_take,
+        "set": expected_set,
+        "borrow": expected_borrow,
+        "_release": expected_release,
+    }
     return (
-        initializer is not None
-        and setter is not None
-        and ast.dump(setter, include_attributes=False) == ast.dump(expected_set, include_attributes=False)
-        and ast.dump(getter, include_attributes=False) == ast.dump(expected_get, include_attributes=False)
-        and ast.dump(initializer, include_attributes=False) == ast.dump(expected_init, include_attributes=False)
+        set(methods) == set(expected_methods)
+        and all(
+            ast.dump(methods[name], include_attributes=False)
+            == ast.dump(expected, include_attributes=False)
+            for name, expected in expected_methods.items()
+        )
+    )
+
+
+def _validate_borrow_handle(module: ast.Module) -> bool:
+    handle = next(
+        (
+            item for item in module.body
+            if isinstance(item, ast.ClassDef)
+            and item.name == "_VerityBorrowHandle"
+        ),
+        None,
+    )
+    if handle is None:
+        return False
+    expected = ast.parse(
+        "class _VerityBorrowHandle:\n"
+        "    def __init__(self, owner, mutable):\n"
+        "        self.owner = owner\n"
+        "        self.mutable = mutable\n"
+        "        self.live = True\n"
+        "    def release(self):\n"
+        "        if not self.live:\n"
+        "            raise RuntimeError('borrow already released')\n"
+        "        self.owner._release(self.mutable)\n"
+        "        self.live = False\n"
+    ).body[0]
+    return ast.dump(handle, include_attributes=False) == ast.dump(
+        expected, include_attributes=False
     )
 
 
@@ -429,7 +504,11 @@ def validate_generated_python_v03(
             )
     if not _validate_cell_get(parsed):
         return TranslationValidationResult(
-            "REJECTED", reason="generated ownership cell read helper does not preserve checked read semantics"
+            "REJECTED", reason="generated ownership cell helper does not preserve checked move, borrow, release, read, and assignment semantics"
+        )
+    if not _validate_borrow_handle(parsed):
+        return TranslationValidationResult(
+            "REJECTED", reason="generated ownership borrow-handle helper does not preserve checked release semantics"
         )
     return TranslationValidationResult(
         "CHECKED", checked_functions=tuple(sorted(expected)),
