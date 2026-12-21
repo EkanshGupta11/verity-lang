@@ -382,6 +382,19 @@ fn calculate() -> Int:
     exec(compile(generated.code, "<verity-generated>", "exec"), namespace)  # noqa: S102
     assert namespace["calculate"]() == 42
 
+    mismatched_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    mismatched_manifest["trust"] = "trusted_interface"
+    mismatched_path = tmp_path / "mismatched.verity.json"
+    mismatched_path.write_text(json.dumps(mismatched_manifest), encoding="utf-8")
+    mismatched_environment = PythonImportEnvironment.resolve(
+        root, {"ext": mismatched_path}, check_dependencies=False
+    )
+    with pytest.raises(RuntimeError, match="identity/trust mismatch"):
+        exec(
+            compile(generated.code, "<verity-generated-mismatch>", "exec"),
+            mismatched_environment.execution_globals(),
+        )  # noqa: S102
+
     from verity.verification.smt import verify_body_module_v03
 
     report = verify_body_module_v03(typed_ir)
