@@ -100,3 +100,27 @@ def test_bool_is_not_accepted_as_int(monkeypatch):
     loaded = load_python_module(manifest("interop_bool"))
     with pytest.raises(InteropError):
         loaded.call("add", 1, 2.0)
+
+
+def test_invalid_dependency_specifier_is_rejected_during_manifest_validation():
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "example",
+        "trust": "unverified_dependency",
+        "dependencies": [{
+            "distribution": "example",
+            "version": ">=not a version",
+            "module": "example",
+        }],
+        "functions": [],
+    }
+    with pytest.raises(InteropError, match="version"):
+        InteropManifest.from_data(data)
+
+
+def test_missing_declared_external_function_fails_at_load(monkeypatch):
+    module = types.ModuleType("interop_missing")
+    monkeypatch.setitem(sys.modules, "interop_missing", module)
+    with pytest.raises(InteropError, match="not callable"):
+        load_python_module(manifest("interop_missing"))
