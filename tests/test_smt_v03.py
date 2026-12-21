@@ -11,13 +11,13 @@ from verity.ir_v03 import (
     IRModuleV03,
 )
 from verity.ir_v03_body import (
-    IRV03Binding,
     IRV03Binary,
+    IRV03Binding,
     IRV03BodyModule,
-    IRV03ConstructorPattern,
     IRV03Borrow,
     IRV03Call,
     IRV03Compare,
+    IRV03ConstructorPattern,
     IRV03FunctionBody,
     IRV03Literal,
     IRV03Match,
