@@ -165,6 +165,9 @@ class _Emitter:
         self.lines: list[str] = []
         self.source_map: list[SourceMapEntry] = []
         self.function_names = _function_names(module)
+        self.function_headers = {
+            item.function_id: item for item in module.declarations.functions
+        }
         self.constructor_names = {
             item.constructor_id: item.name
             for item in module.declarations.data_constructors
@@ -203,10 +206,18 @@ class _Emitter:
             right = self.expression(node.right, symbols)
             return f"({left} {node.operator} {right})"
         if isinstance(node, IRV03Call):
+            header = self.function_headers.get(node.function_id)
+            if header is None:
+                raise CodegenV03Error("call references an unknown function identity")
+            arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
+            if header.external_alias is not None:
+                return (
+                    f"__verity_externals[{header.external_alias!r}].call("
+                    f"{header.external_name!r}{', ' if arguments else ''}{arguments})"
+                )
             target = self.function_names.get(node.function_id)
             if target is None:
                 raise CodegenV03Error("call references an unknown function identity")
-            arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
             return f"{target}({arguments})"
         if isinstance(node, IRV03Constructor):
             arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
@@ -494,8 +505,26 @@ class _Emitter:
                     "function_id": item.function_id.value,
                     "name": item.name,
                     "effects": sorted(item.effects),
+                    "external": item.external_alias is not None,
                 }
                 for item in self.module.declarations.functions
+            ],
+            "external_contracts": [
+                {
+                    "function_id": item.function_id.value,
+                    "alias": item.external_alias,
+                    "module": item.external_module,
+                    "function": item.external_name,
+                    "trust": item.external_trust,
+                    "parameter_types": [
+                        str(value) for value in item.parameter_types
+                    ],
+                    "result_type": str(item.result_type),
+                    "effects": sorted(item.effects),
+                    "verification_status": "UNVERIFIED",
+                }
+                for item in self.module.declarations.functions
+                if item.external_alias is not None
             ],
             "proof_obligations": _proof_metadata(self.module),
         }
