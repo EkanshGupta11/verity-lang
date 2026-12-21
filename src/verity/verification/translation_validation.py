@@ -22,6 +22,7 @@ from verity.ir_v03_body import (
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
+    IRV03While,
     validate_body_module,
 )
 
@@ -93,6 +94,8 @@ def _nested_statements(statements: tuple[Any, ...]):
         if isinstance(statement, IRV03If):
             pending.extend(reversed(statement.else_body))
             pending.extend(reversed(statement.then_body))
+        elif isinstance(statement, IRV03While):
+            pending.extend(reversed(statement.body))
 
 
 def _render_statements(
@@ -142,6 +145,33 @@ def _render_statements(
             if else_lines:
                 lines.append(f"{prefix}else:")
                 lines.extend(else_lines)
+        elif isinstance(statement, IRV03While):
+            for invariant in statement.invariants:
+                lines.append(
+                    f"{prefix}if not ({_expression_source(invariant, symbols)}): "
+                    "raise AssertionError('Verity loop invariant failed before loop')"
+                )
+            lines.append(
+                f"{prefix}while {_expression_source(statement.condition, symbols)}:"
+            )
+            if not statement.body:
+                lines.append(f"{prefix}    pass")
+            else:
+                for invariant in statement.invariants:
+                    lines.append(
+                        f"{prefix}    if not ({_expression_source(invariant, symbols)}): "
+                        "raise AssertionError('Verity loop invariant failed at loop head')"
+                    )
+                lines.extend(
+                    _render_statements(
+                        statement.body, symbols, indent=indent + 1, ensures=ensures
+                    )
+                )
+                for invariant in statement.invariants:
+                    lines.append(
+                        f"{prefix}    if not ({_expression_source(invariant, symbols)}): "
+                        "raise AssertionError('Verity loop invariant failed after iteration')"
+                    )
         elif isinstance(statement, IRV03Return):
             value = _expression_source(statement.value, symbols)
             if ensures:
@@ -166,7 +196,7 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
         raise _UnsupportedTranslation("effectful functions are outside this translation profile")
     if not body.body or not isinstance(body.body[-1], IRV03Return):
         raise _UnsupportedTranslation("function must end with one return")
-    supported = (IRV03Binding, IRV03Assign, IRV03Assert, IRV03If, IRV03Return)
+    supported = (IRV03Binding, IRV03Assign, IRV03Assert, IRV03If, IRV03While, IRV03Return)
     if any(not isinstance(item, supported) for item in _nested_statements(body.body)):
         raise _UnsupportedTranslation(
             "only bindings, assignments, assertions, inequality branches, and return are supported"
