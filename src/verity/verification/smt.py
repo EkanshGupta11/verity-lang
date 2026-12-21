@@ -64,6 +64,11 @@ from verity.types import (
 )
 from verity.verification.call_graph_v03 import build_call_graph_v03
 from verity.verification.recursive_v03 import validate_structural_recursion_v03
+from verity.verification.ownership_extractor import (
+    UnsupportedOwnershipIR,
+    extract_and_seal_ownership_trace,
+)
+from verity.verification.ownership_proof import check_sealed_ownership_trace
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -1481,15 +1486,39 @@ def verify_body_module_v03(
             for condition in wp_result.conditions
         )
         if _body_uses_ownership(proof_body.body):
-            obligations = (
-                *obligations,
-                ObligationReport(
+            try:
+                ownership_trace = extract_and_seal_ownership_trace(
+                    proof_module, proof_header.function_id.value
+                )
+                check_sealed_ownership_trace(
+                    ownership_trace,
+                    expected_ir_sha256=ownership_trace["ir_sha256"],
+                    expected_function_id=proof_header.function_id.value,
+                )
+                ownership_obligation = ObligationReport(
                     "ownership_state",
                     "VERIFIED",
                     proof_header.span,
-                    reason="typed IR v0.3 ownership dataflow validation succeeded",
-                ),
-            )
+                    reason=(
+                        "independent ownership transition kernel accepted a trace "
+                        "reconstructed from validated typed IR"
+                    ),
+                )
+            except UnsupportedOwnershipIR as exc:
+                ownership_obligation = ObligationReport(
+                    "ownership_state",
+                    "UNKNOWN",
+                    proof_header.span,
+                    reason=f"ownership trace extraction is incomplete: {exc}",
+                )
+            except (TypeError, ValueError, OverflowError) as exc:
+                ownership_obligation = ObligationReport(
+                    "ownership_state",
+                    "UNKNOWN",
+                    proof_header.span,
+                    reason=f"ownership proof kernel could not validate the IR trace: {exc}",
+                )
+            obligations = (*obligations, ownership_obligation)
         if proof_header.function_id in recursive_component_reasons and not recursive_component_reasons[proof_header.function_id]:
             obligations = (
                 *obligations,
