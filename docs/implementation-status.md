@@ -336,3 +336,4 @@ cybersecurity, and a future native/freestanding path for systems and
 operating-system development are captured in
 [AI-first and systems-language direction](architecture/ai-first-and-systems-language-direction.md).
 These are staged design goals, not current compiler capabilities.
+\n\nOwnership-state proof progress: `ownership_proof.py` provides the independent transition kernel, and `ownership_extractor.py` reconstructs a conservative straight-line trace directly from validated typed IR. The extractor rejects branches, loops, matches, and standalone ownership-phi records as unsupported; it does not accept caller-supplied traces. Evidence-envelope promotion and WP/SMT composition remain incomplete.\n
