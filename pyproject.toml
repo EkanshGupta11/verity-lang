@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Verity contributors" }]
 dependencies = [
   "lark>=1.2,<2",
+  "packaging>=24,<27",
 ]
 
 [project.optional-dependencies]
