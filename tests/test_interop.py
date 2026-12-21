@@ -110,7 +110,7 @@ def test_invalid_dependency_specifier_is_rejected_during_manifest_validation():
         "trust": "unverified_dependency",
         "dependencies": [{
             "distribution": "example",
-            "version": ">=not a version",
+            "version": "==!!!",
             "module": "example",
         }],
         "functions": [],
