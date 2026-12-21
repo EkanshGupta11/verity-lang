@@ -238,3 +238,12 @@ def test_unresolved_control_dependency_is_unknown():
     report = analyze_security_ir(data)
     assert report.status == "UNKNOWN"
     assert any("not defined" in item for item in report.unsupported)
+
+def test_windows_and_unc_paths_are_not_misread_as_safe_posix_paths():
+    for path in (r"C:\\Windows\\system.ini", r"\\\\server\\share\\file"):
+        report = analyze_security_ir(program([
+            {"op": "source", "target": "path"},
+            {"op": "sink", "kind": "path", "inputs": ["path"],
+             "directory_capability": "root", "literal_path": path},
+        ]))
+        assert "SEC-PATH-TRAVERSAL" in codes(report)
