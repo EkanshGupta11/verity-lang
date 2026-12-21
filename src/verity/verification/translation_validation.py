@@ -82,11 +82,17 @@ def _expression_source(expression: Any, names: dict[object, str]) -> str:
 
 
 def _nested_statements(statements: tuple[Any, ...]):
-    for statement in statements:
+    pending = list(reversed(statements))
+    visited = 0
+    while pending:
+        statement = pending.pop()
+        visited += 1
+        if visited > 10_000:
+            raise _UnsupportedTranslation("translation IR statement limit exceeded")
         yield statement
         if isinstance(statement, IRV03If):
-            yield from _nested_statements(statement.then_body)
-            yield from _nested_statements(statement.else_body)
+            pending.extend(reversed(statement.else_body))
+            pending.extend(reversed(statement.then_body))
 
 
 def _render_statements(
@@ -95,6 +101,8 @@ def _render_statements(
     *,
     indent: int = 1,
 ) -> list[str]:
+    if indent > 64:
+        raise _UnsupportedTranslation("translation branch nesting limit exceeded")
     lines: list[str] = []
     prefix = "    " * indent
     for statement in statements:
