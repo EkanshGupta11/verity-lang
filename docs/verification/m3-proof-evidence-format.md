@@ -1,6 +1,6 @@
 # M3 Proof Evidence Format (Design v0.1)
 
-Status: partially implemented. The strict envelope, hash binding, CLI export, and a tiny Boolean-constant checker exist; general arithmetic proof certificates remain unimplemented.
+Status: partially implemented. The strict envelope, hash binding, CLI export, Boolean-constant checker, and a standalone exact Farkas-certificate checker exist. Arithmetic certificates are not yet emitted by the solver or accepted as obligation evidence.
 
 ## 1. Purpose
 
@@ -47,6 +47,26 @@ Nonlinear multiplication, division, modulo, uninterpreted functions, arrays, ADT
 The proof object is a deterministic resolution/DAG certificate over a normalized propositional abstraction with arithmetic theory lemmas. Each inference node names a rule from the versioned rule table and references only earlier nodes. The checker reconstructs every resolvent and theory lemma and checks the final contradiction. Cycles, forward references, unknown rules, unbound variables, and unverified theory lemmas are rejected.
 
 The exact arithmetic theory-lemma encoding and rule table are prerequisites for implementation. Until that companion specification exists, no artifact may claim independently checkable arithmetic proof evidence.
+
+### 6.1 Implemented arithmetic certificate kernel (limited)
+
+The independent module `verity.verification.proof_checker` checks the
+`farkas-linear-rational-v1` certificate shape. A certificate supplies a
+finite variable list, rational linear constraints of the form
+`sum(coefficients * variables) <= bound`, and one non-negative rational
+multiplier per constraint. The checker recomputes the weighted sum using
+exact fractions and accepts only when every variable coefficient cancels and
+the resulting bound is strictly negative, deriving the contradiction
+`0 <= negative`.
+
+This is a sound infeasibility certificate for the supplied rational linear
+system. Consequently it is also sound for an integer system represented by
+those same inequalities, but it is incomplete: many integer-infeasible
+systems are rationally feasible and cannot be certified by this kernel.
+The checker does not parse source, reconstruct WP conditions, or establish
+that a supplied constraint set corresponds to a Verity obligation. It is not
+yet wired into evidence-envelope validation or the Z3 adapter. No current
+solver result is upgraded to independently CHECKED by this implementation.
 
 ## 7. Status model
 
