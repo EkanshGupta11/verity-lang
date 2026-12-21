@@ -276,16 +276,35 @@ def validate_evidence_envelope(
         return EvidenceEnvelopeResult("REJECTED", reason="module IR has malformed function declarations")
     if not isinstance(bodies, list):
         return EvidenceEnvelopeResult("REJECTED", reason="module IR has malformed function bodies")
-    header_by_id = {
-        item.get("id"): item
+    if any(
+        not isinstance(item, dict) or type(item.get("id")) is not int
         for item in declarations["functions"]
-        if isinstance(item, dict) and type(item.get("id")) is int
-    }
-    body_by_id = {
-        item.get("function_id"): item
+    ):
+        return EvidenceEnvelopeResult("REJECTED", reason="malformed IR function declaration")
+    if any(
+        not isinstance(item, dict) or type(item.get("function_id")) is not int
         for item in bodies
-        if isinstance(item, dict) and type(item.get("function_id")) is int
-    }
+    ):
+        return EvidenceEnvelopeResult("REJECTED", reason="malformed IR function body record")
+    header_ids = [item["id"] for item in declarations["functions"]]
+    body_ids = [item["function_id"] for item in bodies]
+    if len(set(header_ids)) != len(header_ids) or len(set(body_ids)) != len(body_ids):
+        return EvidenceEnvelopeResult("REJECTED", reason="duplicate function identity in bound IR")
+    header_by_id = {item["id"]: item for item in declarations["functions"]}
+    body_by_id = {item["function_id"]: item for item in bodies}
+    evidence_ids = [
+        item.get("function_id") if isinstance(item, dict) else None
+        for item in value["functions"]
+    ]
+    if (
+        len(evidence_ids) != len(set(evidence_ids))
+        or set(evidence_ids) != set(header_ids)
+        or set(body_ids) != set(header_ids)
+    ):
+        return EvidenceEnvelopeResult(
+            "REJECTED",
+            reason="evidence must cover every IR function and body exactly once",
+        )
     function_keys = {
         "function_id", "name", "signature_sha256", "body_sha256",
         "contract_sha256", "signature", "body", "contract",
