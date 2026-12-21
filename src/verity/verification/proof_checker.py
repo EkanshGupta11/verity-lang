@@ -130,11 +130,22 @@ def check_sealed_farkas_certificate(record: Any) -> bool:
         raise ValueError("certificate_sha256 must be a lowercase SHA-256 digest")
     if any(character not in "0123456789abcdef" for character in digest):
         raise ValueError("certificate_sha256 must be a lowercase SHA-256 digest")
-    canonical = canonical_farkas_certificate(record["certificate"])
+    import json
+
+    try:
+        canonical = json.dumps(
+            record["certificate"],
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("malformed sealed Farkas certificate") from exc
     actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     if digest != actual:
         raise ValueError("Farkas certificate digest mismatch")
-    return True
+    return check_farkas_certificate(record["certificate"])
 
 def _json_object_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
