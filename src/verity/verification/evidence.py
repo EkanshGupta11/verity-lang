@@ -18,6 +18,10 @@ from verity.verification.ownership_extractor import (
     extract_and_seal_ownership_trace,
 )
 from verity.verification.ownership_proof import check_sealed_ownership_trace
+from verity.verification.ir_linear_vc import (
+    UnsupportedIRLinearVC,
+    reconstruct_linear_vc_from_ir,
+)
 
 _REQUIRED_KEYS = {
     "schema",
@@ -98,6 +102,36 @@ def build_evidence_envelope(
             "ensures": body["ensures"],
             "result_symbol": body["result_symbol"],
         }
+        if (
+            function_report is not None
+            and solver_status == "VERIFIED"
+            and complete
+            and not unsupported
+        ):
+            try:
+                linear_vc = reconstruct_linear_vc_from_ir(module, function_id)
+            except UnsupportedIRLinearVC:
+                linear_vc = None
+            if linear_vc is not None:
+                from verity.verification.proof_checker import generate_linear_vc_certificate
+
+                certificate = generate_linear_vc_certificate(linear_vc)
+                contract_obligations = [
+                    item for item in obligations
+                    if item.get("kind") == "function_contract"
+                    and item.get("status") == "VERIFIED"
+                ]
+                if certificate is not None and len(contract_obligations) == 1:
+                    formula_hash = hashlib.sha256(
+                        _canonical_json(linear_vc).encode("utf-8")
+                    ).hexdigest()
+                    contract_obligations[0]["formula"] = linear_vc
+                    contract_obligations[0]["formula_sha256"] = formula_hash
+                    contract_obligations[0]["proof_object"] = {
+                        "kind": "linear-farkas-v1",
+                        "formula_sha256": formula_hash,
+                        "certificate": certificate,
+                    }
         functions.append(
             {
                 "function_id": function_id,
