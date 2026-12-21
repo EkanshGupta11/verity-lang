@@ -334,3 +334,40 @@ def test_extractor_rejects_forged_nested_ownership_phi_summary():
 
     with pytest.raises(ValueError, match="ownership phi"):
         extract_function_ownership_trace(module, 4)
+
+
+
+def test_extractor_tracks_move_state_across_match_arm_scopes():
+    maybe_type = AppliedType("Maybe", (INT,))
+    module = _module(
+        (
+            IRV03Match(
+                IRV03Variable(SymbolId(10), maybe_type, SPAN),
+                (
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(ConstructorId(0), (), SPAN),
+                        (),
+                        SPAN,
+                    ),
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(
+                            ConstructorId(1), ((SymbolId(11), INT),), SPAN
+                        ),
+                        (IRV03Binding(
+                            SymbolId(12), maybe_type, False,
+                            IRV03Move(SymbolId(10), maybe_type, SPAN), SPAN,
+                        ),),
+                        SPAN,
+                    ),
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        ),
+        parameter_type=maybe_type,
+    )
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert check_ownership_trace(trace)
+    assert trace[1]["kind"] == "match"
