@@ -1220,7 +1220,7 @@ fn outer(value: Int) -> Bool:
     return true
 
 fn caller(value: Int) -> Int:
-    requires outer(value)
+    requires value >= 0 and outer(value)
     ensures result >= 0
     return value
 """
