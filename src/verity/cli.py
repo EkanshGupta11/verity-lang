@@ -476,12 +476,12 @@ def main() -> int:
                         return 0
                     if not args.interop_manifest:
                         generated = generate_python_v03(module)
+                except CodegenV03Error as exc:
+                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
+                    return 1
                 except (IRV03LoweringError, ValueError) as exc:
                     label = "IR lowering failed" if args.command == "ir" else "compilation failed"
                     print(f"verity: {label}: {exc}", file=sys.stderr)
-                    return 1
-                except CodegenV03Error as exc:
-                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
                     return 1
             else:
                 if args.interop_manifest:
