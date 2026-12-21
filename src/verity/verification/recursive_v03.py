@@ -223,7 +223,7 @@ def validate_structural_recursion_v03(
 
         def check_statements(
             statements,
-            current_descended: set[object],
+            current_descended: dict[object, int],
             _structural_subjects=structural_subjects,
             _family=family,
             _header=header,
@@ -257,7 +257,7 @@ def validate_structural_recursion_v03(
                         and _base(statement.subject.type).constructor in _family
                     )
                     for case in statement.cases:
-                        case_descended = set(current_descended)
+                        case_descended = dict(current_descended)
                         if subject_is_structural:
                             for symbol, binder_type in getattr(case.pattern, "binders", ()):
                                 binder = _base(binder_type)
