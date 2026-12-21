@@ -273,3 +273,32 @@ def test_evidence_reader_returns_unknown_for_unsupported_linear_logic() -> None:
     assert result.status == "UNKNOWN"
     assert "unsupported proof logic" in (result.reason or "")
 
+
+
+
+def test_evidence_reader_reconstructs_and_rejects_tampered_ownership_trace() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.evidence import serialize_evidence_envelope
+    from verity.verification.smt import verify_body_module_v03
+
+    source = (
+        "module ownership_evidence\\n\\n"
+        "fn identity(value: Int) -> Int:\\n"
+        "    return value\\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    report = verify_body_module_v03(module)
+    artifact = json.loads(
+        serialize_evidence_envelope(
+            module, source, report, producer_version="test"
+        )
+    )
+    ownership = artifact["functions"][0]["ownership_trace"]
+    assert ownership is not None
+
+    ownership["trace"][0]["symbol"] = 999
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "ownership trace" in (result.reason or "")
