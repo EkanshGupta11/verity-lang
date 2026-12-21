@@ -387,13 +387,18 @@ def _verified_summaries(module: ModuleUnit) -> dict[str, dict[str, Any]]:
             if value.arguments[0].name != parameter.name:
                 continue
             sanitizer = SANITIZERS.get(value.name)
-            if sanitizer and result_type is not None and result_type.name == "Sanitized":
+            parameter_type = parameter.type_reference
+            if (sanitizer and parameter_type is not None and parameter_type.name == "Untrusted"
+                    and len(parameter_type.arguments) == 1
+                    and result_type is not None and result_type.name == "Sanitized"
+                    and len(result_type.arguments) == 2
+                    and _tag(parameter_type.arguments[0]) == _tag(result_type.arguments[0])):
                 expected_context = {
                     "html_text": "HtmlText",
                     "url_component": "UrlComponent",
                     "shell_argument": "ShellArgument",
                 }[sanitizer[1]]
-                if len(result_type.arguments) == 2 and _tag(result_type.arguments[1]) == expected_context:
+                if _tag(result_type.arguments[1]) == expected_context:
                     summaries[function.name] = {
                         "kind": "sanitize", "sanitizer": sanitizer[0],
                         "context": sanitizer[1],
@@ -414,7 +419,13 @@ def _verified_summaries(module: ModuleUnit) -> dict[str, dict[str, Any]]:
             elif value.name == "declassify":
                 category = _literal(value.arguments[1])
                 reason = _literal(value.arguments[2])
-                if isinstance(category, str) and isinstance(reason, str):
+                parameter_type = parameter.type_reference
+                if (isinstance(category, str) and isinstance(reason, str)
+                        and parameter_type is not None and parameter_type.name == "Secret"
+                        and len(parameter_type.arguments) == 2
+                        and category == _tag(parameter_type.arguments[1])
+                        and result_type is not None and result_type.name == _tag(parameter_type.arguments[0])
+                        and not result_type.arguments):
                     summaries[function.name] = {
                         "kind": "declassify", "category": category, "reason": reason,
                     }
