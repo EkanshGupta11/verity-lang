@@ -19,6 +19,7 @@ from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.verification.evidence import serialize_evidence_envelope
+from verity.verification.translation_validation import validate_generated_python_v03
 from verity.verification.smt import (
     SolverUnavailableError,
     verify_body_module_v03,
@@ -73,6 +74,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--evidence",
         help="write a hash-bound v0.3 evidence envelope (independent status remains UNKNOWN)",
     )
+
+    validate_python = subparsers.add_parser(
+        "validate-python",
+        help="independently validate the supported generated-Python translation subset",
+    )
+    validate_python.add_argument("file", help="path to a Verity source file")
+    validate_python.add_argument("--format", choices=("text", "json"), default="text")
     return parser
 
 
@@ -199,7 +207,9 @@ def main() -> int:
                 "profile": "verity-int-bool-v0.1",
                 "supported_ir": ["0.2", "0.3"],
                 "status_values": ["VERIFIED", "FAILED", "UNKNOWN"],
-                "independent_proof_checker": "not_implemented",
+                "independent_proof_checker": "restricted_linear_and_trivial_profiles",
+                "ownership_trace_checker": "restricted_straight_line_and_scope_safe_control_flow",
+                "python_translation_validation": "limited_single_return_profile",
                 "m4_security_engine": "not_implemented",
             },
             "commands": {
@@ -208,6 +218,7 @@ def main() -> int:
                 "ir": "implemented",
                 "compile": "implemented",
                 "verify": "implemented_limited_profile",
+                "validate-python": "implemented_limited_single_return_profile",
                 "format": "not_implemented",
                 "test": "not_implemented",
                 "project": "not_implemented",
@@ -233,7 +244,7 @@ def main() -> int:
             print("Verification: limited Int/Bool profile; unsupported constructs are UNKNOWN")
             print("Native, freestanding, LSP, project manifest, and M4: not implemented")
         return 0
-    if args.command in {"check", "analyze", "ir", "compile", "verify"}:
+    if args.command in {"check", "analyze", "ir", "compile", "verify", "validate-python"}:
         try:
             with open(args.file, encoding="utf-8") as source_file:
                 source_text = source_file.read()
@@ -243,6 +254,39 @@ def main() -> int:
             _emit_parse_error(exc, filename=args.file, output_format=output_format)
             return 1
         functions = sum(1 for node in _walk(tree) if node.kind == "function_decl")
+        if args.command == "validate-python":
+            try:
+                module = lower_ast_v03(tree)
+                generated = generate_python_v03(module)
+                result = validate_generated_python_v03(module, generated.code)
+            except (IRV03LoweringError, CodegenV03Error, ValueError) as exc:
+                result = None
+                error = str(exc)
+            if result is None:
+                payload = {"status": "UNKNOWN", "reason": error, "source": args.file}
+                status = "UNKNOWN"
+                code = 2
+            else:
+                payload = {
+                    "status": result.status,
+                    "checked_functions": list(result.checked_functions),
+                    "unsupported": list(result.unsupported),
+                    "reason": result.reason,
+                    "source": args.file,
+                }
+                status = result.status
+                code = {"CHECKED": 0, "REJECTED": 1, "UNKNOWN": 2}[status]
+            if args.format == "json":
+                print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+            else:
+                print(f"{status}: generated Python translation")
+                for item in payload.get("checked_functions", []):
+                    print(f"  checked: {item}")
+                for item in payload.get("unsupported", []):
+                    print(f"  unsupported: {item}")
+                if payload.get("reason"):
+                    print(f"  reason: {payload['reason']}")
+            return code
         if args.command == "verify":
             try:
                 if args.ir_version == "0.3":
