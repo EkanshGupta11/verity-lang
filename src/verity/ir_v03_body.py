@@ -299,6 +299,8 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         )
     for function_id in functions.keys() - set(body_ids):
         function = functions[function_id]
+        if function.external_alias is not None:
+            continue
         diagnostics.append(
             IRV03BodyDiagnostic(
                 "V3103", f"function '{function.name}' has no executable body",
