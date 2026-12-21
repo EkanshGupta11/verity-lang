@@ -500,3 +500,22 @@ def test_evidence_reconstructs_linear_vcs_for_assertion_only_branches() -> None:
     assert result.status == "CHECKED", (
         result.reason, artifact["functions"][0]["obligations"]
     )
+
+
+
+def test_evidence_reconstructs_conjunctive_linear_contract_clauses() -> None:
+    source = (
+        "module independent_linear_conjunctions\n\n"
+        "fn add_nonnegative(left: Int, right: Int) -> Int:\n"
+        "    requires left >= 0 and right >= 0\n"
+        "    ensures result >= 0 and result >= left\n"
+        "    return left + right\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
+    assert len([
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "function_contract"
+    ]) == 2
