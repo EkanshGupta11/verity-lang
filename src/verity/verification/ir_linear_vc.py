@@ -17,6 +17,7 @@ from verity.ir_v03_body import (
     IRV03BodyModule,
     IRV03Compare,
     IRV03Literal,
+    IRV03If,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -155,6 +156,95 @@ def _substitute_expression(
     )
 
 
+def _branch_assertion_paths(
+    statements: tuple[Any, ...],
+    paths: list[list[dict[str, Any]]],
+    *,
+    substitutions: dict[int, Any],
+    parameter_symbols: set[int],
+    result_symbol: int,
+    variables: list[str],
+    obligations: list[tuple[str, dict[str, Any]]],
+) -> list[list[dict[str, Any]]]:
+    inverse_operators = {
+        "<": ">=",
+        "<=": ">",
+        ">": "<=",
+        ">=": "<",
+    }
+    current_paths = paths
+    for statement in statements:
+        if isinstance(statement, IRV03Assert):
+            condition = _substitute_expression(statement.condition, substitutions)
+            if result_symbol in _expression_symbols(condition):
+                raise UnsupportedIRLinearVC("assertions may not depend on the result symbol")
+            goal = _comparison(
+                condition, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, condition.span),
+            )
+            next_paths = []
+            for path in current_paths:
+                obligations.append((
+                    "assertion",
+                    seal_linear_vc(variables, list(path), goal),
+                ))
+                next_paths.append([*path, goal])
+            current_paths = next_paths
+        elif isinstance(statement, IRV03If):
+            condition = _substitute_expression(statement.condition, substitutions)
+            if not isinstance(condition, IRV03Compare) or condition.operator not in inverse_operators:
+                raise UnsupportedIRLinearVC(
+                    "linear branch conditions must be strict or non-strict inequalities"
+                )
+            if result_symbol in _expression_symbols(condition):
+                raise UnsupportedIRLinearVC("branch conditions may not depend on the result symbol")
+            positive = _comparison(
+                condition, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, condition.span),
+            )
+            inverse = IRV03Compare(
+                inverse_operators[condition.operator],
+                condition.left,
+                condition.right,
+                condition.span,
+            )
+            negative = _comparison(
+                inverse, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, condition.span),
+            )
+            next_paths = []
+            for path in current_paths:
+                then_paths = _branch_assertion_paths(
+                    statement.then_body,
+                    [[*path, positive]],
+                    substitutions=substitutions,
+                    parameter_symbols=parameter_symbols,
+                    result_symbol=result_symbol,
+                    variables=variables,
+                    obligations=obligations,
+                )
+                else_paths = _branch_assertion_paths(
+                    statement.else_body,
+                    [[*path, negative]],
+                    substitutions=substitutions,
+                    parameter_symbols=parameter_symbols,
+                    result_symbol=result_symbol,
+                    variables=variables,
+                    obligations=obligations,
+                )
+                next_paths.extend(then_paths)
+                next_paths.extend(else_paths)
+            current_paths = next_paths
+        else:
+            raise UnsupportedIRLinearVC(
+                "branch bodies may contain only assertions and nested branches in this profile"
+            )
+    return current_paths
+
+
 def reconstruct_linear_obligations_from_ir(
     module: IRV03BodyModule, function_id: int
 ) -> tuple[tuple[str, dict[str, Any]], ...]:
@@ -191,17 +281,18 @@ def reconstruct_linear_obligations_from_ir(
     variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
 
     substitutions: dict[int, Any] = {}
-    assumptions: list[dict[str, Any]] = []
+    initial_assumptions: list[dict[str, Any]] = []
     for requirement in body.requires:
         if result_symbol in _expression_symbols(requirement):
             raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
-        assumptions.append(_comparison(
+        initial_assumptions.append(_comparison(
             requirement, parameter_symbols,
             result_symbol=result_symbol,
             result_value=IRV03Literal(0, VerityType.INT, requirement.span),
         ))
 
     obligations: list[tuple[str, dict[str, Any]]] = []
+    paths = [initial_assumptions]
     return_value: Any | None = None
     for statement in body.body:
         if isinstance(statement, IRV03Binding):
@@ -214,20 +305,16 @@ def reconstruct_linear_obligations_from_ir(
                 raise UnsupportedIRLinearVC("assignment target must be a previously bound local")
             value = _substitute_expression(statement.value, substitutions)
             substitutions[statement.symbol_id.value] = value
-        elif isinstance(statement, IRV03Assert):
-            condition = _substitute_expression(statement.condition, substitutions)
-            if result_symbol in _expression_symbols(condition):
-                raise UnsupportedIRLinearVC("assertions may not depend on the result symbol")
-            assertion = _comparison(
-                condition, parameter_symbols,
+        elif isinstance(statement, (IRV03Assert, IRV03If)):
+            paths = _branch_assertion_paths(
+                (statement,),
+                paths,
+                substitutions=substitutions,
+                parameter_symbols=parameter_symbols,
                 result_symbol=result_symbol,
-                result_value=IRV03Literal(0, VerityType.INT, condition.span),
+                variables=variables,
+                obligations=obligations,
             )
-            obligations.append((
-                "assertion",
-                seal_linear_vc(variables, list(assumptions), assertion),
-            ))
-            assumptions.append(assertion)
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
@@ -249,20 +336,21 @@ def reconstruct_linear_obligations_from_ir(
     if result_symbol in _expression_symbols(return_value):
         raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
 
-    for ensure in body.ensures:
-        obligations.append((
-            "function_contract",
-            seal_linear_vc(
-                variables,
-                list(assumptions),
-                _comparison(
-                    ensure,
-                    parameter_symbols,
-                    result_symbol=result_symbol,
-                    result_value=return_value,
+    for path in paths:
+        for ensure in body.ensures:
+            obligations.append((
+                "function_contract",
+                seal_linear_vc(
+                    variables,
+                    list(path),
+                    _comparison(
+                        ensure,
+                        parameter_symbols,
+                        result_symbol=result_symbol,
+                        result_value=return_value,
+                    ),
                 ),
-            ),
-        ))
+            ))
     return tuple(obligations)
 
 
