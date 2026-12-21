@@ -258,3 +258,10 @@ def test_capability_grant_requires_trusted_policy_root():
     ]))
     assert "SEC-CAPABILITY-GRANT-UNBOUND" in codes(report)
     assert "SEC-AUTHORIZATION-DENIED" in codes(report)
+
+
+def test_malformed_capability_policy_is_fail_closed_without_crashing():
+    report = analyze_security_ir(program([
+        {"op": "capability_grant", "capability": "admin", "actions": ["write"]},
+    ], capability_grants={"admin": [{"not": "a string"}]}))
+    assert "SEC-CAPABILITY-GRANT-UNBOUND" in codes(report)
