@@ -232,6 +232,94 @@ def _expression_contains_call(expression: IRV03Expression) -> bool:
     return False
 
 
+def _iter_expression_calls(expression: IRV03Expression):
+    if isinstance(expression, IRV03Call):
+        yield expression
+        for argument in expression.arguments:
+            yield from _iter_expression_calls(argument)
+    elif isinstance(expression, IRV03Unary):
+        yield from _iter_expression_calls(expression.operand)
+    elif isinstance(expression, (IRV03Binary, IRV03Compare)):
+        yield from _iter_expression_calls(expression.left)
+        yield from _iter_expression_calls(expression.right)
+    elif isinstance(expression, IRV03Constructor):
+        for argument in expression.arguments:
+            yield from _iter_expression_calls(argument)
+    elif isinstance(expression, IRV03RefinementCheck):
+        yield from _iter_expression_calls(expression.value)
+        yield from _iter_expression_calls(expression.predicate)
+
+
+def _expression_symbols(expression: IRV03Expression) -> set[SymbolId]:
+    if isinstance(expression, IRV03Variable):
+        return {expression.symbol_id}
+    if isinstance(expression, IRV03Move):
+        return {expression.source_symbol}
+    if isinstance(expression, IRV03Borrow):
+        return {expression.owner_symbol}
+    if isinstance(expression, IRV03Unary):
+        return _expression_symbols(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return _expression_symbols(expression.left) | _expression_symbols(expression.right)
+    if isinstance(expression, IRV03Call):
+        return set().union(*(_expression_symbols(item) for item in expression.arguments))
+    if isinstance(expression, IRV03Constructor):
+        return set().union(*(_expression_symbols(item) for item in expression.arguments))
+    if isinstance(expression, IRV03RefinementCheck):
+        return (
+            _expression_symbols(expression.value)
+            | _expression_symbols(expression.predicate)
+        )
+    return set()
+
+
+def _expression_writes(expression: IRV03Expression) -> set[SymbolId]:
+    if isinstance(expression, (IRV03Move, IRV03Borrow)):
+        return _expression_symbols(expression)
+    if isinstance(expression, IRV03Unary):
+        return _expression_writes(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return _expression_writes(expression.left) | _expression_writes(expression.right)
+    if isinstance(expression, IRV03Call):
+        return set().union(*(_expression_writes(item) for item in expression.arguments))
+    if isinstance(expression, IRV03Constructor):
+        return set().union(*(_expression_writes(item) for item in expression.arguments))
+    if isinstance(expression, IRV03RefinementCheck):
+        return (
+            _expression_writes(expression.value)
+            | _expression_writes(expression.predicate)
+        )
+    return set()
+
+
+def _assigned_symbols(statements: tuple[IRV03Statement, ...]) -> set[SymbolId]:
+    assigned: set[SymbolId] = set()
+    for statement in statements:
+        if isinstance(statement, IRV03Binding):
+            assigned.update(_expression_writes(statement.value))
+        elif isinstance(statement, IRV03Assign):
+            assigned.add(statement.symbol_id)
+            assigned.update(_expression_writes(statement.value))
+        elif isinstance(statement, IRV03Assert):
+            assigned.update(_expression_writes(statement.condition))
+        elif isinstance(statement, IRV03Return):
+            assigned.update(_expression_writes(statement.value))
+        elif isinstance(statement, IRV03If):
+            assigned.update(_expression_writes(statement.condition))
+            assigned.update(_assigned_symbols(statement.then_body))
+            assigned.update(_assigned_symbols(statement.else_body))
+        elif isinstance(statement, IRV03While):
+            assigned.update(_expression_writes(statement.condition))
+            for invariant in statement.invariants:
+                assigned.update(_expression_writes(invariant))
+            assigned.update(_assigned_symbols(statement.body))
+        elif isinstance(statement, IRV03Match):
+            assigned.update(_expression_writes(statement.subject))
+            for case in statement.cases:
+                assigned.update(_assigned_symbols(case.body))
+    return assigned
+
+
 def _prepare_expression(
     expression: IRV03Expression,
     module: IRV03BodyModule,
@@ -753,12 +841,35 @@ def _statement(
                 complete=False,
                 unsupported=("loop has no invariant; loop proof is unsupported",),
             )
-        invariant = _and_v03(
-            [V03Predicate(item, item.span) for item in statement.invariants],
+        assigned_in_loop = _assigned_symbols(statement.body)
+        prepared_invariants: list[IRV03Expression] = []
+        invariant_events: list[_CallEvent] = []
+        for invariant_expression in statement.invariants:
+            for call in _iter_expression_calls(invariant_expression):
+                if call.effects:
+                    raise _UnsupportedV03(
+                        "effectful calls inside loop invariants are unsupported"
+                    )
+                argument_symbols = set().union(
+                    *(_expression_symbols(item) for item in call.arguments)
+                )
+                if argument_symbols & assigned_in_loop:
+                    raise _UnsupportedV03(
+                        "loop-invariant calls must depend only on symbols unchanged by the loop body"
+                    )
+            prepared, events = _prepare_expression(
+                invariant_expression, module, verified_callees,
+                next_symbol, extra_symbols,
+            )
+            prepared_invariants.append(prepared)
+            invariant_events.extend(events)
+        invariant_formula = _and_v03(
+            [V03Predicate(item, item.span) for item in prepared_invariants],
             span,
         )
+        invariant = _apply_call_events(tuple(invariant_events), invariant_formula)
         invariant_definedness = _and_v03(
-            [_defined(item) for item in statement.invariants], span
+            [_defined(item) for item in prepared_invariants], span
         )
         loop_entry = _and_v03([invariant_definedness, invariant], span)
         guard_expression, guard_events = _prepare_expression(
@@ -1060,10 +1171,6 @@ def generate_weakest_preconditions_v03(
         prepared_requires: list[IRV03Expression] = []
         requires_events: list[_CallEvent] = []
         for item in body.requires:
-            if _expression_contains_call(item):
-                raise _UnsupportedV03(
-                    "calls inside function requires clauses are not yet supported"
-                )
             prepared, events = _prepare_expression(
                 item, module, verified_callees, next_symbol, extra_symbols
             )
@@ -1090,10 +1197,6 @@ def generate_weakest_preconditions_v03(
         prepared_ensures: list[IRV03Expression] = []
         ensures_events: list[_CallEvent] = []
         for item in body.ensures:
-            if _expression_contains_call(item):
-                raise _UnsupportedV03(
-                    "calls inside function ensures clauses are not yet supported"
-                )
             prepared, events = _prepare_expression(
                 item, module, verified_callees, next_symbol, extra_symbols
             )
