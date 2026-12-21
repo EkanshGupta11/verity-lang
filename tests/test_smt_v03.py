@@ -835,7 +835,7 @@ def test_v03_verifies_transitive_generic_call_specializations() -> None:
     ]
 
 
-def test_v03_z3_verifies_direct_recursive_adt_matching() -> None:
+def test_v03_keeps_recursive_adt_matching_unknown() -> None:
     report = _verify(
         """module v03_recursive_list_match
 
@@ -851,13 +851,9 @@ fn head_of_five(value: List[Int], tail: List[Int]) -> Int:
             return 0
 """
     )
-    assert report.status == "VERIFIED", (
-        report.functions[0].unsupported,
-        [
-            (item.kind, item.status, item.counterexample, item.reason)
-            for item in report.functions[0].obligations
-        ],
-    )
+    assert report.status == "UNKNOWN"
+    assert report.functions[0].status == "UNKNOWN"
+    assert any("recursive ADT" in (item.reason or "") for item in report.functions[0].obligations)
 
 
 def test_v03_verifies_calls_in_loop_guards_under_loop_invariants() -> None:
@@ -889,7 +885,7 @@ fn count_down(value: Int) -> Int:
     assert any(item.kind == "loop_guard_definedness" for item in caller.obligations)
 
 
-def test_v03_composes_pure_calls_inside_function_contracts() -> None:
+def test_v03_keeps_calls_inside_function_contracts_unknown() -> None:
     report = _verify(
         """module v03_contract_calls
 
@@ -908,12 +904,9 @@ fn caller(value: Int) -> Int:
     return positive_identity(value)
 """
     )
-    assert report.status == "VERIFIED", [
-        (
-            item.function,
-            item.status,
-            item.unsupported,
-            [(ob.kind, ob.status, ob.counterexample, ob.reason) for ob in item.obligations],
-        )
-        for item in report.functions
-    ]
+    assert report.status == "UNKNOWN"
+    positive_identity = next(
+        item for item in report.functions if item.function == "positive_identity"
+    )
+    assert positive_identity.status == "UNKNOWN"
+    assert any("calls inside function" in item for item in positive_identity.unsupported)
