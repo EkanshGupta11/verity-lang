@@ -231,7 +231,7 @@ def main() -> int:
             "language": {
                 "source_extension": ".vpy",
                 "ir_versions": ["0.2", "0.3"],
-                "implemented_frontend": ["parser", "name_resolution", "static_types"],
+                "implemented_frontend": ["parser", "name_resolution", "static_types", "security_type_wrappers", "security_intrinsic_types"],
                 "generic_functions": "bounded_argument_result_directed",
                 "algebraic_data_types": "typed_ir_and_structural_validation",
             },
@@ -252,7 +252,7 @@ def main() -> int:
                 "independent_proof_checker": "ir_bound_linear_straight_line_with_assertion_branches",
                 "ownership_trace_checker": "scoped_branches_loops_matches_and_nested_branch_phi",
                 "python_translation_validation": "straight_line_bindings_assignments_assertions",
-                "m4_security_engine": "security_ir_v1_restricted_profile",
+                "m4_security_engine": "security_ir_v1_with_bounded_source_frontend_and_cfg",
             },
             "commands": {
                 "check": "implemented",
@@ -261,7 +261,7 @@ def main() -> int:
                 "compile": "implemented",
                 "verify": "implemented_limited_profile",
                 "validate-python": "implemented_limited_straight_line_profile",
-                "security-audit": "implemented_security_ir_v1_restricted_profile",
+                "security-audit": "implemented_security_ir_v1_and_bounded_source_lowering",
                 "format": "not_implemented",
                 "test": "not_implemented",
                 "project": "not_implemented",
@@ -285,7 +285,7 @@ def main() -> int:
             print(f"Verity {__version__}")
             print("Hosted Python: implemented prototype (UNVERIFIED)")
             print("Verification: limited Int/Bool profile; unsupported constructs are UNKNOWN")
-            print("Security IR v1 audit: implemented restricted profile; source lowering remains pending")
+            print("Security audit: Security IR v1 plus bounded .vpy source lowering, CFG flow and policy roots")
             print("Native, freestanding, LSP, and project manifest: not implemented")
         return 0
     if args.command in {"check", "analyze", "ir", "compile", "verify", "validate-python"}:
