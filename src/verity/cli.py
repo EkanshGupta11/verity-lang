@@ -18,13 +18,13 @@ from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
+from verity.security import SecurityIRError, analyze_security_ir
 from verity.verification.evidence import serialize_evidence_envelope
 from verity.verification.smt import (
     SolverUnavailableError,
     verify_body_module_v03,
     verify_module,
 )
-from verity.security import SecurityIRError, analyze_security_ir
 from verity.verification.translation_validation import validate_generated_python_v03
 
 
