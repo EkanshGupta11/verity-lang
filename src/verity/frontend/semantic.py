@@ -122,7 +122,7 @@ def _security_wrapper_inner(value: str, wrapper: str) -> str:
 
 
 class _Analyzer:
-    def __init__(self) -> None:
+    def __init__(self, external_modules: dict[str, object] | None = None) -> None:
         self.diagnostics: list[SemanticDiagnostic] = []
         self.scopes: list[dict[str, _Binding]] = []
         self.return_type: VerityType | str | None = None
@@ -141,6 +141,7 @@ class _Analyzer:
         self.borrow_bindings: dict[str, tuple[str, str]] = {}
         self.released_borrows: set[str] = set()
         self.pending_borrow: tuple[str, str] | None = None
+        self.external_modules = dict(external_modules or {})
 
     def error(self, code: str, message: str, node: ASTNode) -> None:
         self.diagnostics.append(SemanticDiagnostic(code, message, node.span))
@@ -480,6 +481,8 @@ class _Analyzer:
         expression: CallExpression,
         expected_type: VerityType | str | None = None,
     ) -> VerityType | str | None:
+        if "." in expression.name:
+            return self._external_call_expression(expression)
         handled, result = self._security_intrinsic(expression)
         if handled:
             return result
@@ -584,6 +587,77 @@ class _Analyzer:
                 function.return_type_reference, substitutions
             )
         return _VALUE_TYPES.get(function.return_type, function.return_type)
+
+    def _external_call_expression(
+        self, expression: CallExpression
+    ) -> VerityType | str | None:
+        alias, function_name = expression.name.split(".", 1)
+        manifest = self.external_modules.get(alias)
+        if manifest is None:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1070",
+                f"unresolved Python import alias '{alias}' in foreign call",
+                expression.span,
+            ))
+            for argument in expression.arguments:
+                self._typed_expression(argument)
+            return None
+        contracts = {
+            contract.name: contract for contract in getattr(manifest, "functions", ())
+        }
+        contract = contracts.get(function_name)
+        if contract is None:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1071",
+                f"Python function '{function_name}' is not declared by import '{alias}'",
+                expression.span,
+            ))
+            for argument in expression.arguments:
+                self._typed_expression(argument)
+            return None
+        if len(expression.arguments) != len(contract.parameters):
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1072",
+                f"external function '{expression.name}' expects "
+                f"{len(contract.parameters)} arguments, got {len(expression.arguments)}",
+                expression.span,
+            ))
+        for index, argument in enumerate(expression.arguments):
+            actual = self._typed_expression(argument)
+            if index >= len(contract.parameters) or actual is None:
+                continue
+            expected = contract.parameters[index].type
+            expected_name = expected.name
+            expected_type: VerityType | str = _VALUE_TYPES.get(expected_name, expected_name)
+            if expected.arguments:
+                expected_type = expected_name + "[" + ", ".join(
+                    item.name for item in expected.arguments
+                ) + "]"
+            if actual != expected_type:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1073",
+                    f"argument {index + 1} to external function '{expression.name}' "
+                    f"expects {expected}, got {self._type_label(actual)}",
+                    argument.span,
+                ))
+        effect = contract.effect
+        if effect != "pure":
+            if self.pure_context:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1074",
+                    f"external function '{expression.name}' has {effect!r} effect "
+                    "and is not allowed in a pure expression",
+                    expression.span,
+                ))
+            else:
+                self.observed_effects.add({
+                    "io": "IO", "state": "State", "unknown": "Unknown"
+                }[effect])
+        return _VALUE_TYPES.get(contract.returns.name, (
+            contract.returns.name + "[" + ", ".join(
+                item.name for item in contract.returns.arguments
+            ) + "]" if contract.returns.arguments else contract.returns.name
+        ))
 
     def _ownership_intrinsic(
         self, expression: CallExpression
@@ -1673,18 +1747,31 @@ class _Analyzer:
         self._validate_type_declarations(module)
         self._validate_function_signatures(module)
         for imported in module.imports:
-            self.diagnostics.append(
-                SemanticDiagnostic(
+            alias = imported.alias or imported.module_path[-1]
+            manifest = self.external_modules.get(alias)
+            if manifest is None:
+                self.diagnostics.append(SemanticDiagnostic(
                     "V1016",
-                    "imports are parsed but not yet resolved by the analyzer",
+                    f"import '{'.'.join(imported.module_path)}' has no Python interop manifest",
                     imported.span,
-                )
-            )
+                ))
+            elif getattr(manifest, "module", None) != ".".join(imported.module_path):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1075",
+                    f"Python interop manifest for '{alias}' declares a different module",
+                    imported.span,
+                ))
         for function in module.declarations:
             self.function(function)
         return SemanticResult(tuple(self.diagnostics), tuple(self.obligations))
 
 
-def analyze_ast(root: ASTNode) -> SemanticResult:
-    """Perform name resolution and basic static type checking on a parsed AST."""
-    return _Analyzer().run(root)
+def analyze_ast(
+    root: ASTNode, *, external_modules: dict[str, object] | None = None
+) -> SemanticResult:
+    """Perform static checks, optionally resolving declared Python FFI imports.
+
+    External manifests supply interface assumptions only; they do not prove
+    the behavior of imported Python implementations.
+    """
+    return _Analyzer(external_modules=external_modules).run(root)
