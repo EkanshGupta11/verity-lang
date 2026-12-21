@@ -311,11 +311,11 @@ def _linear_ir_evidence_artifact() -> dict[str, object]:
     from verity.verification.smt import verify_body_module_v03
 
     source = (
-        "module independent_linear_ir\\n\\n"
-        "fn nonnegative(value: Int) -> Int:\\n"
-        "    requires value >= 0\\n"
-        "    ensures result >= 0\\n"
-        "    return value\\n"
+        "module independent_linear_ir\n\n"
+        "fn nonnegative(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    return value\n"
     )
     module = lower_ast_v03(parse_ast(source))
     report = verify_body_module_v03(module)
