@@ -185,3 +185,20 @@ def test_object_return_none_requires_optional_contract(monkeypatch):
     loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="cannot be None"):
         loaded.call("create")
+
+
+def test_external_exception_is_reported_as_interop_failure(monkeypatch):
+    module = types.ModuleType("interop_raises")
+    def explode():
+        raise RuntimeError("private implementation detail")
+    module.explode = explode
+    monkeypatch.setitem(sys.modules, "interop_raises", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_raises", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{"name": "explode", "parameters": [], "returns": "None"}],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="external function 'explode' raised RuntimeError"):
+        loaded.call("explode")
