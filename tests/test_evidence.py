@@ -630,3 +630,30 @@ def test_linear_reconstruction_accepts_pure_calls_with_additional_callee_postcon
     assert obligations[0][0] == "function_contract"
     assert obligations[0][1]["goal"]["op"] == "eq"
 
+
+
+def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import (
+        UnsupportedIRLinearVC,
+        reconstruct_linear_obligations_from_ir,
+    )
+
+    source = (
+        "module modular_call_requires\n\n"
+        "fn positive_only(value: Int) -> Int:\n"
+        "    requires value > 0\n"
+        "    ensures result == value\n"
+        "    return value\n\n"
+        "fn caller(value: Int) -> Int:\n"
+        "    ensures result == positive_only(value)\n"
+        "    return positive_only(value)\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    caller = next(
+        item for item in module.declarations.functions if item.name == "caller"
+    )
+
+    with pytest.raises(UnsupportedIRLinearVC, match="no preconditions"):
+        reconstruct_linear_obligations_from_ir(module, caller.function_id.value)
