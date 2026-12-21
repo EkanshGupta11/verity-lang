@@ -1,8 +1,8 @@
 """Conservative lowering from Verity source AST into Security IR v1.
 
-The lowering intentionally accepts a small, explicit set of security intrinsics.
-Unknown calls and control-flow constructs are reported as unsupported rather
-than silently treated as safe.
+This frontend builds explicit basic blocks for if/while control flow and accepts
+a closed set of security intrinsics. Unknown calls, imports and unsupported
+constructs are reported as UNKNOWN rather than silently treated as safe.
 """
 from __future__ import annotations
 
@@ -35,22 +35,14 @@ from verity.security import SecurityReport, analyze_security_ir
 
 
 SINKS = {
-    "html_sink": "html",
-    "sink_html": "html",
-    "url_sink": "url",
-    "sink_url": "url",
-    "shell_sink": "shell",
-    "sink_shell": "shell",
-    "exec_sink": "exec",
-    "sink_exec": "exec",
-    "sql_sink": "sql",
-    "sink_sql": "sql",
-    "path_sink": "path",
-    "sink_path": "path",
-    "public_sink": "public",
-    "sink_public": "public",
-    "network_sink": "network",
-    "sink_network": "network",
+    "html_sink": "html", "sink_html": "html",
+    "url_sink": "url", "sink_url": "url",
+    "shell_sink": "shell", "sink_shell": "shell",
+    "exec_sink": "exec", "sink_exec": "exec",
+    "sql_sink": "sql", "sink_sql": "sql",
+    "path_sink": "path", "sink_path": "path",
+    "public_sink": "public", "sink_public": "public",
+    "network_sink": "network", "sink_network": "network",
 }
 SANITIZERS = {
     "html_escape": ("verity.html_escape", "html_text"),
@@ -81,7 +73,7 @@ def _literal(value: Expression) -> object | None:
 def _names(value: Expression) -> list[str]:
     if isinstance(value, NameExpression):
         return [value.name]
-    if isinstance(value, (UnaryExpression,)):
+    if isinstance(value, UnaryExpression):
         return _names(value.operand)
     if isinstance(value, (BinaryExpression, ComparisonExpression)):
         return _names(value.left) + _names(value.right)
@@ -97,15 +89,25 @@ def _instruction_id(function: str, span: object) -> str:
 def _lower_function(
     function: FunctionDeclaration, policy: dict[str, Any]
 ) -> tuple[dict[str, Any], list[str]]:
-    instructions: list[dict[str, Any]] = []
     unsupported: list[str] = []
+    blocks: dict[str, dict[str, Any]] = {
+        function.name: {"id": function.name, "instructions": [], "successors": []}
+    }
+    active = blocks[function.name]
+    serial = 0
 
     def add(op: str, span: object, **fields: Any) -> None:
-        instructions.append({
-            "op": op,
-            "id": _instruction_id(function.name, span),
-            **fields,
+        active["instructions"].append({
+            "op": op, "id": _instruction_id(function.name, span), **fields,
         })
+
+    def new_block(stem: str) -> dict[str, Any]:
+        nonlocal serial
+        serial += 1
+        name = f"{function.name}.{stem}.{serial}"
+        block = {"id": name, "instructions": [], "successors": []}
+        blocks[name] = block
+        return block
 
     for parameter in function.parameters:
         reference = parameter.type_reference
@@ -113,9 +115,7 @@ def _lower_function(
         arguments = reference.arguments if reference is not None else ()
         origin = f"{function.name}.{parameter.name}"
         source: dict[str, Any] = {
-            "target": parameter.name,
-            "origin": origin,
-            "trust": "untrusted",
+            "target": parameter.name, "origin": origin, "trust": "untrusted",
         }
         if constructor == "Trusted" and len(arguments) == 2:
             source.update({"trust": "trusted", "domain": _tag(arguments[1])})
@@ -168,7 +168,7 @@ def _lower_function(
                     add("declassify", span, target=target, inputs=names,
                         category=category_name, reason=reason_text)
                     return
-            if expression.name == "open_resource":
+            if expression.name == "open_resource" and not expression.arguments:
                 add("resource_open", span, target=target)
                 return
             names = [name for item in expression.arguments for name in _names(item)]
@@ -187,90 +187,154 @@ def _lower_function(
         else:
             add("constant", span, target=target)
 
-    for statement in function.body:
-        if isinstance(statement, LetStatement):
-            lower_value(statement.name, statement.value, statement.span)
-        elif isinstance(statement, AssignmentStatement):
-            lower_value(statement.name, statement.value, statement.span)
-        elif isinstance(statement, ExpressionStatement):
-            expression = statement.expression
-            if not isinstance(expression, CallExpression):
-                unsupported.append(
-                    f"{function.name}:{statement.span.start_line}: unsupported expression statement"
-                )
-                continue
-            if expression.name in SINKS:
-                if not expression.arguments:
-                    unsupported.append(
-                        f"{function.name}:{statement.span.start_line}: sink requires an argument"
-                    )
-                    continue
-                names = _names(expression.arguments[0])
-                if len(names) != 1:
-                    unsupported.append(
-                        f"{function.name}:{statement.span.start_line}: sink argument must be a named value"
-                    )
-                    continue
-                kind = SINKS[expression.name]
-                fields: dict[str, Any] = {"kind": kind, "inputs": names}
-                if kind == "sql" and len(expression.arguments) > 1:
-                    api = _literal(expression.arguments[1])
-                    if isinstance(api, str):
-                        fields["api"] = api
-                if kind == "path" and len(expression.arguments) == 5:
-                    path, capability, validator, action = (
-                        _literal(expression.arguments[1]),
-                        _literal(expression.arguments[2]),
-                        _literal(expression.arguments[3]),
-                        _literal(expression.arguments[4]),
-                    )
-                    fields.update({
-                        "literal_path": path,
-                        "directory_capability": capability,
-                        "required_validator": validator,
-                        "required_action": action,
-                    })
-                add("sink", statement.span, **fields)
-            elif expression.name in {"close_resource", "use_resource"} and len(expression.arguments) == 1:
-                names = _names(expression.arguments[0])
-                if len(names) == 1:
-                    add("resource_close" if expression.name == "close_resource" else "resource_use",
-                        statement.span, handle=names[0])
-                else:
-                    unsupported.append(f"{function.name}:{statement.span.start_line}: resource handle must be a name")
-            elif expression.name in {"grant_capability", "authorize_capability"} and len(expression.arguments) == 2:
-                capability, action = (_literal(item) for item in expression.arguments)
-                if isinstance(capability, str) and isinstance(action, str):
-                    if expression.name == "grant_capability":
-                        add("capability_grant", statement.span,
-                            capability=capability, actions=[action])
-                    else:
-                        add("authorize", statement.span, capability=capability, action=action)
-                else:
-                    unsupported.append(f"{function.name}:{statement.span.start_line}: capability arguments must be string literals")
-            else:
-                unsupported.append(
-                    f"{function.name}:{statement.span.start_line}: call '{expression.name}' "
-                    "is not a recognized security intrinsic"
-                )
-        elif isinstance(statement, (ReturnStatement, AssertStatement)):
-            continue
-        elif isinstance(statement, (IfStatement, WhileStatement, MatchStatement)):
+    def condition_name(expression: Expression, span: object) -> str:
+        if isinstance(expression, NameExpression):
+            return expression.name
+        name = f"$condition_{span.start_line}_{span.start_column}"
+        if isinstance(expression, CallExpression):
+            names = [item for arg in expression.arguments for item in _names(arg)]
             unsupported.append(
-                f"{function.name}:{statement.span.start_line}: structured control flow is not "
-                "yet lowered to Security IR; use explicit Security IR CFG for this function"
+                f"{function.name}:{span.start_line}: calls in control conditions require a verified summary"
             )
         else:
-            unsupported.append(
-                f"{function.name}:{statement.span.start_line}: unsupported source statement "
-                f"{type(statement).__name__}"
-            )
+            names = _names(expression)
+        if names:
+            add("transform", span, target=name, inputs=names)
+        else:
+            add("constant", span, target=name)
+        return name
 
+    def lower_statements(statements: tuple[Any, ...], start: dict[str, Any]) -> dict[str, Any]:
+        nonlocal active
+        current = start
+        for statement in statements:
+            active = current
+            if isinstance(statement, LetStatement):
+                lower_value(statement.name, statement.value, statement.span)
+            elif isinstance(statement, AssignmentStatement):
+                lower_value(statement.name, statement.value, statement.span)
+            elif isinstance(statement, ExpressionStatement):
+                expression = statement.expression
+                if not isinstance(expression, CallExpression):
+                    unsupported.append(
+                        f"{function.name}:{statement.span.start_line}: unsupported expression statement"
+                    )
+                    continue
+                if expression.name in SINKS:
+                    if not expression.arguments:
+                        unsupported.append(
+                            f"{function.name}:{statement.span.start_line}: sink requires an argument"
+                        )
+                        continue
+                    names = _names(expression.arguments[0])
+                    if len(names) != 1:
+                        unsupported.append(
+                            f"{function.name}:{statement.span.start_line}: sink argument must be a named value"
+                        )
+                        continue
+                    kind = SINKS[expression.name]
+                    fields: dict[str, Any] = {"kind": kind, "inputs": names}
+                    if kind == "sql" and len(expression.arguments) > 1:
+                        api = _literal(expression.arguments[1])
+                        if isinstance(api, str):
+                            fields["api"] = api
+                    if kind == "path" and len(expression.arguments) == 5:
+                        path, capability, validator, action = (
+                            _literal(expression.arguments[1]),
+                            _literal(expression.arguments[2]),
+                            _literal(expression.arguments[3]),
+                            _literal(expression.arguments[4]),
+                        )
+                        fields.update({
+                            "literal_path": path,
+                            "directory_capability": capability,
+                            "required_validator": validator,
+                            "required_action": action,
+                        })
+                    add("sink", statement.span, **fields)
+                elif expression.name in {"close_resource", "use_resource"} and len(expression.arguments) == 1:
+                    names = _names(expression.arguments[0])
+                    if len(names) == 1:
+                        add("resource_close" if expression.name == "close_resource" else "resource_use",
+                            statement.span, handle=names[0])
+                    else:
+                        unsupported.append(
+                            f"{function.name}:{statement.span.start_line}: resource handle must be a name"
+                        )
+                elif expression.name in {"grant_capability", "authorize_capability"} and len(expression.arguments) == 2:
+                    capability, action = (_literal(item) for item in expression.arguments)
+                    if isinstance(capability, str) and isinstance(action, str):
+                        if expression.name == "grant_capability":
+                            add("capability_grant", statement.span,
+                                capability=capability, actions=[action])
+                        else:
+                            add("authorize", statement.span, capability=capability, action=action)
+                    else:
+                        unsupported.append(
+                            f"{function.name}:{statement.span.start_line}: capability arguments must be string literals"
+                        )
+                else:
+                    unsupported.append(
+                        f"{function.name}:{statement.span.start_line}: call '{expression.name}' "
+                        "is not a recognized security intrinsic"
+                    )
+            elif isinstance(statement, (ReturnStatement, AssertStatement)):
+                if isinstance(statement, ReturnStatement):
+                    current["terminal"] = True
+                    break
+            elif isinstance(statement, IfStatement):
+                cond = condition_name(statement.condition, statement.span)
+                then_block = new_block(f"if{statement.span.start_line}.then")
+                else_block = new_block(f"if{statement.span.start_line}.else")
+                join_block = new_block(f"if{statement.span.start_line}.join")
+                current["successors"] = [
+                    {"target": then_block["id"], "condition": cond},
+                    {"target": else_block["id"], "condition": cond},
+                ]
+                then_end = lower_statements(statement.then_body, then_block)
+                else_end = lower_statements(statement.else_body, else_block)
+                if not then_end.get("terminal"):
+                    then_end["successors"].append(join_block["id"])
+                if not else_end.get("terminal"):
+                    else_end["successors"].append(join_block["id"])
+                current = join_block
+            elif isinstance(statement, WhileStatement):
+                header = new_block(f"while{statement.span.start_line}.header")
+                body = new_block(f"while{statement.span.start_line}.body")
+                exit_block = new_block(f"while{statement.span.start_line}.exit")
+                current["successors"] = [header["id"]]
+                active = header
+                cond = condition_name(statement.condition, statement.span)
+                header["successors"] = [
+                    {"target": body["id"], "condition": cond},
+                    {"target": exit_block["id"], "condition": cond},
+                ]
+                body_end = lower_statements(statement.body, body)
+                if not body_end.get("terminal"):
+                    body_end["successors"].append(header["id"])
+                current = exit_block
+            elif isinstance(statement, MatchStatement):
+                unsupported.append(
+                    f"{function.name}:{statement.span.start_line}: match lowering is not yet supported"
+                )
+            else:
+                unsupported.append(
+                    f"{function.name}:{statement.span.start_line}: unsupported source statement "
+                    f"{type(statement).__name__}"
+                )
+        return current
+
+    final_block = lower_statements(function.body, blocks[function.name])
+    active = final_block
+    normalized_blocks = []
+    for block in blocks.values():
+        block.pop("terminal", None)
+        normalized_blocks.append(block)
     ir: dict[str, Any] = {
         "schema": "verity-security-ir",
         "schema_version": "1.0",
         "entry": function.name,
-        "blocks": [{"id": function.name, "instructions": instructions, "successors": []}],
+        "blocks": normalized_blocks,
     }
     for key in ("trusted_sources", "trusted_validators", "parameterized_apis", "declassifications"):
         if key in policy:
