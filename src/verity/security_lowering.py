@@ -54,10 +54,12 @@ SANITIZERS = {
 
 
 def _tag(value: Any) -> str:
-    if hasattr(value, "name"):
-        return str(value.name)
-    if hasattr(value, "constructor"):
-        return str(value.constructor)
+    name = getattr(value, "name", None) or getattr(value, "constructor", None)
+    arguments = getattr(value, "arguments", ())
+    if name is not None:
+        if arguments:
+            return f"{name}[{', '.join(_tag(item) for item in arguments)}]"
+        return str(name)
     return str(value)
 
 
