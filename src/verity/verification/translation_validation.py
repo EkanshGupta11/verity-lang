@@ -17,6 +17,7 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
+    IRV03Call,
     IRV03If,
     IRV03Literal,
     IRV03Return,
@@ -50,7 +51,11 @@ def _function_name(name: str) -> str:
     return name
 
 
-def _expression_source(expression: Any, names: dict[object, str]) -> str:
+def _expression_source(
+    expression: Any,
+    names: dict[object, str],
+    function_names: dict[object, str] | None = None,
+) -> str:
     if isinstance(expression, IRV03Literal):
         if type(expression.value) not in {int, bool, str}:
             raise _UnsupportedTranslation("unsupported literal")
@@ -64,21 +69,32 @@ def _expression_source(expression: Any, names: dict[object, str]) -> str:
         if expression.operator not in {"not", "-", "+"}:
             raise _UnsupportedTranslation("unsupported unary operator")
         token = "not " if expression.operator == "not" else expression.operator
-        return f"({token}{_expression_source(expression.operand, names)})"
+        return f"({token}{_expression_source(expression.operand, names, function_names)})"
     if isinstance(expression, IRV03Binary):
         if expression.operator not in {"+", "-", "*", "//", "%"}:
             raise _UnsupportedTranslation("unsupported binary operator")
         return (
-            f"({_expression_source(expression.left, names)} {expression.operator} "
-            f"{_expression_source(expression.right, names)})"
+            f"({_expression_source(expression.left, names, function_names)} {expression.operator} "
+            f"{_expression_source(expression.right, names, function_names)})"
         )
     if isinstance(expression, IRV03Compare):
         if expression.operator not in {"==", "!=", "<", "<=", ">", ">="}:
             raise _UnsupportedTranslation("unsupported comparison operator")
         return (
-            f"({_expression_source(expression.left, names)} {expression.operator} "
-            f"{_expression_source(expression.right, names)})"
+            f"({_expression_source(expression.left, names, function_names)} {expression.operator} "
+            f"{_expression_source(expression.right, names, function_names)})"
         )
+    if isinstance(expression, IRV03Call):
+        if expression.effects:
+            raise _UnsupportedTranslation("effectful calls are outside this translation profile")
+        target = (function_names or {}).get(expression.function_id)
+        if target is None:
+            raise _UnsupportedTranslation("call target is not an independently validated pure function")
+        arguments = ", ".join(
+            _expression_source(argument, names, function_names)
+            for argument in expression.arguments
+        )
+        return f"{target}({arguments})"
     raise _UnsupportedTranslation(f"unsupported expression {type(expression).__name__}")
 
 
@@ -104,6 +120,7 @@ def _render_statements(
     *,
     indent: int = 1,
     ensures: tuple[Any, ...] = (),
+    function_names: dict[object, str] | None = None,
 ) -> list[str]:
     if indent > 64:
         raise _UnsupportedTranslation("translation branch nesting limit exceeded")
@@ -113,7 +130,7 @@ def _render_statements(
         if isinstance(statement, IRV03Binding):
             lines.append(
                 f"{prefix}{symbols[statement.symbol_id]} = "
-                f"_VerityCell({_expression_source(statement.value, symbols)})"
+                f"_VerityCell({_expression_source(statement.value, symbols, function_names)})"
             )
         elif isinstance(statement, IRV03Assign):
             try:
@@ -121,25 +138,27 @@ def _render_statements(
             except KeyError as exc:
                 raise _UnsupportedTranslation("assignment target is unbound") from exc
             lines.append(
-                f"{prefix}{target}.set({_expression_source(statement.value, symbols)})"
+                f"{prefix}{target}.set({_expression_source(statement.value, symbols, function_names)})"
             )
         elif isinstance(statement, IRV03Assert):
             lines.append(
                 f"{prefix}if not ("
-                + _expression_source(statement.condition, symbols)
+                + _expression_source(statement.condition, symbols, function_names)
                 + "): raise AssertionError('Verity assertion failed')"
             )
         elif isinstance(statement, IRV03If):
             lines.append(
                 f"{prefix}if "
-                + _expression_source(statement.condition, symbols)
+                + _expression_source(statement.condition, symbols, function_names)
                 + ":"
             )
             then_lines = _render_statements(
-                statement.then_body, symbols, indent=indent + 1, ensures=ensures
+                statement.then_body, symbols, indent=indent + 1, ensures=ensures,
+                function_names=function_names,
             )
             else_lines = _render_statements(
-                statement.else_body, symbols, indent=indent + 1, ensures=ensures
+                statement.else_body, symbols, indent=indent + 1, ensures=ensures,
+                function_names=function_names,
             )
             lines.extend(then_lines or [f"{prefix}    pass"])
             if else_lines:
@@ -148,37 +167,38 @@ def _render_statements(
         elif isinstance(statement, IRV03While):
             for invariant in statement.invariants:
                 lines.append(
-                    f"{prefix}if not ({_expression_source(invariant, symbols)}): "
+                    f"{prefix}if not ({_expression_source(invariant, symbols, function_names)}): "
                     "raise AssertionError('Verity loop invariant failed before loop')"
                 )
             lines.append(
-                f"{prefix}while {_expression_source(statement.condition, symbols)}:"
+                f"{prefix}while {_expression_source(statement.condition, symbols, function_names)}:"
             )
             if not statement.body:
                 lines.append(f"{prefix}    pass")
             else:
                 for invariant in statement.invariants:
                     lines.append(
-                        f"{prefix}    if not ({_expression_source(invariant, symbols)}): "
+                        f"{prefix}    if not ({_expression_source(invariant, symbols, function_names)}): "
                         "raise AssertionError('Verity loop invariant failed at loop head')"
                     )
                 lines.extend(
                     _render_statements(
-                        statement.body, symbols, indent=indent + 1, ensures=ensures
+                        statement.body, symbols, indent=indent + 1, ensures=ensures,
+                        function_names=function_names,
                     )
                 )
                 for invariant in statement.invariants:
                     lines.append(
-                        f"{prefix}    if not ({_expression_source(invariant, symbols)}): "
+                        f"{prefix}    if not ({_expression_source(invariant, symbols, function_names)}): "
                         "raise AssertionError('Verity loop invariant failed after iteration')"
                     )
         elif isinstance(statement, IRV03Return):
-            value = _expression_source(statement.value, symbols)
+            value = _expression_source(statement.value, symbols, function_names)
             if ensures:
                 lines.append(f"{prefix}__verity_result = _VerityCell({value})")
                 for clause in ensures:
                     lines.append(
-                        f"{prefix}if not ({_expression_source(clause, symbols)}): "
+                        f"{prefix}if not ({_expression_source(clause, symbols, function_names)}): "
                         "raise AssertionError('Verity postcondition failed')"
                     )
                 lines.append(f"{prefix}return __verity_result.get()")
@@ -191,7 +211,12 @@ def _render_statements(
     return lines
 
 
-def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
+def _expected_function(
+    module: IRV03BodyModule,
+    body: Any,
+    header: Any,
+    function_names: dict[object, str],
+) -> ast.FunctionDef:
     if header.effects:
         raise _UnsupportedTranslation("effectful functions are outside this translation profile")
     if not body.body or not isinstance(body.body[-1], IRV03Return):
@@ -223,10 +248,12 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
     for clause in body.requires:
         lines.append(
             "    if not ("
-            + _expression_source(clause, symbols)
+            + _expression_source(clause, symbols, function_names)
             + "): raise AssertionError('Verity precondition failed')"
         )
-    lines.extend(_render_statements(body.body, symbols, ensures=body.ensures))
+    lines.extend(_render_statements(
+        body.body, symbols, ensures=body.ensures, function_names=function_names
+    ))
     source = (
         f"def {name}({', '.join(args)}):\n"
         + "".join(f"{line}\n" for line in lines)
@@ -361,10 +388,20 @@ def validate_generated_python_v03(
     expected: dict[str, ast.FunctionDef] = {}
     unsupported: list[str] = []
     bodies = {item.function_id: item for item in module.bodies}
+    function_names: dict[object, str] = {}
+    for declaration in module.declarations.functions:
+        if declaration.effects:
+            continue
+        try:
+            function_names[declaration.function_id] = _function_name(declaration.name)
+        except _UnsupportedTranslation:
+            continue
     for header in module.declarations.functions:
         body = bodies[header.function_id]
         try:
-            expected[header.name] = _expected_function(module, body, header)
+            expected[header.name] = _expected_function(
+                module, body, header, function_names
+            )
         except _UnsupportedTranslation as exc:
             unsupported.append(f"{header.name}: {exc}")
     if unsupported:
