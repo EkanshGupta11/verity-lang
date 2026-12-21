@@ -200,7 +200,7 @@ def test_extractor_scopes_match_binders():
     from verity.verification.ownership_proof import check_ownership_trace
 
     assert check_ownership_trace(trace)
-    assert trace[1]["cases"][1][0]["locals"] == [11]
+    assert trace[2]["cases"][1][0]["locals"] == [11]
 
 
 def test_extractor_scopes_loop_local_owners():
