@@ -390,10 +390,10 @@ fn calculate() -> Int:
         root, {"ext": mismatched_path}, check_dependencies=False
     )
     with pytest.raises(RuntimeError, match="identity/trust mismatch"):
-        exec(
+        exec(  # noqa: S102
             compile(generated.code, "<verity-generated-mismatch>", "exec"),
             mismatched_environment.execution_globals(),
-        )  # noqa: S102
+        )
 
     mismatched_signature = json.loads(manifest_path.read_text(encoding="utf-8"))
     mismatched_signature["functions"][0]["parameters"][0]["type"] = "String"
@@ -403,10 +403,10 @@ fn calculate() -> Int:
         root, {"ext": signature_path}, check_dependencies=False
     )
     with pytest.raises(RuntimeError, match="parameter contract mismatch"):
-        exec(
+        exec(  # noqa: S102
             compile(generated.code, "<verity-generated-signature-mismatch>", "exec"),
             signature_environment.execution_globals(),
-        )  # noqa: S102
+        )
 
     from verity.verification.smt import verify_body_module_v03
 
