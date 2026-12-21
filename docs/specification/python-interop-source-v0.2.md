@@ -101,12 +101,15 @@ module and symbol, signature, effect set, and trust label. A normal identity-
 based `IRV03Call` targets that header. The header is serialized with the IR;
 the external implementation is never represented as a Verity function body.
 
-The Python backend emits a call through the injected
-`__verity_externals[alias].call(function, ...)` binding. It does not emit an
-unrestricted Python import or resolve arbitrary attributes. The generated
+The Python backend requires the caller to inject a
+`__verity_externals` dictionary of `PythonModule` objects. At module
+initialization it checks module identity, trust label, function name,
+parameter/return types, and effect metadata against the IR contract, then
+copies the mapping into an immutable proxy. Calls go through
+`__verity_external_bindings[alias].call(function, ...)`. It does not emit
+unrestricted Python imports or resolve arbitrary attributes. The generated
 artifact manifest lists every referenced external contract and explicitly
-marks it `UNVERIFIED`. The caller must provide the runtime mapping when
-executing generated code; the compile artifact is not a self-contained
+marks it `UNVERIFIED`. The compile artifact is not a self-contained
 dependency installer or sandbox.
 
 The current typed-IR FFI slice supports scalar `Int`, `Bool`, and `String`
