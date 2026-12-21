@@ -605,6 +605,142 @@ def _formula_evidence(formula: Formula) -> dict[str, object] | None:
     return None
 
 
+def _linear_expression_data(expression, symbols: dict[SymbolId, _Symbol]):
+    from verity.types import PrimitiveType, RefinementType
+
+    def integer_literal(node):
+        if isinstance(node, IRV03Literal):
+            type_expr = node.type.base if isinstance(node.type, RefinementType) else node.type
+            if isinstance(type_expr, PrimitiveType) and type_expr.name == "Int" and type(node.value) is int:
+                return node.value
+        if isinstance(node, IRLiteral) and node.type is VerityType.INT and type(node.value) is int:
+            return node.value
+        return None
+
+    literal = integer_literal(expression)
+    if literal is not None:
+        return {"kind": "int", "value": literal}
+    if isinstance(expression, (IRV03Variable, IRVariable)):
+        symbol = symbols.get(expression.symbol_id)
+        if symbol is None:
+            raise UnsupportedSMTExpression("linear VC references an unknown symbol")
+        symbol_type = symbol.type
+        if isinstance(symbol_type, RefinementType):
+            symbol_type = symbol_type.base
+        is_int = (
+            symbol_type is VerityType.INT
+            or isinstance(symbol_type, PrimitiveType) and symbol_type.name == "Int"
+        )
+        if not is_int:
+            raise UnsupportedSMTExpression("linear VC variables must have Int type")
+        return {"kind": "var", "name": f"s{expression.symbol_id.value}"}
+    if isinstance(expression, (IRV03Unary, IRUnary)) and expression.operator == "-":
+        return {
+            "kind": "scale",
+            "factor": -1,
+            "value": _linear_expression_data(expression.operand, symbols),
+        }
+    if isinstance(expression, (IRV03Binary, IRBinary)):
+        if expression.operator in {"+", "-"}:
+            return {
+                "kind": "add" if expression.operator == "+" else "sub",
+                "left": _linear_expression_data(expression.left, symbols),
+                "right": _linear_expression_data(expression.right, symbols),
+            }
+        if expression.operator == "*":
+            left_literal = integer_literal(expression.left)
+            right_literal = integer_literal(expression.right)
+            if left_literal is not None:
+                return {
+                    "kind": "scale",
+                    "factor": left_literal,
+                    "value": _linear_expression_data(expression.right, symbols),
+                }
+            if right_literal is not None:
+                return {
+                    "kind": "scale",
+                    "factor": right_literal,
+                    "value": _linear_expression_data(expression.left, symbols),
+                }
+        raise UnsupportedSMTExpression(
+            f"linear VC expression operator {expression.operator!r} is unsupported"
+        )
+    raise UnsupportedSMTExpression(
+        f"linear VC expression {type(expression).__name__} is unsupported"
+    )
+
+
+def _linear_comparison_data(expression, symbols: dict[SymbolId, _Symbol]):
+    if isinstance(expression, IRV03Compare):
+        operator = expression.operator
+    elif isinstance(expression, IRBinary) and expression.operator in {
+        "<", "<=", ">", ">=", "=="
+    }:
+        operator = expression.operator
+    else:
+        raise UnsupportedSMTExpression("linear VC requires a supported comparison")
+    operators = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq"}
+    return {
+        "op": operators[operator],
+        "left": _linear_expression_data(expression.left, symbols),
+        "right": _linear_expression_data(expression.right, symbols),
+    }
+
+
+def _linear_vc_from_formula(formula, symbols: dict[SymbolId, _Symbol]):
+    from verity.verification.proof_checker import (
+        UnsupportedProofFragment,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+    from verity.types import PrimitiveType
+
+    def as_comparison(item):
+        if isinstance(item, (Predicate, V03Predicate)):
+            return _linear_comparison_data(item.expression, symbols)
+        raise UnsupportedSMTExpression("linear VC antecedent must be a comparison")
+
+    assumptions = []
+    while isinstance(formula, Implication):
+        antecedent = formula.antecedent
+        antecedent_items = (
+            antecedent.terms if isinstance(antecedent, Conjunction) else (antecedent,)
+        )
+        for item in antecedent_items:
+            if isinstance(item, BoolConstant) and item.value:
+                continue
+            assumptions.append(as_comparison(item))
+        formula = formula.consequent
+
+    if not isinstance(formula, (Predicate, V03Predicate)):
+        raise UnsupportedSMTExpression("linear VC goal must be a comparison")
+    goal = _linear_comparison_data(formula.expression, symbols)
+    variables = []
+    for symbol_id, symbol in sorted(symbols.items(), key=lambda item: item[0].value):
+        symbol_type = symbol.type
+        if isinstance(symbol_type, RefinementType):
+            symbol_type = symbol_type.base
+        if symbol_type is VerityType.INT or (
+            isinstance(symbol_type, PrimitiveType) and symbol_type.name == "Int"
+        ):
+            variables.append(f"s{symbol_id.value}")
+    vc = seal_linear_vc(variables, assumptions, goal)
+    try:
+        certificate = generate_linear_vc_certificate(vc)
+    except UnsupportedProofFragment:
+        return None
+    if certificate is None:
+        return None
+    return vc, certificate
+
+
+def _linear_formula_evidence(formula, symbols: dict[SymbolId, _Symbol]):
+    try:
+        return _linear_vc_from_formula(formula, symbols)
+    except (UnsupportedSMTExpression, TypeError, ValueError, OverflowError):
+        return None
+
+
 def _solve_condition(
     condition: VerificationCondition,
     symbols: dict[SymbolId, _Symbol],
@@ -636,6 +772,21 @@ def _solve_condition(
                     "kind": "boolean-constant",
                     "formula_sha256": formula_hash,
                 }
+            else:
+                linear_evidence = _linear_formula_evidence(condition.formula, symbols)
+                if linear_evidence is not None:
+                    formula_data, certificate = linear_evidence
+                    canonical_formula = json.dumps(
+                        formula_data, sort_keys=True, separators=(",", ":")
+                    )
+                    formula_hash = hashlib.sha256(
+                        canonical_formula.encode("utf-8")
+                    ).hexdigest()
+                    proof_object = {
+                        "kind": "linear-farkas-v1",
+                        "formula_sha256": formula_hash,
+                        "certificate": certificate,
+                    }
             return ObligationReport(
                 condition.kind,
                 "VERIFIED",
