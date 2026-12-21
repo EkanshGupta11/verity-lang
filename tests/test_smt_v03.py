@@ -1147,7 +1147,7 @@ fn size(value: List[Int]) -> Int:
             return size(rest)
 """
     )
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", (report.to_data(), report.functions[0].unsupported)
     function = report.functions[0]
     assert function.status == "VERIFIED"
     assert any(item.kind == "structural_recursion" and item.status == "VERIFIED" for item in function.obligations)
@@ -1177,6 +1177,6 @@ fn from_b(value: B) -> Int:
             return from_a(other)
 """
     )
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", (report.to_data(), [item.unsupported for item in report.functions])
     assert {item.function for item in report.functions} == {"from_a", "from_b"}
     assert all(item.status == "VERIFIED" for item in report.functions)
