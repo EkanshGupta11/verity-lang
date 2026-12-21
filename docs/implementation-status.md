@@ -178,7 +178,10 @@ readiness or a formal soundness proof.
   functions are specialized at concrete monomorphic call sites, including
   transitive generic-to-generic call chains. Recursive function proofs remain
   unsupported and return UNKNOWN. Calls inside function requires/ensures
-  clauses remain explicitly unsupported and return UNKNOWN.
+  clauses and loop invariants are supported when the verified callee has one
+  unambiguous equality determining its result; effectful calls, nested calls
+  inside a callee specification, and calls without a result-determining
+  equality remain UNKNOWN.
 - SMT datatype encoding and match WP rules cover finite ADTs, generic ADT
   instances, built-in Option/Result, and directly recursive ADT fields.
   Mutually recursive ADT groups and unsupported field theories remain
@@ -229,7 +232,10 @@ readiness or a formal soundness proof.
   outstanding, so nontrivial function-level evidence remains `UNKNOWN`.
   Translation validation between typed IR and generated Python is not
   implemented.
-- Calls inside function contracts and loop invariants, mutually recursive ADT
+- General calls inside function contracts and loop invariants remain
+  unsupported: the implemented subset requires a verified callee with one
+  unambiguous result-determining equality, and rejects effectful specification
+  calls and nested calls inside callee specifications. Mutually recursive ADT
   groups, recursive function induction, and general ownership-state theorem
   composition remain `UNKNOWN`. Scalar effectful calls can compose contracts
   only when the effect metadata matches and every parameter/result is a
@@ -303,7 +309,8 @@ adapter. ADT matching includes directly recursive fields; mutually recursive
 ADT groups and recursive function induction remain unsupported.
 `verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
 source-located counterexamples, and records solver/version/timeout/profile
-metadata. Calls in function contracts and loop invariants remain UNKNOWN.
+metadata. Calls in function contracts and loop invariants have a restricted
+result-determined subset; general specification calls remain UNKNOWN.
 Ownership validation is currently a trusted static dataflow check, not a
 separately derived SMT ownership theorem. The evidence envelope is hash-bound and now validates a restricted
 linear-arithmetic proof profile with exact Farkas certificates. However,
