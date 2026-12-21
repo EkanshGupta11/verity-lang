@@ -135,9 +135,14 @@ def build_evidence_envelope(
                     and item.get("status") == "VERIFIED"
                 ]
                 if (
-                    len(contract_obligations) == 1
+                    bool(contract_obligations)
                     and all(item is not None for item in certificates)
                 ):
+                    # A VERIFIED complete function report proves every WP
+                    # condition, including call-site preconditions. The
+                    # independent checker reconstructs the exact arithmetic
+                    # formulas from bound IR and supplies a separate
+                    # certificate for each one.
                     base_obligation = contract_obligations[0]
                     expanded = []
                     for (obligation_kind, linear_vc), certificate in zip(
@@ -490,7 +495,9 @@ def validate_evidence_envelope(
                 else:
                     linear_proof_checked = True
                     if (
-                        obligation.get("kind") in {"assertion", "function_contract"}
+                        obligation.get("kind") in {
+                            "assertion", "function_contract", "call_precondition"
+                        }
                         and value["module"]["ir"].get("schema_version") == "0.3-body"
                     ):
                         if function_expected_linear_obligations is None:
@@ -616,10 +623,22 @@ def validate_evidence_envelope(
                 kind == "assertion"
                 for kind, _formula in (function_expected_linear_obligations or ())
             )
+            and obligation_kinds.count("call_precondition")
+            == sum(
+                kind == "call_precondition"
+                for kind, _formula in (function_expected_linear_obligations or ())
+            )
             and set(obligation_kinds)
-            == {"precondition_definedness", "function_contract", *(
-                {"assertion"} if "assertion" in obligation_kinds else set()
-            )}
+            == {
+                "precondition_definedness", "function_contract",
+                *(
+                    {"assertion"} if "assertion" in obligation_kinds else set()
+                ),
+                *(
+                    {"call_precondition"}
+                    if "call_precondition" in obligation_kinds else set()
+                ),
+            }
             and all(
                 isinstance(item, dict)
                 and item.get("status") == "VERIFIED"
