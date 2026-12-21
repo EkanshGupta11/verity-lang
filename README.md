@@ -34,6 +34,7 @@ See:
 - [Advanced static semantics v0.2](docs/specification/advanced-static-semantics-v0.2.md)
 - [Ownership, borrowing, and effects model](docs/specification/ownership-effects-v0.1.md)
 - [Verification model v0.1 (restricted Z3 implementation)](docs/specification/verification-model-v0.1.md)
+- [M4 Security Verification Engine](docs/verification/m4-security-engine.md)
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
 - [Roadmap](docs/roadmap.md)
@@ -110,6 +111,18 @@ Run the restricted formal verifier:
 ```bash
 verity verify examples/arithmetic.vpy
 ```
+
+
+Run the explicit Security IR v1 analysis profile:
+
+```bash
+verity security-audit examples/security/untrusted-html.json
+```
+
+The security engine reports taint, trust-boundary, information-flow, sanitizer,
+sink, path, SQL, resource, secret and capability findings for the supplied
+Security IR. It is not yet automatically lowered from arbitrary .vpy or Python
+source; unsupported security semantics remain UNKNOWN.
 
 The initial proof profile supports only the explicitly modelled Int/Bool IR
 fragment. `VERIFIED` means all generated obligations were discharged;
