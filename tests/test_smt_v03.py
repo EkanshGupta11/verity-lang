@@ -909,3 +909,23 @@ fn caller(value: Int) -> Int:
     )
     assert positive_identity.status == "UNKNOWN"
     assert any("calls inside function" in item for item in positive_identity.unsupported)
+
+def test_v03_solver_emits_independent_linear_farkas_proof_for_contract() -> None:
+    report = _verify(
+        """module v03_linear_certificate
+
+fn nonnegative(value: Int) -> Int:
+    requires value >= 0
+    ensures result >= 0
+    return value
+"""
+    )
+    function = report.functions[0]
+    obligation = next(
+        item for item in function.obligations
+        if item.kind == "function_contract"
+    )
+    assert obligation.status == "VERIFIED"
+    assert obligation.proof_object is not None
+    assert obligation.proof_object["kind"] == "linear-farkas-v1"
+
