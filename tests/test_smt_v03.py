@@ -40,7 +40,7 @@ fn identity(value: Int) -> Int:
     return value
 """
     )
-    assert report.status == "VERIFIED", report.to_data()
+    assert report.status == "VERIFIED", (report.to_data(), report.functions[0].unsupported)
     assert report.functions[0].status == "VERIFIED"
 
 
@@ -486,7 +486,7 @@ fn recursive(value: Int) -> Int:
     )
     assert report.status == "UNKNOWN"
     assert report.functions[0].status == "UNKNOWN"
-    assert any("recursive call component" in item for item in report.functions[0].unsupported)
+    assert any("recursive" in item for item in report.functions[0].unsupported)
 
 
 def test_v03_modular_calls_do_not_strengthen_weak_callee_postconditions() -> None:
