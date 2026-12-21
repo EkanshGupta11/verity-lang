@@ -326,7 +326,7 @@ top-level branch ownership-phi reconstruction, and evidence binding. The
 verifier emits a separate ownership-state obligation when the kernel accepts
 the trace; nested path-dependent moves and broader exceptional control flow
 remain UNKNOWN. This is not yet a unified WP/SMT ownership-state theorem. The evidence envelope is hash-bound and validates exact Farkas certificates.
-For a restricted monomorphic straight-line Int profile with local bindings and assignments, the evidence producer
+For a restricted monomorphic straight-line Int profile with local bindings and assignments; assertion-containing functions remain unsupported, the evidence producer
 and reader independently reconstruct the function-contract VC from bound
 typed IR and bind the certificate to that exact formula. Other function-level
 proof profiles remain UNKNOWN. Modular calls in
