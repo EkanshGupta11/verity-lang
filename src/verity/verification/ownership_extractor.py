@@ -153,7 +153,6 @@ def extract_and_seal_ownership_trace(
     """Extract and seal a trace against the canonical serialized IR module."""
     trace = extract_function_ownership_trace(module, function_id)
     serialized = body_module_v03_to_data(module)
-    import json
     canonical = json.dumps(
         serialized, ensure_ascii=False, sort_keys=True,
         separators=(",", ":"), allow_nan=False,
