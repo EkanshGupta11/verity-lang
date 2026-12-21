@@ -1396,7 +1396,7 @@ fn upgrade(value: Untrusted[String]) -> Trusted[String, SessionState]:
 """
     )
     assert not forged_trust.ok
-    assert any(item.code in {"V1005", "V1006"} for item in forged_trust.diagnostics)
+    assert any(item.code == "V1010" for item in forged_trust.diagnostics)
 
     forged_sanitizer = _analyze(
         """module security_types
@@ -1406,4 +1406,4 @@ fn forge(value: String) -> Sanitized[String, HtmlText]:
 """
     )
     assert not forged_sanitizer.ok
-    assert any(item.code in {"V1005", "V1006"} for item in forged_sanitizer.diagnostics)
+    assert any(item.code == "V1010" for item in forged_sanitizer.diagnostics)
