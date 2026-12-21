@@ -671,7 +671,9 @@ def _linear_expression_data(expression, symbols: dict[SymbolId, _Symbol]):
 
 
 def _linear_comparison_data(expression, symbols: dict[SymbolId, _Symbol]):
-    if isinstance(expression, IRV03Compare):
+    if isinstance(expression, IRV03Compare) and expression.operator in {
+        "<", "<=", ">", ">=", "=="
+    }:
         operator = expression.operator
     elif isinstance(expression, IRBinary) and expression.operator in {
         "<", "<=", ">", ">=", "=="
