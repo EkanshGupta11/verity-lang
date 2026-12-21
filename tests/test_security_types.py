@@ -8,7 +8,6 @@ from verity.security_types import (
 )
 from verity.types import AppliedType, PrimitiveType
 
-
 STRING = PrimitiveType("String")
 HTML = AppliedType("HtmlText", ())
 URL = AppliedType("UrlComponent", ())
