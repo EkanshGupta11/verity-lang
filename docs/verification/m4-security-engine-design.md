@@ -1,6 +1,6 @@
 # M4 Security Verification Engine — Design v0.1
 
-Status: design only. M4 implementation is gated on M3 soundness, AI tooling, and systems/FFI boundary semantics.
+Status: Security IR v1 restricted implementation exists. The engine is implemented behind an explicit JSON IR boundary; frontend lowering, first-class security types, interprocedural summaries and broader runtime/FFI semantics remain gated follow-up integration work. See m4-security-engine.md for the implemented profile and its fail-closed boundaries.
 
 ## Goal
 
