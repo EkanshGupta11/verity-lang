@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from verity.frontend.semantic import VerityType
 from verity.ir_v03_body import (
     IRV03Binary,
     IRV03BodyModule,
@@ -27,7 +28,9 @@ class UnsupportedIRLinearVC(ValueError):
 
 
 def _is_int_type(value: TypeExpr) -> bool:
-    return isinstance(value, PrimitiveType) and value.name == "Int"
+    return value is VerityType.INT or (
+        isinstance(value, PrimitiveType) and value.name == "Int"
+    )
 
 
 def _linear_expression(
@@ -152,6 +155,8 @@ def reconstruct_linear_vc_from_ir(
     return_value = body.body[0].value
     if not _is_int_type(getattr(return_value, "type", None)):
         raise UnsupportedIRLinearVC("return expression must have type Int")
+    if result_symbol in _expression_symbols(return_value):
+        raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
 
     for requirement in body.requires:
         if result_symbol in _expression_symbols(requirement):
