@@ -1,7 +1,8 @@
 # Modular Pure-Call Verification — M3 Design
 
 Status: partially implemented. The restricted modular-call rules below are
-implemented and tested for supported v0.3 call sites. Unsupported contexts,
+implemented and tested for supported v0.3 call sites, including nested calls
+inside callee preconditions and postconditions. Unsupported contexts,
 recursive components, and incomplete callee proofs remain `UNKNOWN`.
 
 ## Scope of the first call profile
