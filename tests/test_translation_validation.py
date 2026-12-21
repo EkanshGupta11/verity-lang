@@ -215,7 +215,7 @@ def test_translation_validator_rejects_tampered_conditional_branch():
     )
     generated = generate_python_v03(module)
     tampered = generated.code.replace(
-        "if __verity_symbol_0.get() >= 0:",
+        "if (__verity_symbol_0.get() >= 0):",
         "if True:",
         1,
     )
