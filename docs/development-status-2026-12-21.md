@@ -7,7 +7,7 @@
 > dataflow validation. M3 now has an independent exact Farkas checker, a
 > bounded Fourier-Motzkin certificate generator, a canonical integer-linear
 > VC profile, solver emission for a supported v0.3 subset, and evidence-reader
-> validation of those proof objects. CI passes 552 tests on Python 3.11, 3.12,
+> validation of those proof objects. CI passes 563 tests on Python 3.11, 3.12,
 > and 3.13. M3 remains **in progress**: general calls in contracts/invariants
 > beyond the result-determined subset, SMT ownership-state theorems, recursive
 > functions/mutually recursive ADTs,
@@ -33,7 +33,7 @@ Implemented:
 Still unsupported:
 - specification calls without one unambiguous equality determining the
   callee's result;
-- effectful specification calls and nested calls inside a callee's own
+- effectful specification calls and unresolved nested calls inside a callee's
   specification;
 - recursive function induction and mutually recursive proof components.
 
@@ -68,7 +68,26 @@ Still unsupported:
 - independent reconstruction of WP conditions from bound IR;
 - proof-producing support for all supported calls, ADTs, and ownership rules.
 
-## 3. AI-agent tooling
+## 3. Ownership-state proof semantics
+
+Implemented prototype:
+- a standalone transition kernel for live/moved owners and shared/exclusive
+  borrows;
+- move, assignment/reinitialization, borrow, release, and return checks;
+- branch move-state joins with checked ownership-phi summaries;
+- loop back-edge borrow-state restoration;
+- canonical hash sealing bound to an IR digest and function identity.
+
+Still incomplete:
+- an extractor that reconstructs the transition trace from validated v0.3 IR;
+- evidence-envelope integration and independent trace-to-IR validation;
+- composition of ownership-state predicates with WP and SMT obligations.
+
+The kernel validates abstract traces, not whole functions. The existing
+IR ownership dataflow validator remains the active source-level ownership
+check; no function-level ownership theorem is claimed yet.
+
+## 4. AI-agent tooling
 
 Implemented in this session:
 - `verity capabilities` JSON/text command with a versioned, machine-readable
@@ -86,7 +105,7 @@ The manifest design is documented in
 `docs/tooling/project-manifest-v0.1.md`. Capability output is the current
 source of truth for implemented command support.
 
-## 4. Python AI/ML and cybersecurity interoperability
+## 5. Python AI/ML and cybersecurity interoperability
 
 Design requirements are documented in
 `docs/interop/python-ecosystem-v0.1.md`.
@@ -96,7 +115,7 @@ ABI, or security-specific Python interop has been implemented in this session.
 Generated Python and external Python packages remain outside Verity's formal
 verification claims.
 
-## 5. Native hosted compiler and ABI/FFI
+## 6. Native hosted compiler and ABI/FFI
 
 Architecture requirements are documented in
 `docs/architecture/native-hosted-and-freestanding-v0.1.md`.
@@ -105,13 +124,13 @@ No native backend, C ABI implementation, object emitter, linker integration,
 or native executable target has been implemented. The current executable
 backend remains generated Python.
 
-## 6. Freestanding and OS foundations
+## 7. Freestanding and OS foundations
 
 The native/freestanding architecture document defines the staged target
 sequence and emulator gates. There is currently no freestanding runtime,
 bare-metal target, QEMU test, MMIO/DMA API, interrupt model, or kernel support.
 
-## 7. M4 security verification
+## 8. M4 security verification
 
 The M4 design is documented in
 `docs/verification/m4-security-engine-design.md`. It covers taint, trust
