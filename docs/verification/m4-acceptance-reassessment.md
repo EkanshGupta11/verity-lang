@@ -1,61 +1,109 @@
-# M4 Security Engine — Acceptance Reassessment
+# M4 Security Verification Engine — Acceptance Reassessment
 
 Date: 2026-12-21
 
 Status: **M4 ACCEPTED — RESTRICTED SECURITY IR AND BOUNDED SOURCE FRONTEND CLOSED**
 
-The M4 engine now has an executable, fail-closed Security IR v1 profile, invariant source-level security types, a bounded .vpy lowering frontend with explicit security intrinsics and CFG construction, narrowly verified interprocedural sanitizer/validator/declassification wrappers, a Python API, stable hash-bound JSON reports, a CLI command, policy-root semantics and adversarial regression tests. This closes the advertised restricted M4 profile. It does not claim that arbitrary .vpy, generated Python, native code or third-party dependencies have been security-verified.
+M4 now has an executable, fail-closed Security IR v1 engine; invariant
+source-level security types; bounded .vpy lowering with explicit security
+intrinsics and structured if/while CFGs; narrowly verified interprocedural
+wrappers; source/IR hash-bound reports; policy roots; CLI/API tooling; and
+adversarial regression tests.
+
+Acceptance applies to the explicitly documented profile below. It is not a
+claim that arbitrary Verity, Python, native code or dependencies are secure.
 
 ## Feature acceptance
 
-| Required feature | Implemented profile | Boundary |
+| Required feature | Accepted restricted implementation | Explicit boundary |
 |---|---|---|
-| Taint analysis | Untrusted sources; assignment/transform propagation; CFG joins | Interprocedural summaries, heap aliasing, closures, dynamic dispatch and arbitrary Python remain UNKNOWN/not lowered |
-| Trust-boundary types | Invariant Untrusted[T] and Trusted[T, Domain] source types; exact trusted source origin/domain policy; predicate-bound validators | Trust upgrades require policy-bound validator evidence; dynamic trust domains remain unsupported |
-| Information flow | Separate secret labels; direct data flow and explicit CFG condition-edge control dependencies lowered from supported if/while; public/network sink checks | Conservative control-label joins may overtaint; exceptions, callbacks, concurrency and proof-producing declassification are not modeled |
-| Sanitizer verification | Closed built-in sanitizer identities for HTML text, URL component and shell argument contexts; structurally verified one-parameter wrappers | Arbitrary sanitizer implementations, multi-parameter wrappers and complex helper bodies remain unsupported |
-| Sink analysis | HTML, URL, shell, SQL, path, exec, public and network sinks | Only explicit Security IR sink operations are analyzed |
-| Path safety | Source and IR checks require policy-bound containment validator, directory capability/action, canonical relative path metadata; rejects traversal | Dynamic filesystem resolution, symlinks, races, platform-specific paths and ambient filesystem semantics remain unsupported |
-| SQL safety | Requires API name registered in trusted parameterized_apis policy root | Frontend lowering must prove the registered API really binds parameters; raw SQL APIs remain unsafe |
-| Resource analysis | CFG open/use/close state, branch joins, loop fixpoints, use-after-close, double-close and exit leaks; Capability[Resource] type | Aliasing, exception unwinding, RAII/destructors, async cancellation and concurrent ownership remain unsupported |
-| Secret handling | Secret categories propagate separately from taint; policy-gated declassification; public and unapproved network leak findings | Cryptographic erasure, side channels and host memory disclosure are not modeled |
-| Permission models | Capability[Resource] type plus explicit capability grants and action checks; capability intersection at CFG joins | Dynamic principals, delegation, revocation, OS ACLs and distributed authorization are not modeled |
+| Taint analysis | Untrusted-by-default parameters, sources, assignment/transform propagation, CFG joins and loop fixpoints | Imports, heap aliasing, callbacks, dynamic dispatch and arbitrary Python are unsupported |
+| Trust-boundary types | Invariant `Untrusted[T]` and `Trusted[T, Domain]`; policy-bound source origins and validators | No implicit trust upgrade; trusted source annotations require exact policy binding |
+| Information flow | Separate secret labels; direct and CFG condition-edge implicit-flow tracking; public/network sink checks | Conservative control joins can overtaint; exceptions, concurrency and side channels are not modeled |
+| Sanitizer verification | Closed HTML, URL and shell sanitizer primitives; source-level type checking; transparent one-parameter wrapper summaries | Arbitrary sanitizer bodies and multi-parameter wrappers are unsupported |
+| Sink analysis | HTML, URL, shell, exec, SQL, path, public and network sinks | Only explicit supported sink intrinsics/IR operations are analyzed |
+| Path safety | Policy-bound containment validator, directory capability/action, canonical relative path checks; POSIX, Windows-drive and UNC traversal rejection | Symlink races, dynamic filesystem resolution and OS-specific ACL semantics are unsupported |
+| SQL safety | Tainted SQL requires an API registered in the parameterized_apis policy root | Registration is a trusted policy assertion; arbitrary database-driver implementations are not independently inspected |
+| Resource analysis | CFG open/use/close state, branch joins, loops, use-after-close, double-close and exit leak detection | Aliasing, exception unwinding, RAII, async cancellation and concurrency are unsupported |
+| Secret handling | Secret categories propagate separately; policy-gated declassification; public/network leak findings | Cryptographic erasure, memory disclosure and side-channel analysis are unsupported |
+| Permission models | Invariant `Capability[Resource]`, explicit grants/authorization and capability intersection at CFG joins | Dynamic principals, delegation, revocation, OS ACLs and distributed authorization are unsupported |
+
+## Source-language interface
+
+Security type constructors are recognized by the frontend:
+
+- `Untrusted[T]`
+- `Trusted[T, Domain]`
+- `Sanitized[T, Context]`
+- `Secret[T, Category]`
+- `Capability[Resource]`
+
+Built-in label types include `HtmlText`, `UrlComponent`,
+`ShellArgument`, `Credential`, `PersonalData`, `SessionState`,
+`FilesystemPath` and `ValidatedInput`.
+
+Ordinary assignment and return checking is invariant. A source annotation
+cannot forge a trust or sanitizer transition. Sanitizer and sink intrinsics
+are type checked; secret values cannot flow directly to public/network sinks.
+
+The source audit command is:
+
+```bash
+verity security-audit examples/security/web_input.vpy --source
+verity security-audit examples/security/web_input.vpy --source --policy examples/security/policy.json
+```
+
+Supported source intrinsics include `html_escape`, `url_encode`,
+`shell_arg`, `validate_input`, `validate_path`, `declassify`,
+typed sink calls, resource open/use/close and capability grant/authorization.
+The source frontend lowers `if` and `while` to Security IR CFGs, tracks
+implicit flow through branch conditions, and handles loops using the bounded
+dataflow fixpoint. Same-module summaries are accepted only for transparent
+one-parameter wrappers around trusted primitives whose declared source and
+result security types match the exact transition.
+
+Unknown calls, imports, match lowering, sanitized parameters without
+call-site provenance, capability parameters without explicit grants and
+unsupported constructs yield `UNKNOWN`.
 
 ## Tooling and evidence
 
-- API: `verity.security.analyze_security_ir`
-- CLI: `verity security-audit <security-ir.json>`
-- Output schema: `verity-security-report/1.0`
-- Statuses: `ANALYZED`, `FAILED`, `UNKNOWN`. ANALYZED is not a universal secure verdict.
-- Invalid schema, unsupported operations and bounded dataflow non-convergence
-  do not produce a clean report.
-- Policy roots are explicit inputs: trusted_sources, trusted_validators,
-  parameterized_apis and declassifications.
-- Example: `examples/security/untrusted-html.json`.
-- Adversarial tests cover propagation, sanitizer context, forged validators,
-  unbound trust assumptions, direct and control-flow secret leakage,
-  declassification, SQL, path traversal/authorization, resource misuse/leaks,
-  capability branch joins and malformed IR.
+- Python API: `verity.security.analyze_security_ir`
+- Source API: `verity.security_lowering.analyze_source_security`
+- CLI: `verity security-audit <file> [--source] [--policy policy.json]`
+- Report schema: `verity-security-report/1.0`
+- Statuses: `ANALYZED`, `FAILED`, `UNKNOWN`
+- Reports include SHA-256 bindings for the exact source text (source mode)
+  and canonical lowered Security IR. These hashes bind artifacts; they are
+  not formal proof certificates or a canonical typed-IR proof.
+- Policy roots: `trusted_sources`, `trusted_validators`,
+  `parameterized_apis`, `declassifications`.
+- Examples: `examples/security/web_input.vpy`,
+  `examples/security/policy.json`, and
+  `examples/security/untrusted-html.json`.
 
-## Source-level integration delivered\n\nThe frontend now recognizes invariant security generic types and rejects ordinary assignment/return flows that would forge trust, sanitizer context, secret erasure or capability widening. A bounded `security-audit --source` lowering path maps explicit parameter labels and a closed set of security intrinsics into Security IR. Tests cover taint-to-sink flow, contextual sanitization, registered SQL APIs, path validation and capabilities, secret leaks, resource lifecycles, forged sanitized annotations, unknown calls and unsupported control flow. This closes the first source-integration slice, not arbitrary source analysis.\n\n## Remaining integration gates
+Adversarial regression coverage includes forged sanitizer/validator identities,
+unbound trust assumptions, direct and implicit-flow leaks, SQL API registration,
+path traversal and authorization, resource misuse/leaks, capability branch
+joins, unsupported call summaries, malformed IR and policy-root tampering.
 
-M4 is not fully integrated into the Verity language until all of the following
-are completed:
+## Post-M4 expansion backlog
 
-1. Carry security labels as dedicated fields in canonical typed IR v0.3, rather than relying only on generic wrapper types.
-2. Lower source-level external inputs, deserialization, validators, sanitizer
-   calls, SQL APIs, filesystem operations, resources, secrets and capabilities
-   into Security IR automatically.
-3. Bind Security IR to the canonical typed IR hash and source map; prevent
-   callers from asserting trusted sanitizer/API identities outside the
-   verified lowering boundary.
-4. Add interprocedural summaries and independently checked contracts for
-   sources, sinks, sanitizer effects, secret flows, capability requirements
-   and resource ownership transitions.
-5. Model exceptional exits, callbacks, aliasing and hosted Python/native FFI
-   boundaries conservatively.
-6. Add project-level security diagnostics and agent-facing explain/fix output.
+These are outside the accepted M4 profile and must remain unsupported/UNKNOWN
+until implemented and independently tested:
 
-Until those gates close, the engine must only claim analysis of the supplied
-Security IR profile. No clean result may be promoted to a proof that arbitrary
-source code is secure.
+1. Carry security labels as dedicated fields in canonical typed IR v0.3 and
+   bind the analysis to the canonical typed-IR hash and source map.
+2. Broaden source lowering to match statements, deserialization, project-wide
+   imports, full database/filesystem APIs and general interprocedural call graphs.
+3. Independently checked contracts for arbitrary user-defined sanitizer
+   implementations, sources, sinks, secret flows, capabilities and resource
+   ownership transitions.
+4. Model exceptional exits, callbacks, aliasing, concurrency and hosted
+   Python/native FFI boundaries.
+5. Add project-level security diagnostics, SARIF output and agent-facing
+   remediation tooling.
+
+A clean result is valid only for the supported source/IR profile. It is not a
+proof that arbitrary source code, generated Python, native code or dependencies
+are secure.
