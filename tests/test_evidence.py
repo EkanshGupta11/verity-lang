@@ -384,12 +384,12 @@ def test_evidence_reader_rejects_valid_certificate_for_wrong_ir_condition() -> N
 
 def test_evidence_reconstructs_linear_vc_through_immutable_local_binding() -> None:
     source = (
-        "module independent_linear_local\\n\\n"
-        "fn increment(value: Int) -> Int:\\n"
-        "    requires value >= 0\\n"
-        "    ensures result >= 1\\n"
-        "    let adjusted: Int = value + 1\\n"
-        "    return adjusted\\n"
+        "module independent_linear_local\n\n"
+        "fn increment(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 1\n"
+        "    let adjusted: Int = value + 1\n"
+        "    return adjusted\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
@@ -399,13 +399,13 @@ def test_evidence_reconstructs_linear_vc_through_immutable_local_binding() -> No
 
 def test_evidence_reconstructs_linear_vc_through_mutable_assignment() -> None:
     source = (
-        "module independent_linear_assignment\\n\\n"
-        "fn increment(value: Int) -> Int:\\n"
-        "    requires value >= 0\\n"
-        "    ensures result >= 1\\n"
-        "    var current: Int = value\\n"
-        "    current = current + 1\\n"
-        "    return current\\n"
+        "module independent_linear_assignment\n\n"
+        "fn increment(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 1\n"
+        "    var current: Int = value\n"
+        "    current = current + 1\n"
+        "    return current\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
