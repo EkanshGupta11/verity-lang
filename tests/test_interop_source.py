@@ -103,7 +103,9 @@ def test_python_import_environment_rejects_undeclared_external_function(
     )
     result = environment.analyze(root)
     assert any(item.code == "V1071" for item in result.diagnostics)
-    with pytest.raises(Exception, match="not declared"):
+    from verity.interop import InteropError
+
+    with pytest.raises(InteropError, match="not declared"):
         environment.call("ext.subtract", 22, 20)
 
 
