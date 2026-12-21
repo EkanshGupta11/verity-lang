@@ -135,19 +135,13 @@ def build_evidence_envelope(
                     and item.get("status") == "VERIFIED"
                 ]
                 if (
-                    len(contract_obligations) == len(linear_obligations)
+                    len(contract_obligations) == 1
                     and all(item is not None for item in certificates)
                 ):
+                    base_obligation = contract_obligations[0]
                     expanded = []
-                    for (
-                        (obligation_kind, linear_vc),
-                        certificate,
-                        base_obligation,
-                    ) in zip(
-                        linear_obligations,
-                        certificates,
-                        contract_obligations,
-                        strict=True,
+                    for (obligation_kind, linear_vc), certificate in zip(
+                        linear_obligations, certificates, strict=True
                     ):
                         formula_hash = hashlib.sha256(
                             _canonical_json(linear_vc).encode("utf-8")
