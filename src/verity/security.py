@@ -257,7 +257,9 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                                      "directory capability does not authorize the requested path action", name,
                                      {"capability": cap, "action": action})
                             normalized = posixpath.normpath(path)
-                            if (path.startswith("/") or "\\" in path or "\\x00" in path\n                                    or (len(path) >= 2 and path[1] == ":")\n                                    or normalized == ".." or normalized.startswith("../")):
+                            if (path.startswith("/") or "\\" in path or "\x00" in path
+                                    or (len(path) >= 2 and path[1] == ":")
+                                    or normalized == ".." or normalized.startswith("../")):
                                 emit("SEC-PATH-TRAVERSAL", bid, iid, "path escapes directory capability", name,
                                      {"path": path, "normalized": normalized})
                     if kind == "public" and effective_secrets:
