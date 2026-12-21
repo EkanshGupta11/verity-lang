@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import ast
+import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -304,3 +307,116 @@ def test_repository_advanced_m2_example_compiles_and_runs() -> None:
     exec(compile(generated.code, "advanced_types.py", "exec"), namespace)  # noqa: S102
     assert namespace["use"]() == 7
     assert namespace["network_wrapper"]() == 1
+
+
+
+def test_compiles_and_executes_manifest_backed_python_foreign_call(
+    tmp_path, monkeypatch
+) -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.interop_source import PythonImportEnvironment
+    from verity.ir_v03_body import (
+        deserialize_body_module_v03,
+        serialize_body_module_v03,
+    )
+
+    python_module = types.ModuleType("typed_ir_python_fixture")
+    python_module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "typed_ir_python_fixture", python_module)
+
+    manifest_path = tmp_path / "typed_ir_python_fixture.verity.json"
+    manifest_path.write_text(json.dumps({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "typed_ir_python_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "add",
+            "parameters": [
+                {"name": "left", "type": "Int"},
+                {"name": "right", "type": "Int"},
+            ],
+            "returns": "Int",
+            "effect": "pure",
+        }],
+    }), encoding="utf-8")
+    root = parse_ast(
+        """module typed_interop
+import typed_ir_python_fixture as ext
+
+fn calculate() -> Int:
+    return ext.add(20, 22)
+"""
+    )
+    environment = PythonImportEnvironment.resolve(
+        root, {"ext": manifest_path}, check_dependencies=False
+    )
+
+    typed_ir = environment.lower(root)
+    external_headers = [
+        item for item in typed_ir.declarations.functions
+        if item.external_alias is not None
+    ]
+    assert len(external_headers) == 1
+    assert external_headers[0].external_alias == "ext"
+    assert external_headers[0].external_module == "typed_ir_python_fixture"
+    assert external_headers[0].external_name == "add"
+    assert external_headers[0].external_trust == "unverified_dependency"
+    assert deserialize_body_module_v03(serialize_body_module_v03(typed_ir)) == typed_ir
+
+    generated = environment.generate(root)
+    assert generated.manifest["verification_status"] == "UNVERIFIED"
+    assert generated.manifest["external_contracts"] == [{
+        "function_id": external_headers[0].function_id.value,
+        "alias": "ext",
+        "module": "typed_ir_python_fixture",
+        "function": "add",
+        "trust": "unverified_dependency",
+        "parameter_types": ["Int", "Int"],
+        "result_type": "Int",
+        "effects": [],
+        "verification_status": "UNVERIFIED",
+    }]
+    namespace = environment.execution_globals()
+    exec(compile(generated.code, "<verity-generated>", "exec"), namespace)  # noqa: S102
+    assert namespace["calculate"]() == 42
+
+
+def test_lowering_rejects_foreign_boundary_types_not_supported_by_typed_ir(
+    tmp_path, monkeypatch
+) -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.interop_source import PythonImportEnvironment
+    from verity.ir_v03_lowering import IRV03LoweringError
+
+    python_module = types.ModuleType("typed_ir_float_fixture")
+    python_module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "typed_ir_float_fixture", python_module)
+    manifest_path = tmp_path / "typed_ir_float_fixture.verity.json"
+    manifest_path.write_text(json.dumps({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "typed_ir_float_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Float"}],
+            "returns": "Float",
+            "effect": "pure",
+        }],
+    }), encoding="utf-8")
+    root = parse_ast(
+        """module typed_interop_float
+import typed_ir_float_fixture as ext
+
+fn calculate(value: Int) -> Int:
+    return value
+"""
+    )
+    environment = PythonImportEnvironment.resolve(
+        root, {"ext": manifest_path}, check_dependencies=False
+    )
+    with pytest.raises(IRV03LoweringError, match="currently supported"):
+        environment.lower(root)
