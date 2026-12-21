@@ -135,7 +135,7 @@ complete. The sequencing requirement is documented in
 
 **Priority: Very High**
 
-**Status: runtime/manifest foundation and source-level import/type-check/runtime-dispatch slice implemented; executable-IR integration and full object semantics remain in progress (2026-12-22).**
+**Status: runtime/manifest foundation, source-level typed imports, and scalar typed-IR/codegen integration implemented; broader FFI semantics remain in progress (2026-12-22).**
 
 ### Implemented foundation
 
