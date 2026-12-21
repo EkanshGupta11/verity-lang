@@ -161,13 +161,20 @@ def build_evidence_envelope(
                             "certificate": certificate,
                         }
                         expanded.append(proof_obligation)
-                    obligations = [
-                        proof_obligation
-                        for item in obligations
-                        for proof_obligation in (
-                            expanded if item is base_obligation else [item]
-                        )
-                    ]
+                    # WP emits one contract condition per call-site
+                    # requirement and postcondition. Replace every such
+                    # solver-side placeholder; leaving even one unbound
+                    # placeholder would make the envelope incomplete.
+                    replaced = False
+                    rewritten_obligations = []
+                    for item in obligations:
+                        if item in contract_obligations:
+                            if not replaced:
+                                rewritten_obligations.extend(expanded)
+                                replaced = True
+                        else:
+                            rewritten_obligations.append(item)
+                    obligations = rewritten_obligations
         functions.append(
             {
                 "function_id": function_id,
