@@ -602,15 +602,15 @@ def test_independent_linear_reconstruction_inlines_acyclic_pure_int_calls() -> N
 
 def test_evidence_reconstructs_pure_call_with_additional_callee_postconditions() -> None:
     source = (
-        "module modular_multiple_guarantees\\n\\n"
-        "fn identity(value: Int) -> Int:\\n"
-        "    ensures result == value\\n"
-        "    ensures result >= value\\n"
-        "    return value\\n\\n"
-        "fn caller(value: Int) -> Int:\\n"
-        "    ensures result == identity(value)\\n"
-        "    let copied: Int = identity(value)\\n"
-        "    return copied\\n"
+        "module modular_multiple_guarantees\n\n"
+        "fn identity(value: Int) -> Int:\n"
+        "    ensures result == value\n"
+        "    ensures result >= value\n"
+        "    return value\n\n"
+        "fn caller(value: Int) -> Int:\n"
+        "    ensures result == identity(value)\n"
+        "    let copied: Int = identity(value)\n"
+        "    return copied\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
