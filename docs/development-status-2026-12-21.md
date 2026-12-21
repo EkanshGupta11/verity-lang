@@ -141,6 +141,30 @@ M4 implementation has not started. It remains gated on M3 proof composition
 and evidence, stable AI-agent interfaces, and explicit Python/native trust
 boundaries. No security guarantee should be inferred from this design.
 
+## M3 roadmap checkpoint
+
+The implementation is proceeding in the requested order:
+
+1. **Independent proof checker and arithmetic certificates:** restricted
+   integer-linear VC reconstruction, exact Farkas checking, certificate
+   generation, solver emission, and evidence-reader checking are implemented.
+   General arithmetic and independent WP-from-IR reconstruction remain open.
+2. **Sound modular verification:** executable calls and a result-determined
+   subset of calls in contracts/invariants are implemented and tested.
+   Unresolved specification calls and recursive call components remain
+   conservative UNKNOWN cases.
+3. **Ownership-state proof semantics:** the independent transition kernel is
+   implemented as a prototype. IR trace extraction, evidence binding, and
+   WP/SMT composition remain open.
+4. **Recursive functions and mutually recursive ADTs:** not implemented;
+   direct recursive ADT fields are supported, but mutual recursion and
+   recursive function induction remain UNKNOWN.
+5. **Generated-Python translation validation:** not implemented.
+6. **Adversarial soundness testing and agent-facing tooling:** focused
+   adversarial regressions and the capability-report command exist; the
+   comprehensive soundness suite and full agent workflow remain incomplete.
+7. **M3 acceptance reassessment:** not performed; M3 remains open.
+
 ## CI and quality gate
 
 The current main commit passes the full CI matrix on Python 3.11, 3.12, and
