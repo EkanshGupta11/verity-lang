@@ -70,3 +70,53 @@ def test_independent_checker_rejects_unknown_fields() -> None:
 def test_independent_checker_does_not_accept_a_solver_claim_as_a_proof() -> None:
     with pytest.raises(ValueError, match="fields"):
         check_farkas_certificate({"solver_status": "unsat"})
+
+def test_sealed_farkas_certificate_is_canonical_and_checkable() -> None:
+    from verity.verification.proof_checker import (
+        check_sealed_farkas_certificate,
+        seal_farkas_certificate,
+    )
+
+    certificate = _contradiction_certificate()
+    record = seal_farkas_certificate(certificate)
+    assert check_sealed_farkas_certificate(record) is True
+    assert record["certificate_sha256"] == seal_farkas_certificate(
+        dict(reversed(list(certificate.items())))
+    )["certificate_sha256"]
+
+
+def test_sealed_farkas_certificate_rejects_tampered_certificate() -> None:
+    from verity.verification.proof_checker import (
+        check_sealed_farkas_certificate,
+        seal_farkas_certificate,
+    )
+
+    record = seal_farkas_certificate(_contradiction_certificate())
+    record["certificate"]["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="digest mismatch"):
+        check_sealed_farkas_certificate(record)
+
+
+def test_sealed_farkas_certificate_rejects_malformed_digest() -> None:
+    from verity.verification.proof_checker import (
+        check_sealed_farkas_certificate,
+        seal_farkas_certificate,
+    )
+
+    record = seal_farkas_certificate(_contradiction_certificate())
+    record["certificate_sha256"] = "g" * 64
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        check_sealed_farkas_certificate(record)
+
+
+def test_sealed_farkas_certificate_rejects_unknown_record_fields() -> None:
+    from verity.verification.proof_checker import (
+        check_sealed_farkas_certificate,
+        seal_farkas_certificate,
+    )
+
+    record = seal_farkas_certificate(_contradiction_certificate())
+    record["solver_status"] = "unsat"
+    with pytest.raises(ValueError, match="fields"):
+        check_sealed_farkas_certificate(record)
+
