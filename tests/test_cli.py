@@ -323,3 +323,65 @@ def test_validate_python_command_reports_supported_translation_profile(
     assert payload["tool"] == "verity validate-python"
     assert payload["status"] == "CHECKED"
     assert payload["checked_functions"] == ["increment"]
+
+
+
+def test_analyze_command_accepts_declared_python_import_manifest(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    import types
+
+    module = types.ModuleType("cli_python_fixture")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "cli_python_fixture", module)
+    source = tmp_path / "interop.vpy"
+    source.write_text(
+        """module sample
+import cli_python_fixture as py
+
+fn calculate() -> Int:
+    return py.add(20, 22)
+""",
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "cli_python_fixture.verity.json"
+    manifest.write_text(json.dumps({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "cli_python_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "add",
+            "parameters": [
+                {"name": "left", "type": "Int"},
+                {"name": "right", "type": "Int"},
+            ],
+            "returns": "Int",
+            "effect": "pure",
+        }],
+    }), encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["verity", "analyze", str(source), "--interop-manifest", f"py={manifest}"],
+    )
+
+    assert main() == 0
+    assert "ANALYSIS OK" in capsys.readouterr().out
+
+
+def test_analyze_command_rejects_malformed_interop_manifest_binding(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "interop.vpy"
+    source.write_text(
+        "module sample\nimport cli_python_fixture as py\n\n"
+        "fn calculate() -> Int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv",
+        ["verity", "analyze", str(source), "--interop-manifest", "missing-separator"],
+    )
+    assert main() == 1
+    assert "ALIAS=PATH" in capsys.readouterr().err
