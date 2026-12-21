@@ -53,7 +53,10 @@ fn save(filename: Untrusted[String]) -> Untrusted[String]:
     path_sink(checked, "avatar.png", "uploads", "beneath_uploads", "write")
     return filename
 """
-    policy = {"trusted_validators": {"beneath_uploads": "beneath:uploads"}}
+    policy = {
+        "trusted_validators": {"beneath_uploads": "beneath:uploads"},
+        "capability_grants": {"uploads": ["write"]},
+    }
     report = analyze_source_security(parse_ast(source), policy)
     assert report.status == "ANALYZED", report.unsupported
     assert not report.findings
@@ -206,6 +209,9 @@ fn save(raw: Untrusted[String]) -> Untrusted[String]:
     path_sink(checked, "avatar.png", "uploads", "beneath_uploads", "read")
     return raw
 """
-    policy = {"trusted_validators": {"beneath_uploads": "beneath:uploads"}}
+    policy = {
+        "trusted_validators": {"beneath_uploads": "beneath:uploads"},
+        "capability_grants": {"uploads": ["read"]},
+    }
     report = analyze_source_security(parse_ast(source), policy)
     assert report.status == "ANALYZED", report.unsupported
