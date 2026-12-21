@@ -1392,3 +1392,55 @@ def test_structural_recursion_rejects_unhandled_expression_nodes() -> None:
     )
 
     assert any("unsupported expression" in reason for reason in reasons)
+
+
+def test_v03_verifies_position_preserving_multi_parameter_structural_recursion() -> None:
+    report = _verify(
+        """module v03_multi_parameter_structural_recursion
+
+type List = Nil | Cons(head: Int, tail: List)
+
+fn paired(left: List, right: List) -> Int:
+    ensures result >= 0
+    match left:
+        case Nil:
+            return 0
+        case Cons(left_head, left_tail):
+            match right:
+                case Nil:
+                    return 0
+                case Cons(right_head, right_tail):
+                    return paired(left_tail, right_tail)
+"""
+    )
+    assert report.status == "VERIFIED", (report.to_data(), report.functions[0].unsupported)
+    assert any(
+        item.kind == "structural_recursion" and item.status == "VERIFIED"
+        for item in report.functions[0].obligations
+    )
+
+
+def test_v03_rejects_crossed_multi_parameter_structural_descent() -> None:
+    report = _verify(
+        """module v03_crossed_multi_parameter_structural_recursion
+
+type List = Nil | Cons(head: Int, tail: List)
+
+fn paired(left: List, right: List) -> Int:
+    ensures result >= 0
+    match left:
+        case Nil:
+            return 0
+        case Cons(left_head, left_tail):
+            match right:
+                case Nil:
+                    return 0
+                case Cons(right_head, right_tail):
+                    return paired(right_tail, left_tail)
+"""
+    )
+    assert report.status == "UNKNOWN"
+    assert any(
+        "corresponding structural parameter" in reason
+        for reason in report.functions[0].unsupported
+    )
