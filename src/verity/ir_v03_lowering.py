@@ -862,6 +862,7 @@ def lower_ast_v03(
     external_headers: list[IRFunctionHeaderV03] = []
     external_by_source_name: dict[str, IRFunctionHeaderV03] = {}
     external_id = len(headers)
+    reserved_function_names = {item.name for item in headers}
     boundary_types = {"Int": INT, "Bool": BOOL, "String": STRING}
     for alias in sorted(external_modules):
         manifest = external_modules[alias]
@@ -901,9 +902,13 @@ def lower_ast_v03(
                 "state": frozenset({"State"}),
                 "unknown": frozenset({"IO", "State", "Unsafe"}),
             }[contract.effect]
+            internal_name = f"__verity_external_{external_id}"
+            while internal_name in reserved_function_names:
+                internal_name += "_"
+            reserved_function_names.add(internal_name)
             header = IRFunctionHeaderV03(
                 FunctionId(external_id),
-                f"__verity_external_{external_id}",
+                internal_name,
                 (),
                 parameter_types,
                 result_type,
