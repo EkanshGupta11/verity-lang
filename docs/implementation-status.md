@@ -312,8 +312,10 @@ definedness-aware weakest preconditions, composes verified callee contracts in
 executable expressions, specializes concrete generic call chains, handles
 scalar effectful calls under a deliberately narrow by-value profile, and
 discharges supported Int/Bool and ADT obligations with an optional local Z3
-adapter. ADT matching includes directly recursive fields; mutually recursive
-ADT groups and recursive function induction remain unsupported.
+adapter. ADT matching includes directly and mutually recursive ADT groups. A restricted
+structural-induction rule supports monomorphic recursive function components
+over one finite recursive ADT family; generic recursion and non-ADT termination
+measures remain unsupported.
 `verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
 source-located counterexamples, and records solver/version/timeout/profile
 metadata. Calls in function contracts and loop invariants have a restricted
@@ -342,9 +344,17 @@ cybersecurity, and a future native/freestanding path for systems and
 operating-system development are captured in
 [AI-first and systems-language direction](architecture/ai-first-and-systems-language-direction.md).
 These are staged design goals, not current compiler capabilities.
-\n\nOwnership-state proof progress: `ownership_proof.py` provides the independent transition kernel, and `ownership_extractor.py` reconstructs a conservative straight-line trace directly from validated typed IR. The extractor rejects branches, loops, matches, and standalone ownership-phi records as unsupported; it does not accept caller-supplied traces. Evidence-envelope promotion and WP/SMT composition remain incomplete.\n
 
-M3 follow-up implementation: ownership_extractor.py reconstructs a conservative subset of ownership events from validated typed IR; evidence.py re-extracts any claimed trace from the hash-bound IR; recursive_v03.py enforces structural descent for monomorphic recursive components over a single finite recursive ADT family; and translation_validation.py independently compares supported generated Python ASTs with an IR-derived reference AST. Each feature fails closed outside its documented subset.
 
+
+M3 follow-up implementation: ownership_extractor.py reconstructs ownership
+events from validated typed IR, including lexical scopes, match binders, and
+top-level branch ownership-phi summaries for its supported profile.
+evidence.py re-extracts non-null traces from hash-bound IR and checks them
+against the independent transition kernel. recursive_v03.py enforces
+pattern-bound structural descent for monomorphic recursive components over a
+single finite recursive ADT family. translation_validation.py independently
+compares supported generated-Python ASTs with an IR-derived reference AST.
+Each component fails closed outside its documented subset.
 
 Restricted recursive verification now uses a structural-induction rule: each recursive call must pass a pattern-bound recursive field from the same finite recursive ADT family. It supports monomorphic self- and mutually-recursive function components over mutually recursive ADTs. Generic recursion and non-ADT well-founded measures remain unsupported.
