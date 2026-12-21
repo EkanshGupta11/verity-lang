@@ -357,7 +357,7 @@ def _lower_function(
         "entry": function.name,
         "blocks": normalized_blocks,
     }
-    for key in ("trusted_sources", "trusted_validators", "parameterized_apis", "declassifications"):
+    for key in ("trusted_sources", "trusted_validators", "parameterized_apis", "declassifications", "capability_grants"):
         if key in policy:
             ir[key] = policy[key]
     return ir, unsupported
