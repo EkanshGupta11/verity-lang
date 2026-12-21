@@ -120,8 +120,6 @@ def _argument_type(expression: IRV03Expression) -> TypeExpr:
     ):
         return expression.result_type
     if isinstance(expression, IRV03Compare):
-        from verity.types import PrimitiveType
-
         return PrimitiveType("Bool")
     raise ValueError(
         "call argument has an unsupported expression type: "
