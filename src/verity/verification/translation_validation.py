@@ -175,8 +175,8 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
     ]
     lines.extend(_render_statements(body.body, symbols))
     source = (
-        f"def {name}({', '.join(args)}):\\n"
-        + "".join(f"{line}\\n" for line in lines)
+        f"def {name}({', '.join(args)}):\n"
+        + "".join(f"{line}\n" for line in lines)
     )
     return ast.parse(source).body[0]
 
