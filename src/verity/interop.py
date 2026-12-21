@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+
 
 class InteropError(ValueError):
     """Invalid external contract or failed Python boundary check."""
@@ -161,6 +163,10 @@ class PythonDependency:
             raise InteropError("dependency fields must be non-empty strings")
         if not re.fullmatch(r"(?:==|>=|~=)[A-Za-z0-9.*+!-]+", version):
             raise InteropError("dependency version must use an explicit ==, >=, or ~= constraint")
+        try:
+            SpecifierSet(version)
+        except InvalidSpecifier as exc:
+            raise InteropError(f"invalid dependency version constraint: {version}") from exc
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", module):
             raise InteropError("dependency module must be a dotted Python module name")
         return cls(distribution, version, module)
@@ -264,7 +270,6 @@ def load_python_module(manifest: InteropManifest, *, check_dependencies: bool = 
                 installed = importlib.metadata.version(dependency.distribution)
             except importlib.metadata.PackageNotFoundError as exc:
                 raise InteropError(f"dependency {dependency.distribution!r} is not installed") from exc
-            from packaging.specifiers import SpecifierSet
             if installed not in SpecifierSet(dependency.version):
                 raise InteropError(
                     f"dependency {dependency.distribution} {installed} does not satisfy {dependency.version}"
