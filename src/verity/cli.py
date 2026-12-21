@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
     verify.add_argument(
         "--evidence",
-        help="write a hash-bound v0.3 evidence envelope (independent status remains UNKNOWN)",
+        help="write a hash-bound v0.3 evidence envelope with restricted independent proof checks",
     )
 
     validate_python = subparsers.add_parser(
@@ -209,7 +209,7 @@ def main() -> int:
                 "status_values": ["VERIFIED", "FAILED", "UNKNOWN"],
                 "independent_proof_checker": "restricted_linear_and_trivial_profiles",
                 "ownership_trace_checker": "restricted_straight_line_and_scope_safe_control_flow",
-                "python_translation_validation": "limited_single_return_profile",
+                "python_translation_validation": "limited_straight_line_profile",
                 "m4_security_engine": "not_implemented",
             },
             "commands": {
@@ -218,7 +218,7 @@ def main() -> int:
                 "ir": "implemented",
                 "compile": "implemented",
                 "verify": "implemented_limited_profile",
-                "validate-python": "implemented_limited_single_return_profile",
+                "validate-python": "implemented_limited_straight_line_profile",
                 "format": "not_implemented",
                 "test": "not_implemented",
                 "project": "not_implemented",
@@ -263,11 +263,19 @@ def main() -> int:
                 result = None
                 error = str(exc)
             if result is None:
-                payload = {"status": "UNKNOWN", "reason": error, "source": args.file}
+                payload = {
+                    "schema_version": "1.0",
+                    "tool": "verity validate-python",
+                    "status": "UNKNOWN",
+                    "reason": error,
+                    "source": args.file,
+                }
                 status = "UNKNOWN"
                 code = 2
             else:
                 payload = {
+                    "schema_version": "1.0",
+                    "tool": "verity validate-python",
                     "status": result.status,
                     "checked_functions": list(result.checked_functions),
                     "unsupported": list(result.unsupported),
