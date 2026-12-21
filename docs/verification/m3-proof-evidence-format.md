@@ -5,8 +5,11 @@ Boolean-constant checker, exact Farkas checker, bounded linear-certificate
 generation, solver emission for a supported integer-linear subset, and
 evidence-reader checking of those certificates exist. The evidence reader also
 reconstructs and validates non-null ownership traces against the bound typed IR.
-Nontrivial function-level CHECKED remains unavailable because WP conditions
-are not yet independently reconstructed from IR.
+Function-level CHECKED is available only for a restricted monomorphic,
+single-return Int profile with comparison contracts. The evidence producer
+reconstructs the linear VC from typed IR, emits an exact certificate, and the
+reader independently reconstructs the same VC before accepting it. Other
+function profiles remain UNKNOWN.
 
 ## 1. Purpose
 
