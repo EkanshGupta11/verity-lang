@@ -15,10 +15,13 @@ from verity.ir_v03_body import (
     IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
+    IRV03Borrow,
     IRV03Call,
     IRV03Compare,
     IRV03If,
     IRV03Literal,
+    IRV03OwnershipPhi,
+    IRV03Release,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -616,6 +619,11 @@ def reconstruct_linear_obligations_from_ir(
     return_value: Any | None = None
     for statement in body.body:
         if isinstance(statement, IRV03Binding):
+            # Borrow handles carry no mathematical value in this Int profile.
+            # Their lifetime and exclusivity are checked by the independent
+            # ownership-state obligation composed into the function report.
+            if isinstance(statement.value, IRV03Borrow):
+                continue
             if not _is_int_type(statement.type):
                 raise UnsupportedIRLinearVC("only Int local bindings are supported")
             value = _substitute_expression(statement.value, substitutions)
@@ -646,6 +654,10 @@ def reconstruct_linear_obligations_from_ir(
                 variables=variables,
                 obligations=obligations,
             )
+        elif isinstance(statement, (IRV03OwnershipPhi, IRV03Release)):
+            # These statements alter only the separately checked ownership
+            # state; they do not alter the restricted Int value environment.
+            continue
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
