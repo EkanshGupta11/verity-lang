@@ -431,3 +431,200 @@ def generate_farkas_certificate(
 
     return None
 
+def _linear_form(expression: Any, variables: set[str]) -> tuple[dict[str, Fraction], Fraction]:
+    if not isinstance(expression, dict) or "kind" not in expression:
+        raise ValueError("malformed linear expression")
+    kind = expression["kind"]
+    if kind == "int" and set(expression) == {"kind", "value"}:
+        value = _integer(expression["value"], "integer expression literal")
+        return {}, Fraction(value)
+    if kind == "var" and set(expression) == {"kind", "name"}:
+        name = expression["name"]
+        if not isinstance(name, str) or name not in variables:
+            raise ValueError("linear expression references an undeclared variable")
+        return {name: Fraction(1)}, Fraction(0)
+    if kind in {"add", "sub"} and set(expression) == {
+        "kind", "left", "right"
+    }:
+        left_coefficients, left_constant = _linear_form(expression["left"], variables)
+        right_coefficients, right_constant = _linear_form(expression["right"], variables)
+        sign = Fraction(1 if kind == "add" else -1)
+        coefficients: dict[str, Fraction] = {}
+        for name in variables:
+            value = left_coefficients.get(name, Fraction(0)) + (
+                sign * right_coefficients.get(name, Fraction(0))
+            )
+            if value:
+                coefficients[name] = value
+        return coefficients, left_constant + sign * right_constant
+    if kind == "scale" and set(expression) == {"kind", "factor", "value"}:
+        factor = Fraction(_integer(expression["factor"], "linear scale factor"))
+        coefficients, constant = _linear_form(expression["value"], variables)
+        return (
+            {name: factor * value for name, value in coefficients.items() if factor * value},
+            factor * constant,
+        )
+    raise ValueError(f"unsupported linear expression node: {kind!r}")
+
+
+def _comparison_constraint(
+    comparison: Any, variables: set[str], *, negate: bool = False
+) -> list[dict[str, Any]]:
+    if not isinstance(comparison, dict) or set(comparison) != {"op", "left", "right"}:
+        raise ValueError("malformed linear comparison")
+    operator = comparison["op"]
+    if operator not in {"le", "lt", "ge", "gt", "eq"}:
+        raise ValueError("unsupported linear comparison operator")
+    left_coefficients, left_constant = _linear_form(comparison["left"], variables)
+    right_coefficients, right_constant = _linear_form(comparison["right"], variables)
+
+    def difference(
+        reverse: bool, strict: bool
+    ) -> dict[str, Any]:
+        first = right_coefficients if reverse else left_coefficients
+        second = left_coefficients if reverse else right_coefficients
+        first_constant = right_constant if reverse else left_constant
+        second_constant = left_constant if reverse else right_constant
+        coefficients: dict[str, list[int]] = {}
+        for name in variables:
+            value = first.get(name, Fraction(0)) - second.get(name, Fraction(0))
+            if value:
+                coefficients[name] = [value.numerator, value.denominator]
+        bound = (Fraction(-1) if strict else Fraction(0)) - (
+            first_constant - second_constant
+        )
+        return {
+            "coefficients": coefficients,
+            "bound": [bound.numerator, bound.denominator],
+        }
+
+    if not negate:
+        if operator == "le":
+            return [difference(False, False)]
+        if operator == "lt":
+            return [difference(False, True)]
+        if operator == "ge":
+            return [difference(True, False)]
+        if operator == "gt":
+            return [difference(True, True)]
+        return [difference(False, False), difference(True, False)]
+
+    if operator == "le":
+        return [difference(True, True)]
+    if operator == "lt":
+        return [difference(True, False)]
+    if operator == "ge":
+        return [difference(False, True)]
+    if operator == "gt":
+        return [difference(False, False)]
+    raise ValueError("negated equality is disjunctive and outside the linear proof profile")
+
+
+def _linear_vc_body(vc: Any) -> dict[str, Any]:
+    if not isinstance(vc, dict) or set(vc) != {
+        "schema", "schema_version", "variables", "assumptions", "goal",
+        "condition_sha256",
+    }:
+        raise ValueError("malformed linear VC fields")
+    if vc["schema"] != "verity-linear-vc" or type(vc["schema_version"]) is not int or vc["schema_version"] != 1:
+        raise ValueError("unsupported linear VC schema")
+    variables = vc["variables"]
+    assumptions = vc["assumptions"]
+    if not isinstance(variables, list) or len(variables) > _MAX_VARIABLES:
+        raise ValueError("invalid or excessive linear VC variable list")
+    if any(not isinstance(name, str) or not name for name in variables):
+        raise ValueError("linear VC variable names must be non-empty strings")
+    if len(set(variables)) != len(variables):
+        raise ValueError("duplicate linear VC variable")
+    if not isinstance(assumptions, list) or len(assumptions) > _MAX_CONSTRAINTS:
+        raise ValueError("invalid or excessive linear VC assumptions")
+    return {
+        "variables": variables,
+        "assumptions": assumptions,
+        "goal": vc["goal"],
+    }
+
+
+def canonical_linear_vc_body(vc: Any) -> str:
+    import json
+
+    body = _linear_vc_body(vc)
+    return json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def seal_linear_vc(
+    variables: list[str], assumptions: list[dict[str, Any]], goal: dict[str, Any]
+) -> dict[str, Any]:
+    import hashlib
+
+    vc: dict[str, Any] = {
+        "schema": "verity-linear-vc",
+        "schema_version": 1,
+        "variables": variables,
+        "assumptions": assumptions,
+        "goal": goal,
+        "condition_sha256": "",
+    }
+    body = canonical_linear_vc_body(vc)
+    vc["condition_sha256"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return vc
+
+
+def linear_vc_constraints(vc: Any) -> list[dict[str, Any]]:
+    """Translate a versioned integer-linear VC into its exact negated-goal system."""
+    body = _linear_vc_body(vc)
+    variables = set(body["variables"])
+    constraints: list[dict[str, Any]] = []
+    for assumption in body["assumptions"]:
+        constraints.extend(_comparison_constraint(assumption, variables))
+    constraints.extend(_comparison_constraint(body["goal"], variables, negate=True))
+    return constraints
+
+
+def generate_linear_vc_certificate(vc: Any) -> dict[str, Any] | None:
+    """Generate a Farkas certificate for a supported linear VC, if derivable."""
+    body = _linear_vc_body(vc)
+    digest = vc["condition_sha256"]
+    import hashlib
+
+    expected = hashlib.sha256(
+        canonical_linear_vc_body(vc).encode("utf-8")
+    ).hexdigest()
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(ch not in "0123456789abcdef" for ch in digest)
+        or digest != expected
+    ):
+        raise ValueError("linear VC condition digest mismatch")
+    constraints = linear_vc_constraints(vc)
+    return generate_farkas_certificate(body["variables"], constraints)
+
+
+def check_linear_vc_proof(vc: Any, certificate: Any) -> bool:
+    """Check that a Farkas certificate proves the negation of this linear VC."""
+    import hashlib
+
+    body = _linear_vc_body(vc)
+    digest = vc["condition_sha256"]
+    expected = hashlib.sha256(
+        canonical_linear_vc_body(vc).encode("utf-8")
+    ).hexdigest()
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(ch not in "0123456789abcdef" for ch in digest)
+        or digest != expected
+    ):
+        raise ValueError("linear VC condition digest mismatch")
+    expected_constraints = linear_vc_constraints(vc)
+    if not isinstance(certificate, dict) or set(certificate) != {
+        "kind", "variables", "constraints", "multipliers"
+    }:
+        raise ValueError("malformed Farkas certificate fields")
+    if certificate["variables"] != body["variables"]:
+        raise ValueError("Farkas variables do not match linear VC")
+    if certificate["constraints"] != expected_constraints:
+        raise ValueError("Farkas constraints do not prove this linear VC")
+    return check_farkas_certificate(certificate)
+
