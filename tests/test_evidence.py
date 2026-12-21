@@ -530,19 +530,19 @@ def test_independent_linear_reconstruction_bounds_branch_path_explosion() -> Non
         reconstruct_linear_obligations_from_ir,
     )
 
-    branches = "\\n".join(
-        "    if value >= 0:\\n"
-        "        assert value >= 0\\n"
-        "    else:\\n"
+    branches = "\n".join(
+        "    if value >= 0:\n"
+        "        assert value >= 0\n"
+        "    else:\n"
         "        assert value < 0"
         for _ in range(8)
     )
     source = (
-        "module independent_linear_path_limit\\n\\n"
-        "fn zero(value: Int) -> Int:\\n"
-        "    ensures result == 0\\n"
+        "module independent_linear_path_limit\n\n"
+        "fn zero(value: Int) -> Int:\n"
+        "    ensures result == 0\n"
         + branches
-        + "\\n    return 0\\n"
+        + "\n    return 0\n"
     )
     module = lower_ast_v03(parse_ast(source))
 
