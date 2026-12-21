@@ -1407,3 +1407,49 @@ fn forge(value: String) -> Sanitized[String, HtmlText]:
     )
     assert not forged_sanitizer.ok
     assert any(item.code == "V1010" for item in forged_sanitizer.diagnostics)
+
+
+def test_security_intrinsics_enforce_sanitizer_context_and_sink_types():
+    safe = _analyze(
+        """module security_intrinsics
+
+fn render(raw: Untrusted[String]) -> Sanitized[String, HtmlText]:
+    let escaped = html_escape(raw)
+    html_sink(escaped)
+    return escaped
+"""
+    )
+    assert safe.ok, safe.diagnostics
+
+    unsafe = _analyze(
+        """module security_intrinsics
+
+fn render(raw: Untrusted[String]) -> Untrusted[String]:
+    html_sink(raw)
+    return raw
+"""
+    )
+    assert any(item.code == "V1075" for item in unsafe.diagnostics)
+
+
+def test_security_intrinsics_preserve_secret_and_resource_types():
+    secret_leak = _analyze(
+        """module security_intrinsics
+
+fn publish(token: Secret[String, Credential]) -> Secret[String, Credential]:
+    public_sink(token)
+    return token
+"""
+    )
+    assert any(item.code == "V1076" for item in secret_leak.diagnostics)
+
+    resource = _analyze(
+        """module security_intrinsics
+
+fn lifecycle() -> Capability[FilesystemPath]:
+    let handle = open_resource()
+    close_resource(handle)
+    return handle
+"""
+    )
+    assert resource.ok, resource.diagnostics
