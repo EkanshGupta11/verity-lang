@@ -112,6 +112,13 @@ def _substitute_contract_expression(
 
 
 def _argument_type(expression: IRV03Expression) -> TypeExpr:
+    # V03ADTField is a WP-level symbolic selector, not an IR node. Avoid a
+    # reverse import from wp_v03 (which imports this module) and use its
+    # stable structural type field.
+    if type(expression).__name__ == "V03ADTField":
+        field_type = getattr(expression, "type", None)
+        if isinstance(field_type, TypeExpr):
+            return field_type
     if isinstance(expression, (IRV03Literal, IRV03Variable)):
         return expression.type
     if isinstance(
