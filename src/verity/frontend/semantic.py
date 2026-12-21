@@ -1418,8 +1418,7 @@ class _Analyzer:
                     )
                 )
             reserved = set(function.type_parameters) & (
-                {"Int", "Bool", "String", "Option", "Result"}
-                | type_arities.keys()
+                _BUILTIN_TYPE_NAMES | type_arities.keys()
             )
             if reserved:
                 self.diagnostics.append(
