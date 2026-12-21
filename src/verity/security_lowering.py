@@ -25,15 +25,15 @@ from verity.frontend.ast import (
     IntegerLiteral,
     LetStatement,
     MatchStatement,
+    module_from_ast,
     ModuleUnit,
     NameExpression,
     ReturnStatement,
     StringLiteral,
     UnaryExpression,
     WhileStatement,
-    module_from_ast,
 )
-from verity.security import SecurityReport, analyze_security_ir
+from verity.security import analyze_security_ir, SecurityReport
 
 
 SINKS = {
