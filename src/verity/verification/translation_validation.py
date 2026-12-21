@@ -18,6 +18,7 @@ from verity.ir_v03_body import (
     IRV03BodyModule,
     IRV03Compare,
     IRV03Literal,
+    IRV03If,
     IRV03Return,
     IRV03Unary,
     IRV03Variable,
@@ -80,37 +81,26 @@ def _expression_source(expression: Any, names: dict[object, str]) -> str:
     raise _UnsupportedTranslation(f"unsupported expression {type(expression).__name__}")
 
 
-def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
-    if header.effects or body.requires or body.ensures:
-        raise _UnsupportedTranslation("contracts and effects are outside this translation profile")
-    if not body.body or not isinstance(body.body[-1], IRV03Return):
-        raise _UnsupportedTranslation("function must end with one return")
-    if any(
-        not isinstance(item, (IRV03Binding, IRV03Assign, IRV03Assert, IRV03Return))
-        for item in body.body
-    ):
-        raise _UnsupportedTranslation(
-            "only straight-line bindings, assignments, assertions, and return are supported"
-        )
-    if sum(isinstance(item, IRV03Return) for item in body.body) != 1:
-        raise _UnsupportedTranslation("exactly one terminal return is required")
-    name = _function_name(header.name)
-    symbols = {
-        symbol: f"__verity_symbol_{symbol.value}"
-        for symbol in body.parameter_symbols
-    }
-    for statement in body.body:
-        if isinstance(statement, IRV03Binding):
-            symbols[statement.symbol_id] = f"__verity_symbol_{statement.symbol_id.value}"
-    args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
-    lines = [
-        f"{symbols[symbol]} = _VerityCell({argument})"
-        for symbol, argument in zip(body.parameter_symbols, args)
-    ]
-    for statement in body.body:
+def _nested_statements(statements: tuple[Any, ...]):
+    for statement in statements:
+        yield statement
+        if isinstance(statement, IRV03If):
+            yield from _nested_statements(statement.then_body)
+            yield from _nested_statements(statement.else_body)
+
+
+def _render_statements(
+    statements: tuple[Any, ...],
+    symbols: dict[object, str],
+    *,
+    indent: int = 1,
+) -> list[str]:
+    lines: list[str] = []
+    prefix = "    " * indent
+    for statement in statements:
         if isinstance(statement, IRV03Binding):
             lines.append(
-                f"{symbols[statement.symbol_id]} = "
+                f"{prefix}{symbols[statement.symbol_id]} = "
                 f"_VerityCell({_expression_source(statement.value, symbols)})"
             )
         elif isinstance(statement, IRV03Assign):
@@ -119,21 +109,66 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
             except KeyError as exc:
                 raise _UnsupportedTranslation("assignment target is unbound") from exc
             lines.append(
-                f"{target}.set({_expression_source(statement.value, symbols)})"
+                f"{prefix}{target}.set({_expression_source(statement.value, symbols)})"
             )
         elif isinstance(statement, IRV03Assert):
             lines.append(
-                "if not ("
+                f"{prefix}if not ("
                 + _expression_source(statement.condition, symbols)
                 + "): raise AssertionError('Verity assertion failed')"
             )
-        else:
+        elif isinstance(statement, IRV03If):
             lines.append(
-                f"return {_expression_source(statement.value, symbols)}"
+                f"{prefix}if "
+                + _expression_source(statement.condition, symbols)
+                + ":"
             )
+            then_lines = _render_statements(statement.then_body, symbols, indent=indent + 1)
+            else_lines = _render_statements(statement.else_body, symbols, indent=indent + 1)
+            lines.extend(then_lines or [f"{prefix}    pass"])
+            if else_lines:
+                lines.append(f"{prefix}else:")
+                lines.extend(else_lines)
+        elif isinstance(statement, IRV03Return):
+            lines.append(
+                f"{prefix}return {_expression_source(statement.value, symbols)}"
+            )
+        else:
+            raise _UnsupportedTranslation(
+                f"unsupported statement {type(statement).__name__}"
+            )
+    return lines
+
+
+def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
+    if header.effects or body.requires or body.ensures:
+        raise _UnsupportedTranslation("contracts and effects are outside this translation profile")
+    if not body.body or not isinstance(body.body[-1], IRV03Return):
+        raise _UnsupportedTranslation("function must end with one return")
+    supported = (IRV03Binding, IRV03Assign, IRV03Assert, IRV03If, IRV03Return)
+    if any(not isinstance(item, supported) for item in _nested_statements(body.body)):
+        raise _UnsupportedTranslation(
+            "only bindings, assignments, assertions, inequality branches, and return are supported"
+        )
+    if sum(isinstance(item, IRV03Return) for item in _nested_statements(body.body)) != 1:
+        raise _UnsupportedTranslation("exactly one terminal return is required")
+    name = _function_name(header.name)
+    symbols = {
+        symbol: f"__verity_symbol_{symbol.value}"
+        for symbol in body.parameter_symbols
+    }
+    for statement in _nested_statements(body.body):
+        if isinstance(statement, IRV03Binding):
+            symbols[statement.symbol_id] = f"__verity_symbol_{statement.symbol_id.value}"
+    args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
+    lines = [
+        f"{symbols[symbol]} = _VerityCell({argument})"
+        for symbol, argument in zip(body.parameter_symbols, args)
+    ]
+    lines.extend(_render_statements(body.body, symbols))
     source = (
-        f"def {name}({', '.join(args)}):\n"
-        + "".join(f"    {line}\n" for line in lines)
+        f"def {name}({', '.join(args)}):\\n"
+        + "".join(f"{line}\\n" for line in lines)
     )
     return ast.parse(source).body[0]
 
