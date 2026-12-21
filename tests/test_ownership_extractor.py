@@ -15,6 +15,7 @@ from verity.ir_v03_body import (
     IRV03ConstructorPattern,
     IRV03Literal,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03Return,
     IRV03Variable,
     IRV03While,
@@ -211,3 +212,34 @@ def test_extractor_scopes_loop_local_owners():
 
     assert check_ownership_trace(trace)
     assert trace[1]["body"][0]["locals"] == [11]
+
+
+
+def test_extractor_reconstructs_and_checks_branch_ownership_phi():
+    condition = IRV03Literal(True, BOOL, SPAN)
+    module = _module((
+        IRV03If(
+            condition,
+            (IRV03Binding(
+                SymbolId(11), INT, False,
+                IRV03Move(SymbolId(10), INT, SPAN), SPAN,
+            ),),
+            (),
+            SPAN,
+        ),
+        IRV03OwnershipPhi(
+            condition,
+            (SymbolId(10),),
+            (),
+            (SymbolId(10),),
+            SPAN,
+        ),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert trace[1]["then_moved"] == [10]
+    assert trace[1]["else_moved"] == []
+    assert trace[1]["merged_moved"] == [10]
+    assert check_ownership_trace(trace)
