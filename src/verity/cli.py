@@ -53,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
     analyze = subparsers.add_parser("analyze", help="run name resolution and static type checks")
     analyze.add_argument("file", help="path to a Verity source file")
     analyze.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
+    analyze.add_argument(
+        "--interop-manifest",
+        action="append",
+        default=[],
+        metavar="ALIAS=PATH",
+        help="bind a Python import alias to its explicit Verity interop JSON manifest",
+    )
 
     ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
     ir.add_argument("file", help="path to a Verity source file")
@@ -481,7 +488,31 @@ def main() -> int:
             )
             return 0
         if args.command == "analyze":
-            result = analyze_ast(tree)
+            if args.interop_manifest:
+                try:
+                    bindings = {}
+                    for item in args.interop_manifest:
+                        if "=" not in item:
+                            raise ValueError(
+                                "--interop-manifest must use ALIAS=PATH"
+                            )
+                        alias, manifest_path = item.split("=", 1)
+                        if not alias or not manifest_path or alias in bindings:
+                            raise ValueError(
+                                "interop manifest aliases and paths must be non-empty and aliases unique"
+                            )
+                        bindings[alias] = manifest_path
+                    from verity.interop_source import PythonImportEnvironment
+
+                    environment = PythonImportEnvironment.resolve(
+                        tree, bindings, check_dependencies=True
+                    )
+                    result = environment.analyze(tree)
+                except (OSError, ValueError) as exc:
+                    print(f"verity analyze: {exc}", file=sys.stderr)
+                    return 1
+            else:
+                result = analyze_ast(tree)
             _emit_diagnostics(
                 result.diagnostics,
                 filename=args.file,
