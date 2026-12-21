@@ -762,6 +762,41 @@ def test_linear_reconstruction_accepts_pure_calls_with_additional_callee_postcon
 
 
 
+def test_contract_call_precondition_uses_actual_caller_return_value() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import reconstruct_linear_obligations_from_ir
+    from verity.verification.proof_checker import generate_linear_vc_certificate
+
+    source = (
+        "module result_dependent_call_precondition\\n\\n"
+        "fn nonpositive(value: Int) -> Int:\\n"
+        "    requires value <= 0\\n"
+        "    ensures result == value\\n"
+        "    return value\\n\\n"
+        "fn caller(value: Int) -> Int:\\n"
+        "    ensures nonpositive(result) == 1\\n"
+        "    return 1\\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    caller = next(
+        item for item in module.declarations.functions if item.name == "caller"
+    )
+    obligations = reconstruct_linear_obligations_from_ir(
+        module, caller.function_id.value
+    )
+    call_precondition = next(
+        formula for kind, formula in obligations if kind == "call_precondition"
+    )
+
+    assert call_precondition["goal"] == {
+        "op": "le",
+        "left": {"kind": "int", "value": 1},
+        "right": {"kind": "int", "value": 0},
+    }
+    assert generate_linear_vc_certificate(call_precondition) is None
+
+
 def test_linear_reconstruction_emits_call_precondition_vcs_without_assuming_them() -> None:
     from verity.frontend.parser import parse_ast
     from verity.ir_v03_lowering import lower_ast_v03
