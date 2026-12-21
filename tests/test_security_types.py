@@ -91,3 +91,14 @@ def test_trust_upgrade_rejects_unbound_or_mismatched_validator_policy():
     except SecurityTypeError:
         return
     raise AssertionError("mismatched predicate was accepted")
+
+
+def test_declassification_uses_full_nested_secret_category_identity():
+    nested = AppliedType("PersonalData", (AppliedType("Identifier", ()),))
+    secret = AppliedType("Secret", (STRING, nested))
+    result = declassify_type(
+        secret,
+        approved_categories=frozenset({"PersonalData[Identifier]"}),
+        reason="approved aggregation",
+    )
+    assert result.result == STRING
