@@ -19,7 +19,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
     IRV03While,
 )
-from verity.types import BOOL, INT
+from verity.types import AppliedType, BOOL, INT
 from verity.verification.ownership_extractor import (
     extract_and_seal_ownership_trace,
     extract_function_ownership_trace,
