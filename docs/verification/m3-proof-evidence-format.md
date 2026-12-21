@@ -63,10 +63,14 @@ This is a sound infeasibility certificate for the supplied rational linear
 system. Consequently it is also sound for an integer system represented by
 those same inequalities, but it is incomplete: many integer-infeasible
 systems are rationally feasible and cannot be certified by this kernel.
-The checker does not parse source, reconstruct WP conditions, or establish
-that a supplied constraint set corresponds to a Verity obligation. It is not
-yet wired into evidence-envelope validation or the Z3 adapter. No current
-solver result is upgraded to independently CHECKED by this implementation.
+The checker also exposes canonical JSON serialization and a sealed record
+whose SHA-256 digest is recomputed before the arithmetic proof is checked.
+This detects accidental or adversarial mutation of the standalone certificate
+record and makes its representation reproducible. The digest is not a semantic
+binding: the checker still does not parse source, reconstruct WP conditions,
+or establish that a supplied constraint set corresponds to a Verity obligation.
+It is not yet wired into evidence-envelope validation or the Z3 adapter. No
+current solver result is upgraded to independently CHECKED by this implementation.
 
 ## 7. Status model
 
