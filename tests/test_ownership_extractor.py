@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import (
@@ -298,3 +300,37 @@ def test_extractor_reconstructs_nested_branch_moves_with_nested_phi_records():
     assert trace[1]["then_moved"] == [10]
     assert trace[1]["then"][0]["body"][0]["then_moved"] == [10]
     assert check_ownership_trace(trace)
+
+
+
+def test_extractor_rejects_forged_nested_ownership_phi_summary():
+    outer_condition = IRV03Literal(True, BOOL, SPAN)
+    inner_condition = IRV03Literal(False, BOOL, SPAN)
+    module = _module((
+        IRV03If(
+            outer_condition,
+            (
+                IRV03If(
+                    inner_condition,
+                    (IRV03Binding(
+                        SymbolId(11), INT, False,
+                        IRV03Move(SymbolId(10), INT, SPAN), SPAN,
+                    ),),
+                    (),
+                    SPAN,
+                ),
+                IRV03OwnershipPhi(
+                    inner_condition, (SymbolId(10),), (), (), SPAN
+                ),
+            ),
+            (),
+            SPAN,
+        ),
+        IRV03OwnershipPhi(
+            outer_condition, (SymbolId(10),), (), (SymbolId(10),), SPAN
+        ),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+
+    with pytest.raises(ValueError, match="ownership phi"):
+        extract_function_ownership_trace(module, 4)
