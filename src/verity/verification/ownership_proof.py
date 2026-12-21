@@ -48,7 +48,10 @@ def _check_state(
         raise ValueError("ownership event sequence must be a list")
 
     current = state.clone()
+    terminated = False
     for event in events:
+        if terminated:
+            raise ValueError("ownership events continue after function return")
         budget[0] += 1
         if budget[0] > _MAX_EVENTS:
             raise OverflowError("ownership trace event limit exceeded")
@@ -103,7 +106,7 @@ def _check_state(
                 raise ValueError("borrow mutability must be Boolean")
             if owner not in current.owners or owner in current.moved:
                 raise ValueError("borrow requires a live owner")
-            if handle in current.borrow_owner:
+            if handle in current.owners or handle in current.borrow_owner:
                 raise ValueError("borrow handle identity is reused")
             active = current.active_borrows.get(owner, {})
             if mutable and active:
@@ -200,6 +203,7 @@ def _check_state(
                 raise ValueError("malformed return ownership event")
             if current.active_borrows:
                 raise ValueError("function exits with live borrows")
+            terminated = True
 
         else:
             raise ValueError(f"unsupported ownership event kind: {kind}")
