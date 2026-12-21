@@ -21,6 +21,7 @@ class _OwnershipState:
     moved: set[int] = field(default_factory=set)
     borrow_owner: dict[int, tuple[int, bool]] = field(default_factory=dict)
     active_borrows: dict[int, dict[int, bool]] = field(default_factory=dict)
+    seen_borrow_handles: set[int] = field(default_factory=set)
 
     def clone(self) -> _OwnershipState:
         return _OwnershipState(
@@ -30,6 +31,7 @@ class _OwnershipState:
             active_borrows={
                 owner: dict(handles) for owner, handles in self.active_borrows.items()
             },
+            seen_borrow_handles=set(self.seen_borrow_handles),
         )
 
 
@@ -63,7 +65,7 @@ def _check_state(
             if set(event) != {"kind", "symbol"}:
                 raise ValueError("malformed declare event")
             symbol = _symbol_id(event["symbol"], "declared symbol")
-            if symbol in current.owners:
+            if symbol in current.owners or symbol in current.seen_borrow_handles:
                 raise ValueError("owner identity declared more than once")
             current.owners.add(symbol)
 
@@ -106,7 +108,11 @@ def _check_state(
                 raise ValueError("borrow mutability must be Boolean")
             if owner not in current.owners or owner in current.moved:
                 raise ValueError("borrow requires a live owner")
-            if handle in current.owners or handle in current.borrow_owner:
+            if (
+                handle in current.owners
+                or handle in current.seen_borrow_handles
+                or handle in current.borrow_owner
+            ):
                 raise ValueError("borrow handle identity is reused")
             active = current.active_borrows.get(owner, {})
             if mutable and active:
@@ -115,6 +121,7 @@ def _check_state(
                 raise ValueError("shared borrow conflicts with exclusive borrow")
             current.borrow_owner[handle] = (owner, mutable)
             current.active_borrows.setdefault(owner, {})[handle] = mutable
+            current.seen_borrow_handles.add(handle)
 
         elif kind == "release":
             if set(event) != {"kind", "handle"}:
@@ -160,6 +167,7 @@ def _check_state(
             ):
                 raise ValueError("ownership phi does not match branch states")
             current = then_state
+            current.seen_borrow_handles |= else_state.seen_borrow_handles
             current.moved = set(merged)
 
         elif kind == "loop":
@@ -176,6 +184,7 @@ def _check_state(
             ):
                 raise ValueError("loop back edge does not restore ownership borrows")
             current = before
+            current.seen_borrow_handles |= after.seen_borrow_handles
             current.moved |= after.moved
 
         elif kind == "match":
