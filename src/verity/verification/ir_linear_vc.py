@@ -11,6 +11,9 @@ from typing import Any
 from verity.frontend.semantic import VerityType
 from verity.ir_v03_body import (
     IRV03Binary,
+    IRV03Assign,
+    IRV03Assert,
+    IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
     IRV03Literal,
@@ -117,10 +120,47 @@ def _comparison(
     }
 
 
+def _substitute_expression(
+    expression: Any, substitutions: dict[int, Any]
+) -> Any:
+    if isinstance(expression, IRV03Variable):
+        replacement = substitutions.get(expression.symbol_id.value)
+        return expression if replacement is None else _substitute_expression(
+            replacement, substitutions
+        )
+    if isinstance(expression, IRV03Unary):
+        return IRV03Unary(
+            expression.operator,
+            _substitute_expression(expression.operand, substitutions),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Binary):
+        return IRV03Binary(
+            expression.operator,
+            _substitute_expression(expression.left, substitutions),
+            _substitute_expression(expression.right, substitutions),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Compare):
+        return IRV03Compare(
+            expression.operator,
+            _substitute_expression(expression.left, substitutions),
+            _substitute_expression(expression.right, substitutions),
+            expression.span,
+        )
+    if isinstance(expression, IRV03Literal):
+        return expression
+    raise UnsupportedIRLinearVC(
+        f"unsupported expression in straight-line reconstruction: {type(expression).__name__}"
+    )
+
+
 def reconstruct_linear_vc_from_ir(
     module: IRV03BodyModule, function_id: int
 ) -> dict[str, Any]:
-    """Reconstruct the function-contract linear VC without using WP output."""
+    """Reconstruct a straight-line Int function-contract VC from typed IR."""
     diagnostics = validate_body_module(module)
     if diagnostics:
         raise UnsupportedIRLinearVC(
@@ -141,10 +181,8 @@ def reconstruct_linear_vc_from_ir(
         raise UnsupportedIRLinearVC("generic or effectful functions are outside the linear VC profile")
     if not all(_is_int_type(item) for item in (*header.parameter_types, header.result_type)):
         raise UnsupportedIRLinearVC("all parameters and the result must have type Int")
-    if len(body.body) != 1 or not isinstance(body.body[0], IRV03Return):
-        raise UnsupportedIRLinearVC("function body must contain exactly one return")
-    if len(body.ensures) != 1:
-        raise UnsupportedIRLinearVC("exactly one postcondition comparison is required")
+    if not body.ensures:
+        raise UnsupportedIRLinearVC("at least one postcondition is required")
     if body.result_symbol is None:
         raise UnsupportedIRLinearVC("function result symbol is required for postcondition reconstruction")
 
@@ -152,29 +190,61 @@ def reconstruct_linear_vc_from_ir(
     parameter_symbols = {item.value for item in body.parameter_symbols}
     if result_symbol in parameter_symbols:
         raise UnsupportedIRLinearVC("result symbol must be distinct from parameter symbols")
-    return_value = body.body[0].value
+
+    substitutions: dict[int, Any] = {}
+    assumptions: list[dict[str, Any]] = []
+    for requirement in body.requires:
+        if result_symbol in _expression_symbols(requirement):
+            raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
+        assumptions.append(_comparison(
+            requirement, parameter_symbols,
+            result_symbol=result_symbol, result_value=IRV03Literal(0, VerityType.INT, requirement.span),
+        ))
+
+    return_value: Any | None = None
+    for statement in body.body:
+        if isinstance(statement, IRV03Binding):
+            if not _is_int_type(statement.type):
+                raise UnsupportedIRLinearVC("only Int local bindings are supported")
+            value = _substitute_expression(statement.value, substitutions)
+            substitutions[statement.symbol_id.value] = value
+        elif isinstance(statement, IRV03Assign):
+            if statement.symbol_id.value not in substitutions:
+                raise UnsupportedIRLinearVC("assignment target must be a previously bound local")
+            value = _substitute_expression(statement.value, substitutions)
+            substitutions[statement.symbol_id.value] = value
+        elif isinstance(statement, IRV03Assert):
+            condition = _substitute_expression(statement.condition, substitutions)
+            assumptions.append(_comparison(
+                condition, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, condition.span),
+            ))
+        elif isinstance(statement, IRV03Return):
+            if return_value is not None:
+                raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
+            return_value = _substitute_expression(statement.value, substitutions)
+        else:
+            raise UnsupportedIRLinearVC(
+                f"control flow is outside the straight-line linear VC profile: {type(statement).__name__}"
+            )
+        if return_value is not None and statement is not body.body[-1]:
+            raise UnsupportedIRLinearVC("return must be the final statement")
+
+    if return_value is None:
+        raise UnsupportedIRLinearVC("function must end with one return")
     if not _is_int_type(getattr(return_value, "type", None)):
         raise UnsupportedIRLinearVC("return expression must have type Int")
     if result_symbol in _expression_symbols(return_value):
         raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
 
-    for requirement in body.requires:
-        if result_symbol in _expression_symbols(requirement):
-            raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
-
-    allowed_symbols = parameter_symbols
-    assumptions = [
-        _comparison(
-            item, allowed_symbols,
-            result_symbol=result_symbol, result_value=return_value,
-        )
-        for item in body.requires
-    ]
+    variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
     goal = _comparison(
-        body.ensures[0], allowed_symbols,
+        body.ensures[0], parameter_symbols,
         result_symbol=result_symbol, result_value=return_value,
     )
-    variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
+    if len(body.ensures) != 1:
+        raise UnsupportedIRLinearVC("multiple postconditions require conjunction proof support")
     return seal_linear_vc(variables, assumptions, goal)
 
 
