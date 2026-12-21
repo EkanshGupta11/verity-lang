@@ -211,6 +211,7 @@ def validate_structural_recursion_v03(
             current_descended: set[object],
             _structural_subjects=structural_subjects,
             _family=family,
+            _header=header,
         ) -> None:
             for statement in statements:
                 if isinstance(statement, (IRV03Binding, IRV03Assign)):
@@ -254,7 +255,7 @@ def validate_structural_recursion_v03(
                     # statement node must be reviewed before it can participate
                     # in a recursive component.
                     reasons.append(
-                        f"{header.name}: unsupported statement in structural termination check: "
+                        f"{_header.name}: unsupported statement in structural termination check: "
                         f"{type(statement).__name__}"
                     )
 
