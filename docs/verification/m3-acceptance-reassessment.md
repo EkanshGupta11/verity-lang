@@ -56,8 +56,9 @@ The next work must continue at Stage 1, not skip ahead:
 2. Expand modular specification-call composition while preserving fail-closed
    behavior.
 3. Finish ownership-state/WP integration and close nested control-flow cases.
-4. Expand recursive verification to multiple recursive parameters and explicit
-   well-founded measures where sound.
+4. Extend recursive verification beyond the newly supported position-preserving
+   multi-parameter structural descent subset, including explicit well-founded
+   measures for non-ADT recursion and broader generic SCC type mappings.
 5. Expand generated-Python translation validation to contracts, calls, control
    flow, ADTs, and ownership runtime operations.
 6. Complete adversarial testing and agent-facing diagnostics.
@@ -67,7 +68,9 @@ The next work must continue at Stage 1, not skip ahead:
 
 - A checked Farkas certificate is not, by itself, a proof that the source
   function satisfies its contract.
-- A structurally recursive subset is not a general termination prover.
+- The structural recursion checker accepts only finite recursive ADT descent. Its
+  multi-parameter rule requires corresponding-position descent for every recursive
+  parameter; it is not a general termination prover.
 - The restricted straight-line Python validator does not establish correctness
   of arbitrary generated Python or external Python packages.
 - The ownership kernel is not yet a unified ownership-aware WP/SMT theorem.
