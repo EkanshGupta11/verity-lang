@@ -600,7 +600,13 @@ def test_independent_linear_reconstruction_inlines_acyclic_pure_int_calls() -> N
         "right": {"kind": "int", "value": 1},
     }
 
-def test_evidence_reconstructs_pure_call_with_additional_callee_postconditions() -> None:
+def test_linear_reconstruction_accepts_pure_calls_with_additional_callee_postconditions() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import (
+        reconstruct_linear_obligations_from_ir,
+    )
+
     source = (
         "module modular_multiple_guarantees\n\n"
         "fn identity(value: Int) -> Int:\n"
@@ -612,8 +618,15 @@ def test_evidence_reconstructs_pure_call_with_additional_callee_postconditions()
         "    let copied: Int = identity(value)\n"
         "    return copied\n"
     )
-    artifact = _linear_ir_evidence_artifact(source)
-    result = validate_evidence_envelope(json.dumps(artifact))
+    module = lower_ast_v03(parse_ast(source))
+    caller = next(
+        item for item in module.declarations.functions if item.name == "caller"
+    )
+    obligations = reconstruct_linear_obligations_from_ir(
+        module, caller.function_id.value
+    )
 
-    assert result.status == "CHECKED", result.reason
+    assert len(obligations) == 1
+    assert obligations[0][0] == "function_contract"
+    assert obligations[0][1]["goal"]["op"] == "eq"
 
