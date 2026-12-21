@@ -431,10 +431,16 @@ def generate_farkas_certificate(
 
     return None
 
-def _linear_form(expression: Any, variables: set[str]) -> tuple[dict[str, Fraction], Fraction]:
+def _linear_form(
+    expression: Any, variables: set[str], *, depth: int = 0
+) -> tuple[dict[str, Fraction], Fraction]:
+    if depth > 64:
+        raise OverflowError("linear expression nesting limit exceeded")
     if not isinstance(expression, dict) or "kind" not in expression:
         raise ValueError("malformed linear expression")
     kind = expression["kind"]
+    if not isinstance(kind, str):
+        raise ValueError("linear expression kind must be a string")
     if kind == "int" and set(expression) == {"kind", "value"}:
         value = _integer(expression["value"], "integer expression literal")
         return {}, Fraction(value)
@@ -446,8 +452,8 @@ def _linear_form(expression: Any, variables: set[str]) -> tuple[dict[str, Fracti
     if kind in {"add", "sub"} and set(expression) == {
         "kind", "left", "right"
     }:
-        left_coefficients, left_constant = _linear_form(expression["left"], variables)
-        right_coefficients, right_constant = _linear_form(expression["right"], variables)
+        left_coefficients, left_constant = _linear_form(expression["left"], variables, depth=depth + 1)
+        right_coefficients, right_constant = _linear_form(expression["right"], variables, depth=depth + 1)
         sign = Fraction(1 if kind == "add" else -1)
         coefficients: dict[str, Fraction] = {}
         for name in variables:
@@ -459,7 +465,7 @@ def _linear_form(expression: Any, variables: set[str]) -> tuple[dict[str, Fracti
         return coefficients, left_constant + sign * right_constant
     if kind == "scale" and set(expression) == {"kind", "factor", "value"}:
         factor = Fraction(_integer(expression["factor"], "linear scale factor"))
-        coefficients, constant = _linear_form(expression["value"], variables)
+        coefficients, constant = _linear_form(expression["value"], variables, depth=depth + 1)
         return (
             {name: factor * value for name, value in coefficients.items() if factor * value},
             factor * constant,
@@ -473,7 +479,7 @@ def _comparison_constraint(
     if not isinstance(comparison, dict) or set(comparison) != {"op", "left", "right"}:
         raise ValueError("malformed linear comparison")
     operator = comparison["op"]
-    if operator not in {"le", "lt", "ge", "gt", "eq"}:
+    if not isinstance(operator, str) or operator not in {"le", "lt", "ge", "gt", "eq"}:
         raise ValueError("unsupported linear comparison operator")
     left_coefficients, left_constant = _linear_form(comparison["left"], variables)
     right_coefficients, right_constant = _linear_form(comparison["right"], variables)
