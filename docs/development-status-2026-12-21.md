@@ -1,17 +1,17 @@
 # Development Status Snapshot — 2026-12-21
 
 > **Update:** Current main includes modular contract composition for verified
-> callees in executable expressions, concrete and transitive generic
-> specialization, finite ADT/Option/Result matching, directly recursive ADT
-> fields, scalar effectful-call contracts under strict by-value restrictions,
-> calls in loop guards, ownership dataflow validation, and a hash-bound
-> `verity verify --evidence` envelope with a narrow independent checker.
-> CI currently passes 497 tests on Python 3.11, 3.12, and 3.13. M3 is still
-> **in progress**: calls in function contracts and loop invariants, mutually
-> recursive ADT groups, recursive function induction, a general independent
-> arithmetic proof checker, SMT ownership-state theorems, and IR-to-backend
-> translation validation remain incomplete. See `docs/implementation-status.md`
-> for the authoritative implemented/unsupported boundary.
+> callees in executable expressions, generic specialization, ADT/Option/Result
+> matching, directly recursive ADT fields, scalar effectful-call contracts
+> under strict by-value restrictions, calls in loop guards, and ownership
+> dataflow validation. M3 now has an independent exact Farkas checker, a
+> bounded Fourier-Motzkin certificate generator, a canonical integer-linear
+> VC profile, solver emission for a supported v0.3 subset, and evidence-reader
+> validation of those proof objects. CI passes 544 tests on Python 3.11, 3.12,
+> and 3.13. M3 remains **in progress**: modular calls in contracts/invariants,
+> SMT ownership-state theorems, recursive functions/mutually recursive ADTs,
+> generated-Python translation validation, broader adversarial coverage, and
+> agent-facing tooling remain incomplete.
 
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
@@ -19,44 +19,51 @@ remains unimplemented. A design document is not a supported feature.
 
 ## 1. M3 modular verification
 
-Implemented in this session:
-- deterministic typed-IR v0.3 call-graph extraction;
-- strongly connected component detection for direct and mutual recursion;
-- deterministic callee-before-caller traversal order;
-- tests for acyclic ordering, direct recursion, and mutual recursion.
+Implemented:
+- deterministic typed-IR v0.3 call-graph extraction and recursive SCC detection;
+- callee-before-caller proof order for acyclic components;
+- call-site precondition obligations, capture-free contract substitution,
+  fresh result identities, and composition for verified pure callees in
+  executable expressions;
+- concrete generic specialization, including transitive generic call chains;
+- narrow by-value Int/Bool effectful-call composition and supported calls in
+  loop guards.
 
-Not implemented:
-- call-site precondition obligations;
-- capture-free substitution of callee postconditions;
-- fresh symbolic call-result identities;
-- callee-before-caller proof composition;
-- verified-callee-only contract consumption.
+Still unsupported:
+- calls inside function `requires`/`ensures` clauses;
+- calls inside loop invariants;
+- recursive function induction and mutually recursive proof components.
 
-The call-graph module is analysis infrastructure only. It must not be used as
-evidence that a call is verified. Until modular WP and SMT rules are
-implemented and adversarially tested, calls remain UNKNOWN as specified in
-`docs/verification/modular-pure-call-verification.md`.
+The implemented modular rules remain deliberately conservative. Unsupported
+contract contexts and recursive components return UNKNOWN.
 
 ## 2. Independent proof evidence
 
-Implemented in this session:
-- a strict UTF-8 JSON envelope reader;
-- duplicate-key rejection;
-- exact top-level field validation;
-- source and IR SHA-256 format validation;
-- byte and nesting limits;
-- fail-closed status behavior.
+Implemented:
+- strict UTF-8 evidence parsing, duplicate-key rejection, canonical hashing,
+  schema/identity checks, and resource limits;
+- an independent exact-rational Farkas checker for linear inequalities;
+- bounded Fourier-Motzkin certificate generation with provenance multipliers;
+- a canonical integer-linear VC format for comparisons, assumptions,
+  addition, subtraction, and integer-constant scaling;
+- reconstruction of the VC's negated-goal inequalities and exact certificate
+  matching by the independent checker;
+- strict JSON proof entrypoints and evidence-envelope validation;
+- Z3-side emission of arithmetic certificates for the supported v0.3 linear
+  formula subset.
 
-The reader returns UNKNOWN for every structurally valid artifact because the
-independent proof calculus and checker do not yet exist. It never returns
-CHECKED. The format design is in
-`docs/verification/m3-proof-evidence-format.md`.
+The evidence reader validates these arithmetic proof objects but deliberately
+leaves function-level status UNKNOWN because it does not yet independently
+reconstruct the VC from bound IR. Independent CHECKED remains limited to the
+existing trivial-return/Boolean-constant profile. The format and limitations
+are documented in `docs/verification/m3-proof-evidence-format.md`.
 
-Not implemented:
-- normative proof-expression grammar and arithmetic theory lemmas;
-- independent proof DAG checker;
-- evidence export from compiler verification;
-- independently generated certificates and cross-version reproducibility.
+Still unsupported:
+- nonlinear, mixed Boolean, disjunctive, and general integer-arithmetic proof
+  certificates beyond the limited Farkas fragment;
+- general Z3 proof extraction and broad arithmetic coverage;
+- independent reconstruction of WP conditions from bound IR;
+- proof-producing support for all supported calls, ADTs, and ownership rules.
 
 ## 3. AI-agent tooling
 
@@ -114,9 +121,6 @@ boundaries. No security guarantee should be inferred from this design.
 
 ## CI and quality gate
 
-The new tests are part of the existing Python 3.11, 3.12, and 3.13 CI matrix.
-The call-graph tests passed in the test stage of an earlier run, but that run
-failed the Ruff stage due to a lint issue subsequently fixed. The latest
-commits must complete CI before this snapshot can be treated as a green
-baseline. Do not infer a passing matrix from an individual successful job or
-from an earlier commit.
+The current main commit passes the full CI matrix on Python 3.11, 3.12, and
+3.13: 544 tests passed per version, including Ruff checks. Subsequent commits
+must re-establish this baseline.
