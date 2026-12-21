@@ -196,9 +196,14 @@ def _substitute_expression(
             expression.result_type,
             expression.span,
         )
-    if isinstance(expression, (IRV03Call, IRV03Constructor)):
-        raise _UnsupportedV03(
-            f"{type(expression).__name__} proof rules are not yet implemented"
+    if isinstance(expression, IRV03Call):
+        return IRV03Call(
+            expression.function_id,
+            expression.type_arguments,
+            tuple(_substitute_expression(item, replacements) for item in expression.arguments),
+            expression.result_type,
+            expression.effects,
+            expression.span,
         )
     if isinstance(expression, IRV03Borrow):
         raise _UnsupportedV03("borrow handles are not SMT values")
