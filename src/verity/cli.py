@@ -19,6 +19,7 @@ from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
 from verity.security import SecurityIRError, analyze_security_ir
+from verity.security_lowering import analyze_source_security
 from verity.verification.evidence import serialize_evidence_envelope
 from verity.verification.smt import (
     SolverUnavailableError,
@@ -86,6 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
     security.add_argument("--format", choices=("text", "json"), default="json")
+    security.add_argument("--source", action="store_true", help="audit a .vpy source module using verified built-in lowering")
+    security.add_argument("--policy", help="JSON policy roots for trusted sources, validators, parameterized APIs and declassification")
     return parser
 
 
@@ -188,9 +191,22 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.command == "security-audit":
         try:
-            data = json.loads(Path(args.file).read_text(encoding="utf-8"))
-            report = analyze_security_ir(data)
-        except (OSError, UnicodeError, json.JSONDecodeError, SecurityIRError) as exc:
+            policy = {}
+            if args.policy:
+                policy_data = json.loads(Path(args.policy).read_text(encoding="utf-8"))
+                if not isinstance(policy_data, dict):
+                    raise ValueError("security policy root must be a JSON object")
+                policy = policy_data
+            if args.source:
+                source_text = Path(args.file).read_text(encoding="utf-8")
+                source_tree = parse_ast(source_text, filename=args.file)
+                report = analyze_source_security(source_tree, policy)
+            else:
+                if args.policy:
+                    raise ValueError("--policy is supported only with --source")
+                data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+                report = analyze_security_ir(data)
+        except (OSError, UnicodeError, json.JSONDecodeError, SecurityIRError, ValueError) as exc:
             payload = {"schema": "verity-security-report", "schema_version": "1.0",
                        "status": "UNKNOWN", "unsupported": [str(exc)], "findings": []}
             if args.format == "json":
