@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
-from verity.ir_v03 import ConstructorId, FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03 import (
+    ConstructorId,
+    FunctionId,
+    IRConstructorHeaderV03,
+    IRFunctionHeaderV03,
+    IRModuleV03,
+)
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Binding,
@@ -20,7 +26,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
     IRV03While,
 )
-from verity.types import AppliedType, BOOL, INT
+from verity.types import AppliedType, BOOL, INT, TypeConstructorInfo
 from verity.verification.ownership_extractor import (
     extract_and_seal_ownership_trace,
     extract_function_ownership_trace,
@@ -30,14 +36,17 @@ from verity.verification.ownership_proof import check_sealed_ownership_trace
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
 
 
-def _module(body):
+def _module(body, parameter_type=INT):
     declarations = IRModuleV03(
         "ownership",
-        (),
-        (),
+        (TypeConstructorInfo("Maybe", 1, ("T",)),),
+        (
+            IRConstructorHeaderV03(ConstructorId(0), "Nothing", "Maybe", (), SPAN),
+            IRConstructorHeaderV03(ConstructorId(1), "Just", "Maybe", (INT,), SPAN),
+        ),
         (
             IRFunctionHeaderV03(
-                FunctionId(4), "consume", (), (INT,), INT, frozenset(), SPAN
+                FunctionId(4), "consume", (), (parameter_type,), INT, frozenset(), SPAN
             ),
         ),
     )
