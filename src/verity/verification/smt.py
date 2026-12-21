@@ -671,11 +671,7 @@ def _linear_expression_data(expression, symbols: dict[SymbolId, _Symbol]):
 
 
 def _linear_comparison_data(expression, symbols: dict[SymbolId, _Symbol]):
-    if isinstance(expression, IRV03Compare) and expression.operator in {
-        "<", "<=", ">", ">=", "=="
-    }:
-        operator = expression.operator
-    elif isinstance(expression, IRBinary) and expression.operator in {
+    if isinstance(expression, (IRV03Compare, IRBinary)) and expression.operator in {
         "<", "<=", ">", ">=", "=="
     }:
         operator = expression.operator
@@ -690,12 +686,12 @@ def _linear_comparison_data(expression, symbols: dict[SymbolId, _Symbol]):
 
 
 def _linear_vc_from_formula(formula, symbols: dict[SymbolId, _Symbol]):
+    from verity.types import PrimitiveType, RefinementType
     from verity.verification.proof_checker import (
         UnsupportedProofFragment,
         generate_linear_vc_certificate,
         seal_linear_vc,
     )
-    from verity.types import PrimitiveType, RefinementType
 
     def as_comparison(item):
         if isinstance(item, (Predicate, V03Predicate)):
