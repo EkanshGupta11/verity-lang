@@ -94,7 +94,7 @@ class _Analyzer:
         self.return_type: VerityType | str | None = None
         self.functions: dict[str, FunctionDeclaration] = {}
         self.constructors: dict[str, tuple[AlgebraicTypeDeclaration, VariantConstructor]] = {}
-        self.type_arities: dict[str, int] = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1}
+        self.type_arities: dict[str, int] = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
         self.function_type_parameters: frozenset[str] = frozenset()
         self.observed_effects: set[str] = set()
         self.type_declarations: dict[str, AlgebraicTypeDeclaration] = {}
@@ -1321,7 +1321,7 @@ class _Analyzer:
             self._validate_type_reference(argument, parameters, type_arities)
 
     def _validate_type_declarations(self, module: ModuleUnit) -> None:
-        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1}
+        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
         for declaration in module.type_declarations:
             if declaration.name not in {"Int", "Bool", "String", "Option", "Result"}:
                 type_arities.setdefault(declaration.name, len(declaration.type_parameters))
@@ -1368,7 +1368,7 @@ class _Analyzer:
                     )
 
     def _validate_function_signatures(self, module: ModuleUnit) -> None:
-        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1}
+        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
         for declaration in module.type_declarations:
             type_arities.setdefault(declaration.name, len(declaration.type_parameters))
 
@@ -1443,7 +1443,7 @@ class _Analyzer:
         self.type_declarations = {
             declaration.name: declaration for declaration in module.type_declarations
         }
-        self.type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1}
+        self.type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
         self.type_arities.update(
             (declaration.name, len(declaration.type_parameters))
             for declaration in module.type_declarations
