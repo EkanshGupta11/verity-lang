@@ -66,7 +66,7 @@ Still unsupported:
   certificates beyond the limited Farkas fragment;
 - general Z3 proof extraction and broad arithmetic coverage;
 - independent WP reconstruction for calls, ADTs, control flow, effects, and
-  ownership beyond the single-return Int profile;
+  ownership beyond the straight-line Int profile with local bindings and assignments;
 - proof-producing support for all supported calls and ownership rules.
 
 ## 3. Ownership-state proof semantics
@@ -75,17 +75,17 @@ Implemented prototype:
 - a standalone transition kernel for live/moved owners and shared/exclusive
   borrows;
 - a fail-closed typed-IR extractor for straight-line ownership operations,
-  branch/loop/match lexical scopes, match binders, and top-level branch
-  ownership-phi reconstruction; extracted traces are sealed against the
-  canonical IR module hash;
+  branch/loop/match lexical scopes, match binders, and nested branch
+  ownership-phi reconstruction with inherited path state; extracted traces
+  are sealed against the canonical IR module hash;
 - move, assignment/reinitialization, borrow, release, and return checks;
 - branch move-state joins with checked ownership-phi summaries;
 - loop back-edge borrow-state restoration;
 - canonical hash sealing bound to an IR digest and function identity.
 
 Still incomplete:
-- path-sensitive ownership-phi reconstruction for nested branch moves and
-  more complex control-flow combinations;
+- ownership-phi reconstruction across more complex loop/match/early-return
+  combinations and broader borrow-lifetime cases;
 - WP/SMT composition of ownership-state predicates with value-state formulas;
 - exceptional/early-return and broader borrow-lifetime cases.
   The verifier emits a separate ownership-state obligation only when the
