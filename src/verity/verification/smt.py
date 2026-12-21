@@ -1450,13 +1450,23 @@ def verify_body_module_v03(
     reports_by_id: dict[object, VerificationReport] = {}
     verified_callees: set[tuple[object, tuple[TypeExpr, ...]]] = set()
     recursive_component_reasons: dict[object, tuple[str, ...]] = {}
+    generic_instances = _collect_generic_call_instances(module)
     for component in graph.recursive_components:
         reasons = validate_structural_recursion_v03(module, component)
         for recursive_function_id in component:
             recursive_component_reasons[recursive_function_id] = reasons
         if not reasons:
-            verified_callees.update((recursive_function_id, ()) for recursive_function_id in component)
-    generic_instances = _collect_generic_call_instances(module)
+            for recursive_function_id in component:
+                recursive_header = headers[recursive_function_id]
+                if recursive_header.type_parameters:
+                    verified_callees.update(
+                        (recursive_function_id, type_arguments)
+                        for type_arguments in generic_instances.get(
+                            recursive_function_id, set()
+                        )
+                    )
+                else:
+                    verified_callees.add((recursive_function_id, ()))
     adt_context = _ADTContext(module, z3)
 
     def verify_one(
