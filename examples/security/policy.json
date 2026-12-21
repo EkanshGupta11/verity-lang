@@ -2,5 +2,6 @@
   "trusted_sources": {},
   "trusted_validators": {},
   "parameterized_apis": [],
-  "declassifications": []
+  "declassifications": [],
+  "capability_grants": {}
 }
