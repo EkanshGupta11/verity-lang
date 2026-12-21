@@ -295,7 +295,7 @@ def test_capabilities_command_emits_stable_machine_readable_profile(
     assert payload["targets"]["freestanding"]["status"] == "not_implemented"
     assert payload["verification"]["independent_proof_checker"] == "ir_bound_linear_straight_line_with_assertion_branches"
     assert payload["verification"]["python_translation_validation"] == "straight_line_bindings_assignments_assertions"
-    assert payload["verification"]["m4_security_engine"] == "not_implemented"
+    assert payload["verification"]["m4_security_engine"] == "security_ir_v1_restricted_profile"
     assert payload["commands"]["analyze"] == "implemented"
     assert payload["commands"]["validate-python"] == "implemented_limited_straight_line_profile"
     assert payload["commands"]["project"] == "not_implemented"
