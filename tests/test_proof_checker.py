@@ -354,7 +354,9 @@ def test_linear_vc_rejects_certificate_for_different_formula() -> None:
 
     variable = {"kind": "var", "name": "x"}
     vc = seal_linear_vc(
-        ["x"], [], {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}}
+        ["x"],
+        [{"op": "le", "left": variable, "right": {"kind": "int", "value": 0}}],
+        {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}},
     )
     certificate = generate_linear_vc_certificate(vc)
     assert certificate is not None
