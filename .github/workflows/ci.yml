@@ -29,9 +29,5 @@ jobs:
           python -m pip install -e ".[dev,verification]"
       - name: Run tests
         run: python -m pytest
-      - name: Diagnose Ruff auto-fixes
-        run: |
-          python -m ruff check --fix . || true
-          git diff -- src/verity/security_lowering.py src/verity/security_types.py tests/test_security_types.py
       - name: Check formatting and lint
         run: python -m ruff check .
