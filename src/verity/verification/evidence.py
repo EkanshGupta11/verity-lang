@@ -296,6 +296,10 @@ def validate_evidence_envelope(
         item.get("function_id") if isinstance(item, dict) else None
         for item in value["functions"]
     ]
+    if any(type(item) is not int or item < 0 for item in evidence_ids):
+        return EvidenceEnvelopeResult(
+            "REJECTED", reason="evidence function identities must be non-negative integers"
+        )
     if (
         len(evidence_ids) != len(set(evidence_ids))
         or set(evidence_ids) != set(header_ids)
