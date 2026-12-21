@@ -456,3 +456,29 @@ def test_translation_validator_rejects_tampered_cell_borrow_accounting():
 
     assert result.status == "REJECTED"
     assert "read helper" in (result.reason or "")
+
+
+def test_translation_validator_rejects_tampered_refinement_runtime_helper():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "    return cell.get()",
+        "    return value",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "runtime structure" in (result.reason or "")
+
+
+def test_translation_validator_rejects_tampered_adt_runtime_layout():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "    constructor_id: int",
+        "    constructor_id: str",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "runtime structure" in (result.reason or "")
