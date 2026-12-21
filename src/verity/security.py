@@ -114,7 +114,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
             raise SecurityIRError(f"{bid}: successors must be strings")
         blocks[bid] = (ins, succ)
     entry = data.get("entry")
-    if entry not in blocks:
+    if not isinstance(entry, str) or entry not in blocks:
         raise SecurityIRError("entry must name an existing block")
     for bid, (_, succ) in blocks.items():
         if any(x not in blocks for x in succ):
