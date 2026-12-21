@@ -269,11 +269,11 @@ def _structured_events(
             _expression_events(statement.subject, events)
             cases = []
             for case in statement.cases:
-                cases.append(_scoped_events(
+                cases.append([_scoped_events(
                     case.body,
                     pattern_binders=tuple(getattr(case.pattern, "binders", ())),
                     has_move_anywhere=has_move_anywhere,
-                ))
+                )])
             events.append({"kind": "match", "cases": cases})
         elif isinstance(statement, IRV03OwnershipPhi):
             raise UnsupportedOwnershipIR(
