@@ -86,8 +86,16 @@ def test_extractor_reconstructs_branch_events_without_scope_or_move_changes():
     trace = extract_function_ownership_trace(module, 4)
     assert trace[1] == {
         "kind": "branch",
-        "then": [{"kind": "read", "symbol": 10}],
-        "else": [{"kind": "read", "symbol": 10}],
+        "then": [{
+            "kind": "scope",
+            "locals": [],
+            "body": [{"kind": "read", "symbol": 10}],
+        }],
+        "else": [{
+            "kind": "scope",
+            "locals": [],
+            "body": [{"kind": "read", "symbol": 10}],
+        }],
         "then_moved": [],
         "else_moved": [],
         "merged_moved": [],
@@ -115,3 +123,29 @@ def test_extractor_preserves_control_flow_before_a_straight_line_move():
     from verity.verification.ownership_proof import check_ownership_trace
 
     assert check_ownership_trace(trace)
+
+
+
+def test_extractor_tracks_and_closes_branch_local_owners():
+    module = _module((
+        IRV03If(
+            IRV03Literal(True, BOOL, SPAN),
+            (IRV03Binding(
+                SymbolId(11), INT, False,
+                IRV03Variable(SymbolId(10), INT, SPAN), SPAN,
+            ),),
+            (IRV03Binding(
+                SymbolId(12), INT, False,
+                IRV03Variable(SymbolId(10), INT, SPAN), SPAN,
+            ),),
+            SPAN,
+        ),
+        IRV03Return(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),
+    ))
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert check_ownership_trace(trace)
+    branch = trace[1]
+    assert branch["then"][0]["locals"] == [11]
+    assert branch["else"][0]["locals"] == [12]
