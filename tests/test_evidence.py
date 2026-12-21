@@ -146,3 +146,125 @@ def test_evidence_reader_rejects_duplicate_ir_function_identity() -> None:
 
     assert result.status == "REJECTED"
     assert "duplicate function identity" in (result.reason or "")
+
+def _artifact_with_linear_proof() -> dict[str, object]:
+    from verity.verification.proof_checker import (
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    formula = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": {"kind": "int", "value": 0}}],
+        {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}},
+    )
+    certificate = generate_linear_vc_certificate(formula)
+    assert certificate is not None
+    signature = {
+        "id": 1,
+        "name": "f",
+        "effects": [],
+        "result_type": {"kind": "primitive", "name": "Int"},
+    }
+    body = [{"kind": "return", "value": {"kind": "literal", "type": signature["result_type"], "value": 0}}]
+    body_record = {
+        "function_id": 1,
+        "body": body,
+        "requires": [],
+        "ensures": [],
+        "result_symbol": None,
+    }
+    contract = {"requires": [], "ensures": [], "result_symbol": None}
+    canonical = lambda value: json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    ir = {
+        "schema_version": "0.3",
+        "declarations": {"functions": [signature]},
+        "bodies": [body_record],
+    }
+    formula_hash = hashlib.sha256(canonical(formula).encode("utf-8")).hexdigest()
+    return {
+        "schema": "verity-proof-evidence",
+        "schema_version": "1.0",
+        "profile": "verity-v0.3-int-bool-adt-pure-calls-v0.2",
+        "logic": "SMT-LIB Int, Bool, and finite algebraic datatypes",
+        "module": {
+            "name": "test",
+            "ir_version": "0.3",
+            "ir_sha256": hashlib.sha256(canonical(ir).encode("utf-8")).hexdigest(),
+            "ir": ir,
+        },
+        "source": {"sha256": hashlib.sha256(b"source").hexdigest(), "encoding": "utf-8"},
+        "functions": [
+            {
+                "function_id": 1,
+                "name": "f",
+                "signature_sha256": hashlib.sha256(canonical(signature).encode("utf-8")).hexdigest(),
+                "body_sha256": hashlib.sha256(canonical(body).encode("utf-8")).hexdigest(),
+                "contract_sha256": hashlib.sha256(canonical(contract).encode("utf-8")).hexdigest(),
+                "signature": signature,
+                "body": body,
+                "contract": contract,
+                "solver_status": "VERIFIED",
+                "complete": True,
+                "obligations": [
+                    {
+                        "kind": "postcondition",
+                        "status": "VERIFIED",
+                        "span": {"start_line": 1, "start_column": 1, "end_line": 1, "end_column": 1},
+                        "formula": formula,
+                        "formula_sha256": formula_hash,
+                        "proof_object": {
+                            "kind": "linear-farkas-v1",
+                            "formula_sha256": formula_hash,
+                            "certificate": certificate,
+                        },
+                    }
+                ],
+                "unsupported": [],
+                "proof_object": None,
+            }
+        ],
+        "assumptions": [],
+        "producer": {"name": "verity", "version": "0.1.0a0", "solver": "Z3"},
+    }
+
+
+def test_evidence_reader_checks_linear_proof_but_keeps_function_unknown() -> None:
+    result = validate_evidence_envelope(json.dumps(_artifact_with_linear_proof()))
+
+    assert result.status == "UNKNOWN"
+    assert "linear arithmetic proof objects passed independent checking" in (result.reason or "")
+    assert "not yet independently reconstructed from bound IR" in (result.reason or "")
+
+
+def test_evidence_reader_rejects_tampered_linear_certificate() -> None:
+    artifact = _artifact_with_linear_proof()
+    proof = artifact["functions"][0]["obligations"][0]["proof_object"]
+    proof["certificate"]["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "proof formula digest" in (result.reason or "") or "invalid linear Farkas proof" in (result.reason or "")
+
+
+def test_evidence_reader_returns_unknown_for_unsupported_linear_logic() -> None:
+    artifact = _artifact_with_linear_proof()
+    formula = artifact["functions"][0]["obligations"][0]["formula"]
+    formula["goal"]["op"] = "ne"  # type: ignore[index]
+    canonical_formula = json.dumps(
+        formula, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    formula_hash = hashlib.sha256(canonical_formula.encode("utf-8")).hexdigest()
+    artifact["functions"][0]["obligations"][0]["formula_sha256"] = formula_hash  # type: ignore[index]
+    proof = artifact["functions"][0]["obligations"][0]["proof_object"]  # type: ignore[index]
+    proof["formula_sha256"] = formula_hash  # type: ignore[index]
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "UNKNOWN"
+    assert "unsupported proof logic" in (result.reason or "")
+
