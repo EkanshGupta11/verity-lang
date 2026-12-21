@@ -74,7 +74,8 @@ assumptions, and one comparison goal. The independent checker reconstructs
 the exact inequalities for the assumptions plus the negated goal, validates
 the condition digest, and requires the Farkas certificate to match those
 reconstructed inequalities exactly. Negated equality and unsupported
-expressions are rejected rather than approximated.
+expressions are rejected rather than approximated. A strict JSON entrypoint rejects duplicate keys, non-standard numeric
+constants, invalid UTF-8, and oversized or excessively nested proof payloads.
 
 A bounded exact Fourier-Motzkin generator can now construct such
 certificates for rationally infeasible systems. It tracks non-negative
