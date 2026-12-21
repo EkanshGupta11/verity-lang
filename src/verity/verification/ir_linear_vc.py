@@ -34,6 +34,7 @@ class UnsupportedIRLinearVC(ValueError):
 _MAX_LINEAR_PATHS = 128
 _MAX_LINEAR_OBLIGATIONS = 512
 _MAX_LINEAR_STATEMENTS = 1_024
+_MAX_LINEAR_BRANCH_DEPTH = 64
 
 
 def _is_int_type(value: TypeExpr) -> bool:
@@ -187,7 +188,12 @@ def _branch_assertion_paths(
     result_symbol: int,
     variables: list[str],
     obligations: list[tuple[str, dict[str, Any]]],
+    depth: int = 0,
 ) -> list[list[dict[str, Any]]]:
+    if depth > _MAX_LINEAR_BRANCH_DEPTH:
+        raise UnsupportedIRLinearVC(
+            "linear VC branch nesting exceeds the configured limit"
+        )
     inverse_operators = {
         "<": ">=",
         "<=": ">",
@@ -260,6 +266,7 @@ def _branch_assertion_paths(
                     result_symbol=result_symbol,
                     variables=variables,
                     obligations=obligations,
+                    depth=depth + 1,
                 )
                 else_paths = _branch_assertion_paths(
                     statement.else_body,
@@ -269,6 +276,7 @@ def _branch_assertion_paths(
                     result_symbol=result_symbol,
                     variables=variables,
                     obligations=obligations,
+                    depth=depth + 1,
                 )
                 next_paths.extend(then_paths)
                 next_paths.extend(else_paths)
