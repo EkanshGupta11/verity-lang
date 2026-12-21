@@ -566,3 +566,45 @@ def test_comparison_normalization_bounds_fraction_growth() -> None:
     with pytest.raises(OverflowError, match="comparison coefficient"):
         linear_vc_constraints(vc)
 
+
+
+def test_linear_vc_certificate_mutation_matrix_is_fail_closed() -> None:
+    from copy import deepcopy
+
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    vc = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": {"kind": "int", "value": 0}}],
+        {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}},
+    )
+    original = generate_linear_vc_certificate(vc)
+    assert original is not None
+    assert check_linear_vc_proof(vc, original)
+
+    mutations = []
+    changed = deepcopy(original)
+    changed["kind"] = "forged-farkas"
+    mutations.append(changed)
+
+    changed = deepcopy(original)
+    changed["variables"] = []
+    mutations.append(changed)
+
+    changed = deepcopy(original)
+    changed["constraints"][0]["bound"] = [1, 1]
+    mutations.append(changed)
+
+    changed = deepcopy(original)
+    changed["multipliers"][0] = [0, 1]
+    mutations.append(changed)
+
+    for forged in mutations:
+        with pytest.raises((TypeError, ValueError)):
+            check_linear_vc_proof(vc, forged)
+
