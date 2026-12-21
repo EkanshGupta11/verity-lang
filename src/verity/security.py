@@ -1,6 +1,7 @@
 """Fail-closed security analysis over the explicit Verity Security IR v1."""
 from __future__ import annotations
 
+import hashlib
 import json
 import posixpath
 from collections import deque
@@ -81,13 +82,20 @@ class SecurityReport:
     findings: tuple[Finding, ...]
     analyzed_blocks: tuple[str, ...]
     unsupported: tuple[str, ...]
+    source_sha256: str | None = None
+    security_ir_sha256: str | None = None
 
     def to_data(self):
+        bindings = {}
+        if self.source_sha256 is not None:
+            bindings["source_sha256"] = self.source_sha256
+        if self.security_ir_sha256 is not None:
+            bindings["security_ir_sha256"] = self.security_ir_sha256
         return {"schema": "verity-security-report", "schema_version": VERSION,
                 "status": self.status, "findings": [f.to_data() for f in self.findings],
                 "analyzed_blocks": list(self.analyzed_blocks),
-                "unsupported": list(self.unsupported),
-                "disclaimer": "Results cover only the supplied explicit Security IR profile."}
+                "unsupported": list(self.unsupported), "bindings": bindings,
+                "disclaimer": "Results cover only the supplied explicit Security IR profile; hashes bind artifacts but are not proof certificates."}
 
     def to_json(self):
         return json.dumps(self.to_data(), sort_keys=True)
@@ -309,5 +317,8 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                     emit("SEC-RESOURCE-LEAK", bid, "exit",
                          "resource is not definitely closed on every exit", handle, {"state": status})
     status = "UNKNOWN" if unsupported else ("FAILED" if findings else "ANALYZED")
+    ir_digest = hashlib.sha256(
+        json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
     return SecurityReport(status, tuple(findings), tuple(sorted(analyzed)),
-                          tuple(sorted(set(unsupported))))
+                          tuple(sorted(set(unsupported))), security_ir_sha256=ir_digest)
