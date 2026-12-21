@@ -486,7 +486,16 @@ def _branch_assertion_paths(
                         raise UnsupportedIRLinearVC(
                             "linear VC obligation count exceeds the configured limit"
                         )
-                    current_path.append(goal)
+                    current_path.append(
+                        _comparison(
+                            conjunct,
+                            parameter_symbols,
+                            result_symbol=result_symbol,
+                            result_value=IRV03Literal(
+                                0, VerityType.INT, conjunct.span
+                            ),
+                        )
+                    )
                 next_paths.append(current_path)
             current_paths = next_paths
         elif isinstance(statement, IRV03If):
