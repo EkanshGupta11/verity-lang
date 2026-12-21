@@ -343,3 +343,91 @@ def check_bound_farkas_obligation(
         raise ValueError("certificate constraints do not match obligation")
     return check_farkas_certificate(certificate)
 
+def generate_farkas_certificate(
+    variables: list[str], constraints: list[dict[str, Any]], *, max_rows: int = 4096
+) -> dict[str, Any] | None:
+    """Generate an exact Farkas certificate using bounded Fourier-Motzkin elimination.
+
+    Returns None when this rational-linear procedure cannot derive a
+    contradiction. It is a certificate generator, not a decision procedure
+    for integer arithmetic.
+    """
+    if type(max_rows) is not int or max_rows <= 0:
+        raise ValueError("max_rows must be a positive integer")
+    if not isinstance(variables, list) or len(variables) > _MAX_VARIABLES:
+        raise ValueError("invalid or excessive variable list")
+    if any(not isinstance(name, str) or not name for name in variables):
+        raise ValueError("variable names must be non-empty strings")
+    if len(set(variables)) != len(variables):
+        raise ValueError("duplicate variable name")
+    if not isinstance(constraints, list) or not constraints:
+        raise ValueError("constraints must be a non-empty list")
+    if len(constraints) > _MAX_CONSTRAINTS:
+        raise OverflowError("too many constraints")
+
+    rows: list[tuple[dict[str, Fraction], Fraction, list[Fraction]]] = []
+    count = len(constraints)
+    for index, item in enumerate(constraints):
+        if not isinstance(item, dict) or set(item) != {"coefficients", "bound"}:
+            raise ValueError(f"malformed constraint {index}")
+        coefficients = item["coefficients"]
+        if not isinstance(coefficients, dict) or not set(coefficients).issubset(variables):
+            raise ValueError(f"invalid coefficient map in constraint {index}")
+        parsed = {
+            name: _fraction(value, f"constraint {index} coefficient {name}")
+            for name, value in coefficients.items()
+        }
+        bound = _fraction(item["bound"], f"constraint {index} bound")
+        provenance = [Fraction(int(index == position)) for position in range(count)]
+        rows.append((parsed, bound, provenance))
+
+    for variable in variables:
+        positive = [row for row in rows if row[0].get(variable, 0) > 0]
+        negative = [row for row in rows if row[0].get(variable, 0) < 0]
+        zero = [row for row in rows if row[0].get(variable, 0) == 0]
+        next_rows = list(zero)
+        if positive and negative:
+            if len(next_rows) + len(positive) * len(negative) > max_rows:
+                raise OverflowError("Fourier-Motzkin row limit exceeded")
+            for upper in positive:
+                upper_coefficient = upper[0][variable]
+                for lower in negative:
+                    lower_coefficient = lower[0][variable]
+                    upper_scale = -lower_coefficient
+                    lower_scale = upper_coefficient
+                    combined_coefficients: dict[str, Fraction] = {}
+                    for name in variables:
+                        if name == variable:
+                            continue
+                        coefficient = (
+                            upper_scale * upper[0].get(name, Fraction(0))
+                            + lower_scale * lower[0].get(name, Fraction(0))
+                        )
+                        if coefficient:
+                            combined_coefficients[name] = coefficient
+                    combined_bound = upper_scale * upper[1] + lower_scale * lower[1]
+                    combined_provenance = [
+                        upper_scale * left + lower_scale * right
+                        for left, right in zip(upper[2], lower[2])
+                    ]
+                    next_rows.append(
+                        (combined_coefficients, combined_bound, combined_provenance)
+                    )
+        rows = next_rows
+        for coefficients, bound, provenance in rows:
+            if not coefficients and bound < 0:
+                certificate = {
+                    "kind": "farkas-linear-rational-v1",
+                    "variables": variables,
+                    "constraints": constraints,
+                    "multipliers": [
+                        [item.numerator, item.denominator] for item in provenance
+                    ],
+                }
+                check_farkas_certificate(certificate)
+                return certificate
+        if len(rows) > max_rows:
+            raise OverflowError("Fourier-Motzkin row limit exceeded")
+
+    return None
+
