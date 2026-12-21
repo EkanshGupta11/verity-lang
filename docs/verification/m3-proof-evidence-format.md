@@ -6,7 +6,7 @@ generation, solver emission for a supported integer-linear subset, and
 evidence-reader checking of those certificates exist. The evidence reader also
 reconstructs and validates non-null ownership traces against the bound typed IR.
 Function-level CHECKED is available only for a restricted monomorphic,
-single-return Int profile with comparison contracts. The evidence producer
+straight-line Int profile with local bindings and assignments with comparison contracts. The evidence producer
 reconstructs the linear VC from typed IR, emits an exact certificate, and the
 reader independently reconstructs the same VC before accepting it. Other
 function profiles remain UNKNOWN.
