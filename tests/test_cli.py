@@ -389,3 +389,60 @@ def test_analyze_command_rejects_malformed_interop_manifest_binding(
     )
     assert main() == 1
     assert "ALIAS=PATH" in capsys.readouterr().err
+
+
+
+def test_compile_command_emits_manifest_backed_foreign_call_metadata(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    import types
+
+    module = types.ModuleType("cli_compile_python_fixture")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "cli_compile_python_fixture", module)
+    source = tmp_path / "interop_compile.vpy"
+    source.write_text(
+        """module cli_interop_compile
+import cli_compile_python_fixture as py
+
+fn calculate() -> Int:
+    return py.add(20, 22)
+""",
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "cli_compile_python_fixture.verity.json"
+    manifest.write_text(json.dumps({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "cli_compile_python_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "add",
+            "parameters": [
+                {"name": "left", "type": "Int"},
+                {"name": "right", "type": "Int"},
+            ],
+            "returns": "Int",
+            "effect": "pure",
+        }],
+    }), encoding="utf-8")
+    output = tmp_path / "generated_interop.py"
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "verity", "compile", str(source), "-o", str(output),
+            "--interop-manifest", f"py={manifest}",
+        ],
+    )
+
+    assert main() == 0
+    capsys.readouterr()
+    generated_code = output.read_text(encoding="utf-8")
+    assert "__verity_externals['py'].call('add', 20, 22)" in generated_code
+    artifact_manifest = json.loads(
+        output.with_suffix(".py.manifest.json").read_text(encoding="utf-8")
+    )
+    assert artifact_manifest["verification_status"] == "UNVERIFIED"
+    assert artifact_manifest["external_contracts"][0]["trust"] == "unverified_dependency"
+    assert artifact_manifest["external_contracts"][0]["verification_status"] == "UNVERIFIED"
