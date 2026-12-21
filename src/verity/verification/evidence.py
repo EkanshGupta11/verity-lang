@@ -323,13 +323,13 @@ def validate_evidence_envelope(
         "function_id", "name", "signature_sha256", "body_sha256",
         "contract_sha256", "signature", "body", "contract",
         "solver_status", "complete", "obligations", "unsupported", "proof_object",
-        "ownership_trace",
     }
+    function_keys_with_ownership = function_keys | {"ownership_trace"}
     all_functions_checked = bool(value["functions"])
     linear_proof_checked = False
     unsupported_proof_fragment = False
     for function in value["functions"]:
-        if not isinstance(function, dict) or set(function) != function_keys:
+        if not isinstance(function, dict) or set(function) not in {frozenset(function_keys), frozenset(function_keys_with_ownership)}:
             return EvidenceEnvelopeResult("REJECTED", reason="malformed evidence function record")
         function_id = function["function_id"]
         if type(function_id) is not int or function_id < 0:
@@ -344,7 +344,7 @@ def validate_evidence_envelope(
             return EvidenceEnvelopeResult("REJECTED", reason="function obligations and unsupported must be arrays")
         if function["proof_object"] is not None and not isinstance(function["proof_object"], dict):
             return EvidenceEnvelopeResult("REJECTED", reason="proof_object must be an object or null")
-        if function["ownership_trace"] is not None and not isinstance(function["ownership_trace"], dict):
+        if function.get("ownership_trace") is not None and not isinstance(function["ownership_trace"], dict):
             return EvidenceEnvelopeResult("REJECTED", reason="ownership_trace must be an object or null")
 
         function_checked = (
@@ -440,7 +440,7 @@ def validate_evidence_envelope(
             return EvidenceEnvelopeResult("REJECTED", reason="function record does not match bound IR")
         # A present ownership trace is always reconstructed from bound IR.
         # Null means the producer deliberately made no ownership-proof claim.
-        if function["ownership_trace"] is not None:
+        if function.get("ownership_trace") is not None:
             from verity.ir_v03_body import deserialize_body_module_v03
             from verity.verification.ownership_extractor import (
                 extract_and_seal_ownership_trace,
