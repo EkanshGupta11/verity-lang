@@ -238,6 +238,38 @@ def _expression_symbols(expression: IRV03Expression) -> set[SymbolId]:
     return set()
 
 
+def _determined_call_result(
+    ensures: tuple[IRV03Expression, ...], result: IRV03Variable
+) -> IRV03Expression:
+    candidates: list[IRV03Expression] = []
+    for condition in ensures:
+        if not isinstance(condition, IRV03Compare) or condition.operator != "==":
+            continue
+        if (
+            isinstance(condition.left, IRV03Variable)
+            and condition.left.symbol_id == result.symbol_id
+        ):
+            candidates.append(condition.right)
+        elif (
+            isinstance(condition.right, IRV03Variable)
+            and condition.right.symbol_id == result.symbol_id
+        ):
+            candidates.append(condition.left)
+    unique_candidates = list(dict.fromkeys(candidates))
+    if len(unique_candidates) != 1:
+        raise _UnsupportedV03(
+            "calls in contracts and invariants require one unambiguous equality determining the call result"
+        )
+    candidate = unique_candidates[0]
+    if result.symbol_id in _expression_symbols(candidate):
+        raise _UnsupportedV03(
+            "call result definition cannot recursively depend on its result symbol"
+        )
+    if _expression_type(candidate) != result.type:
+        raise _UnsupportedV03("call result definition has an inconsistent type")
+    return candidate
+
+
 def _prepare_expression(
     expression: IRV03Expression,
     module: IRV03BodyModule,
