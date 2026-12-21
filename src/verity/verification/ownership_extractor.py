@@ -224,7 +224,8 @@ def extract_function_ownership_trace(
         # Keep all such bodies UNKNOWN rather than trusting supplied phi data.
         if any(isinstance(item, (IRV03If, IRV03While, IRV03Match)) for item in body.body):
             raise UnsupportedOwnershipIR("structured control-flow moves are not yet independently extracted")
-    return _structured_events(body.body)
+    events.extend(_structured_events(body.body))
+    return events
 
 
 def extract_and_seal_ownership_trace(
