@@ -612,6 +612,29 @@ def test_evidence_composes_value_proof_with_ir_bound_ownership_trace() -> None:
     assert ownership["proof_object"]["trace_sha256"] == function["ownership_trace"]["trace_sha256"]
 
 
+def test_evidence_rejects_tampered_ownership_proof_object() -> None:
+    source = (
+        "module tampered_ownership_evidence\\n\\n"
+        "fn preserve(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 0\\n"
+        "    let borrowed = borrow(value)\\n"
+        "    release(borrowed)\\n"
+        "    return value\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    ownership = next(
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "ownership_state"
+    )
+    ownership["proof_object"]["trace_sha256"] = "0" * 64
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "ownership proof object" in (result.reason or "")
+
+
 def test_evidence_reconstructs_conjunctive_linear_contract_clauses() -> None:
     source = (
         "module independent_linear_conjunctions\n\n"
