@@ -142,6 +142,162 @@ class _ADTContext:
         self._operations: dict[tuple[AppliedType, object], _ADTConstructorOps] = {}
         self._active: set[AppliedType] = set()
 
+    def _instantiated_adt(self, type_expr: AppliedType):
+        info = self._types.get(type_expr.constructor)
+        if info is None or len(type_expr.arguments) != info.arity:
+            raise UnsupportedSMTExpression(
+                f"unknown or ill-applied ADT type {type_expr!r}"
+            )
+        headers = tuple(
+            item for item in self._constructors
+            if item.parent_type == type_expr.constructor
+        )
+        if not headers:
+            raise UnsupportedSMTExpression(
+                f"ADT {type_expr.constructor!r} has no declared constructors"
+            )
+        substitutions = dict(zip(info.type_parameters, type_expr.arguments))
+        fields = tuple(
+            tuple(substitute_type(field, substitutions) for field in header.field_types)
+            for header in headers
+        )
+        return headers, fields
+
+    @staticmethod
+    def _direct_adt_field(field: TypeExpr) -> AppliedType | None:
+        if isinstance(field, RefinementType):
+            field = field.base
+        if isinstance(field, AppliedType):
+            return field
+        return None
+
+    def _build_adt_component(self, component: tuple[AppliedType, ...], graph):
+        recursive = len(component) > 1 or component[0] in graph[component[0]]
+        builders = {
+            item: self._z3.Datatype(
+                "verity_adt_" + hashlib.sha256(repr(item).encode("utf-8")).hexdigest()[:16]
+            )
+            for item in component
+        }
+        instantiated = {}
+        for item in component:
+            headers, fields = self._instantiated_adt(item)
+            instantiated[item] = (headers, fields)
+            digest = hashlib.sha256(repr(item).encode("utf-8")).hexdigest()[:12]
+            for header, field_types in zip(headers, fields):
+                field_sorts = []
+                for index, field_type in enumerate(field_types):
+                    target = self._direct_adt_field(field_type)
+                    if target in builders:
+                        field_sort = builders[target]
+                    else:
+                        field_sort = self.sort_for(field_type)
+                    field_sorts.append((f"field_{index}", field_sort))
+                builders[item].declare(
+                    f"verity_ctor_{header.constructor_id.value}_{digest}",
+                    *field_sorts,
+                )
+
+        ordered = tuple(sorted(component, key=repr))
+        if recursive:
+            sorts = self._z3.CreateDatatypes(*(builders[item] for item in ordered))
+        else:
+            sorts = (builders[ordered[0]].create(),)
+        if not isinstance(sorts, (tuple, list)):
+            sorts = (sorts,)
+        if len(sorts) != len(ordered):
+            raise UnsupportedSMTExpression("Z3 returned an invalid mutually recursive datatype group")
+        for item, sort in zip(ordered, sorts):
+            self._sorts[item] = sort
+            headers, fields = instantiated[item]
+            for index, (header, field_types) in enumerate(zip(headers, fields)):
+                self._operations[(item, header.constructor_id)] = _ADTConstructorOps(
+                    sort.constructor(index),
+                    sort.recognizer(index),
+                    tuple(
+                        sort.accessor(index, field_index)
+                        for field_index in range(len(field_types))
+                    ),
+                )
+
+    def _ensure_adt_group(self, root: AppliedType) -> None:
+        if root in self._sorts:
+            return
+        graph: dict[AppliedType, set[AppliedType]] = {}
+        pending = [root]
+        while pending:
+            current = pending.pop()
+            if current in graph:
+                continue
+            if len(graph) >= 256:
+                raise UnsupportedSMTExpression("ADT instantiation graph exceeds 256 nodes")
+            headers, fields = self._instantiated_adt(current)
+            targets = {
+                target
+                for field_group in fields
+                for field in field_group
+                if (target := self._direct_adt_field(field)) is not None
+                and target.constructor in self._types
+            }
+            graph[current] = targets
+            pending.extend(target for target in targets if target not in graph)
+
+        index = 0
+        stack: list[AppliedType] = []
+        on_stack: set[AppliedType] = set()
+        indices: dict[AppliedType, int] = {}
+        lowlinks: dict[AppliedType, int] = {}
+        components: list[tuple[AppliedType, ...]] = []
+
+        def visit(node: AppliedType) -> None:
+            nonlocal index
+            indices[node] = lowlinks[node] = index
+            index += 1
+            stack.append(node)
+            on_stack.add(node)
+            for target in graph[node]:
+                if target not in indices:
+                    visit(target)
+                    lowlinks[node] = min(lowlinks[node], lowlinks[target])
+                elif target in on_stack:
+                    lowlinks[node] = min(lowlinks[node], indices[target])
+            if lowlinks[node] == indices[node]:
+                component = []
+                while True:
+                    item = stack.pop()
+                    on_stack.remove(item)
+                    component.append(item)
+                    if item == node:
+                        break
+                components.append(tuple(sorted(component, key=repr)))
+
+        for node in sorted(graph, key=repr):
+            if node not in indices:
+                visit(node)
+        component_for = {
+            node: component_index
+            for component_index, component in enumerate(components)
+            for node in component
+        }
+        built: set[int] = set()
+
+        def build(component_index: int) -> None:
+            if component_index in built:
+                return
+            component = components[component_index]
+            dependencies = {
+                component_for[target]
+                for node in component
+                for target in graph[node]
+                if component_for[target] != component_index
+            }
+            for dependency in sorted(dependencies):
+                build(dependency)
+            self._build_adt_component(component, graph)
+            built.add(component_index)
+
+        build(component_for[root])
+
     def sort_for(self, type_expr: TypeExpr):
         if isinstance(type_expr, RefinementType):
             return self.sort_for(type_expr.base)
@@ -157,70 +313,8 @@ class _ADTContext:
             raise UnsupportedSMTExpression(
                 f"unsupported ADT field type {type_expr!r}"
             )
-        if type_expr in self._sorts:
-            return self._sorts[type_expr]
-        info = self._types.get(type_expr.constructor)
-        if info is None or len(type_expr.arguments) != info.arity:
-            raise UnsupportedSMTExpression(
-                f"unknown or ill-applied ADT type {type_expr!r}"
-            )
-        if type_expr in self._active:
-            raise UnsupportedSMTExpression(
-                f"mutually recursive ADT type {type_expr.constructor!r} is outside the initial proof profile"
-            )
-        headers = tuple(
-            item for item in self._constructors
-            if item.parent_type == type_expr.constructor
-        )
-        if not headers:
-            raise UnsupportedSMTExpression(
-                f"ADT {type_expr.constructor!r} has no declared constructors"
-            )
-        self._active.add(type_expr)
-        try:
-            substitutions = dict(zip(info.type_parameters, type_expr.arguments))
-            instantiated_fields = tuple(
-                tuple(substitute_type(field, substitutions) for field in header.field_types)
-                for header in headers
-            )
-            digest = hashlib.sha256(repr(type_expr).encode("utf-8")).hexdigest()[:12]
-            datatype = self._z3.Datatype(
-                f"verity_adt_{type_expr.constructor}_{digest}"
-            )
-            for header, fields in zip(headers, instantiated_fields):
-                field_sorts = [
-                    (
-                        f"field_{index}",
-                        datatype
-                        if (
-                            field == type_expr
-                            or (
-                                isinstance(field, RefinementType)
-                                and field.base == type_expr
-                            )
-                        )
-                        else self.sort_for(field),
-                    )
-                    for index, field in enumerate(fields)
-                ]
-                datatype.declare(
-                    f"verity_ctor_{header.constructor_id.value}_{digest}",
-                    *field_sorts,
-                )
-            sort = datatype.create()
-            self._sorts[type_expr] = sort
-            for index, (header, fields) in enumerate(zip(headers, instantiated_fields)):
-                self._operations[(type_expr, header.constructor_id)] = _ADTConstructorOps(
-                    sort.constructor(index),
-                    sort.recognizer(index),
-                    tuple(
-                        sort.accessor(index, field_index)
-                        for field_index in range(len(fields))
-                    ),
-                )
-            return sort
-        finally:
-            self._active.remove(type_expr)
+        self._ensure_adt_group(type_expr)
+        return self._sorts[type_expr]
 
     def operations(self, type_expr: TypeExpr, constructor_id):
         if not isinstance(type_expr, AppliedType):
