@@ -42,7 +42,7 @@ fn calculate() -> Int:
 
 
 def test_parser_preserves_qualified_foreign_call_name() -> None:
-    from verity.frontend.ast import module_from_ast, CallExpression, ReturnStatement
+    from verity.frontend.ast import CallExpression, ReturnStatement, module_from_ast
 
     unit = module_from_ast(parse_ast(_source()))
     function = unit.declarations[0]
