@@ -16,8 +16,8 @@ from verity.ir_v03_body import (
     IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
-    IRV03Compare,
     IRV03Call,
+    IRV03Compare,
     IRV03If,
     IRV03Literal,
     IRV03Return,
@@ -433,5 +433,5 @@ def validate_generated_python_v03(
         )
     return TranslationValidationResult(
         "CHECKED", checked_functions=tuple(sorted(expected)),
-        reason="all functions match the independently validated straight-line Python profile",
+        reason="all functions match the independently validated Python translation profile",
     )
