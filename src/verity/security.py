@@ -290,7 +290,10 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
         for nxt, condition in successors:
             edge_state = state.clone()
             if condition is not None:
-                edge_state.control = edge_state.control.join(edge_state.values.get(condition, Value()))
+                if condition not in edge_state.values:
+                    unsupported.append(f"{bid}: control-flow condition {condition!r} is not defined")
+                else:
+                    edge_state.control = edge_state.control.join(edge_state.values[condition])
             old = incoming.get(nxt)
             merged = edge_state if old is None else old.join(edge_state)
             if old is None or merged != old:
