@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import pytest
+
+from verity.verification.proof_checker import check_farkas_certificate
+
+
+def _contradiction_certificate() -> dict[str, object]:
+    # x <= 0 and -x <= -1 imply 0 <= -1.
+    return {
+        "kind": "farkas-linear-rational-v1",
+        "variables": ["x"],
+        "constraints": [
+            {"coefficients": {"x": [1, 1]}, "bound": [0, 1]},
+            {"coefficients": {"x": [-1, 1]}, "bound": [-1, 1]},
+        ],
+        "multipliers": [[1, 1], [1, 1]],
+    }
+
+
+def test_independent_checker_accepts_exact_farkas_contradiction() -> None:
+    assert check_farkas_certificate(_contradiction_certificate()) is True
+
+
+def test_independent_checker_accepts_rational_nonnegative_multipliers() -> None:
+    certificate = _contradiction_certificate()
+    certificate["multipliers"] = [[2, 3], [2, 3]]
+    assert check_farkas_certificate(certificate) is True
+
+
+def test_independent_checker_rejects_negative_multiplier() -> None:
+    certificate = _contradiction_certificate()
+    certificate["multipliers"] = [[1, 1], [-1, 1]]
+    with pytest.raises(ValueError, match="non-negative"):
+        check_farkas_certificate(certificate)
+
+
+def test_independent_checker_rejects_non_contradictory_combination() -> None:
+    certificate = _contradiction_certificate()
+    certificate["constraints"][1]["bound"] = [0, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="contradiction"):
+        check_farkas_certificate(certificate)
+
+
+def test_independent_checker_rejects_uneliminated_variable() -> None:
+    certificate = _contradiction_certificate()
+    certificate["multipliers"] = [[1, 1], [0, 1]]
+    with pytest.raises(ValueError, match="eliminate"):
+        check_farkas_certificate(certificate)
+
+
+@pytest.mark.parametrize(
+    "bad_fraction",
+    ([1, 0], [1], [True, 1], [1, 1, 1], "1/1"),
+)
+def test_independent_checker_rejects_malformed_exact_fractions(bad_fraction) -> None:
+    certificate = _contradiction_certificate()
+    certificate["multipliers"][0] = bad_fraction  # type: ignore[index]
+    with pytest.raises(ValueError):
+        check_farkas_certificate(certificate)
+
+
+def test_independent_checker_rejects_unknown_fields() -> None:
+    certificate = _contradiction_certificate()
+    certificate["solver_says_unsat"] = True
+    with pytest.raises(ValueError, match="fields"):
+        check_farkas_certificate(certificate)
+
+
+def test_independent_checker_does_not_accept_a_solver_claim_as_a_proof() -> None:
+    with pytest.raises(ValueError, match="fields"):
+        check_farkas_certificate({"solver_status": "unsat"})
