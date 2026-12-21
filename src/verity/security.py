@@ -256,7 +256,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
 
     for bid in analyzed:
         if not blocks[bid][1]:
-            for handle, status in incoming[bid].resources.items():
+            for handle, status in outgoing.get(bid, incoming[bid]).resources.items():
                 if status != "closed":
                     emit("SEC-RESOURCE-LEAK", bid, "exit",
                          "resource is not definitely closed on every exit", handle, {"state": status})
