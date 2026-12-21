@@ -1,0 +1,15 @@
+{
+  "schema": "verity-security-ir",
+  "schema_version": "1.0",
+  "entry": "entry",
+  "blocks": [
+    {
+      "id": "entry",
+      "instructions": [
+        {"id": "http-input", "op": "source", "target": "name", "origin": "http_request"},
+        {"id": "html-output", "op": "sink", "kind": "html", "inputs": ["name"]}
+      ],
+      "successors": []
+    }
+  ]
+}
