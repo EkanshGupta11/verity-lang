@@ -2,28 +2,24 @@
 
 Date: 2026-12-21
 
-Status: **M4 SECURITY IR CORE ACCEPTED — LANGUAGE INTEGRATION REMAINS OPEN**
+Status: **M4 ACCEPTED — RESTRICTED SECURITY IR AND BOUNDED SOURCE FRONTEND CLOSED**
 
-The M4 engine now has an executable, fail-closed Security IR v1 profile, a
-Python API, a stable JSON report, a CLI command, policy-root semantics and
-adversarial regression tests. This closes the standalone analysis-engine core.
-It does not claim that arbitrary .vpy, generated Python, native code or
-third-party dependencies have been security-verified.
+The M4 engine now has an executable, fail-closed Security IR v1 profile, invariant source-level security types, a bounded .vpy lowering frontend with explicit security intrinsics and CFG construction, narrowly verified interprocedural sanitizer/validator/declassification wrappers, a Python API, stable hash-bound JSON reports, a CLI command, policy-root semantics and adversarial regression tests. This closes the advertised restricted M4 profile. It does not claim that arbitrary .vpy, generated Python, native code or third-party dependencies have been security-verified.
 
 ## Feature acceptance
 
 | Required feature | Implemented profile | Boundary |
 |---|---|---|
 | Taint analysis | Untrusted sources; assignment/transform propagation; CFG joins | Interprocedural summaries, heap aliasing, closures, dynamic dispatch and arbitrary Python remain UNKNOWN/not lowered |
-| Trust-boundary types | Untrusted-by-default source labels; exact trusted source origin/domain policy; predicate-bound validators | First-class source-level generic types such as Untrusted[T] and Trusted[T,D] are not integrated into the frontend type checker |
-| Information flow | Separate secret labels; direct data flow and explicit CFG condition-edge control dependencies; public/network sink checks | Conservative control-label joins may overtaint; exceptions, callbacks, concurrency and declassification proofs are not modeled |
-| Sanitizer verification | Closed built-in sanitizer identities for HTML text, URL component and shell argument contexts | Arbitrary user sanitizer implementations and wrappers are not verified |
+| Trust-boundary types | Invariant Untrusted[T] and Trusted[T, Domain] source types; exact trusted source origin/domain policy; predicate-bound validators | Trust upgrades require policy-bound validator evidence; dynamic trust domains remain unsupported |
+| Information flow | Separate secret labels; direct data flow and explicit CFG condition-edge control dependencies lowered from supported if/while; public/network sink checks | Conservative control-label joins may overtaint; exceptions, callbacks, concurrency and proof-producing declassification are not modeled |
+| Sanitizer verification | Closed built-in sanitizer identities for HTML text, URL component and shell argument contexts; structurally verified one-parameter wrappers | Arbitrary sanitizer implementations, multi-parameter wrappers and complex helper bodies remain unsupported |
 | Sink analysis | HTML, URL, shell, SQL, path, exec, public and network sinks | Only explicit Security IR sink operations are analyzed |
-| Path safety | Requires policy-bound containment validator, directory capability/action, canonical relative path metadata; rejects traversal | Dynamic filesystem resolution, symlinks, races, platform-specific paths and ambient filesystem semantics remain unsupported |
+| Path safety | Source and IR checks require policy-bound containment validator, directory capability/action, canonical relative path metadata; rejects traversal | Dynamic filesystem resolution, symlinks, races, platform-specific paths and ambient filesystem semantics remain unsupported |
 | SQL safety | Requires API name registered in trusted parameterized_apis policy root | Frontend lowering must prove the registered API really binds parameters; raw SQL APIs remain unsafe |
-| Resource analysis | CFG open/use/close state, branch joins, use-after-close, double-close and exit leaks | Aliasing, exception unwinding, RAII/destructors, async cancellation and concurrent ownership remain unsupported |
+| Resource analysis | CFG open/use/close state, branch joins, loop fixpoints, use-after-close, double-close and exit leaks; Capability[Resource] type | Aliasing, exception unwinding, RAII/destructors, async cancellation and concurrent ownership remain unsupported |
 | Secret handling | Secret categories propagate separately from taint; policy-gated declassification; public and unapproved network leak findings | Cryptographic erasure, side channels and host memory disclosure are not modeled |
-| Permission models | Explicit capability grants and action checks; capability intersection at CFG joins | Dynamic principals, delegation, revocation, OS ACLs and distributed authorization are not modeled |
+| Permission models | Capability[Resource] type plus explicit capability grants and action checks; capability intersection at CFG joins | Dynamic principals, delegation, revocation, OS ACLs and distributed authorization are not modeled |
 
 ## Tooling and evidence
 
