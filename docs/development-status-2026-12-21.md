@@ -161,17 +161,18 @@ The implementation is proceeding in the requested order:
 1. **Independent proof checker and arithmetic certificates:** restricted
    integer-linear VC reconstruction, exact Farkas checking, certificate
    generation, solver emission, and evidence-reader checking are implemented.
-   General arithmetic and independent WP-from-IR reconstruction remain open.
+   General arithmetic and independent WP-from-IR reconstruction beyond this
+   single-return profile remain open.
 2. **Sound modular verification:** executable calls and a result-determined
    subset of calls in contracts/invariants are implemented and tested.
-   Unresolved specification calls and recursive call components remain
-   conservative UNKNOWN cases.
+   Unresolved specification calls and recursive components outside the
+   structural-induction profile remain conservative UNKNOWN cases.
 3. **Ownership-state proof semantics:** the independent transition kernel,
    IR-derived trace extraction, sealed evidence records, and a separate
    verifier ownership obligation are implemented for straight-line operations
-   and a restricted branch/loop/match subset. Lexical scopes, match binders,
-   ownership-phi reconstruction, and WP/SMT state-predicate composition remain
-   open.
+   and a restricted branch/loop/match subset with lexical scopes, match
+   binders, and top-level branch ownership-phi reconstruction. Nested
+   path-dependent moves and WP/SMT state-predicate composition remain open.
 4. **Recursive functions and mutually recursive ADTs:** a restricted
    structural-induction profile is implemented for monomorphic functions
    recursing through fields in one finite recursive ADT family, including
