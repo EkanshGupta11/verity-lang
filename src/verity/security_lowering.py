@@ -7,6 +7,8 @@ constructs are reported as UNKNOWN rather than silently treated as safe.
 from __future__ import annotations
 
 import ast as python_ast
+import hashlib
+import json
 from typing import Any
 
 from verity.frontend.ast import (
@@ -420,12 +422,13 @@ def _verified_summaries(module: ModuleUnit) -> dict[str, dict[str, Any]]:
 
 
 def analyze_source_security(
-    root: object, policy: dict[str, Any] | None = None
+    root: object, policy: dict[str, Any] | None = None, *, source_text: str | None = None
 ) -> SecurityReport:
     """Analyze source functions using conservative built-in security lowering."""
     module: ModuleUnit = module_from_ast(root)  # type: ignore[arg-type]
     policy = policy or {}
     reports: list[SecurityReport] = []
+    lowered_irs: list[dict[str, Any]] = []
     unsupported: list[str] = []
     if module.imports:
         unsupported.extend("imports require interprocedural module summaries" for _ in module.imports)
@@ -434,6 +437,7 @@ def analyze_source_security(
     summaries = _verified_summaries(module)
     for function in module.declarations:
         ir, lowering_unsupported = _lower_function(function, policy, summaries)
+        lowered_irs.append(ir)
         report = analyze_security_ir(ir)
         reports.append(report)
         unsupported.extend(lowering_unsupported)
@@ -441,4 +445,14 @@ def analyze_source_security(
     blocks = tuple(sorted({item for report in reports for item in report.analyzed_blocks}))
     unsupported.extend(item for report in reports for item in report.unsupported)
     status = "UNKNOWN" if unsupported else ("FAILED" if findings else "ANALYZED")
-    return SecurityReport(status, findings, blocks, tuple(sorted(set(unsupported))))
+    ir_digest = hashlib.sha256(
+        json.dumps(lowered_irs, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    source_digest = (
+        hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+        if source_text is not None else None
+    )
+    return SecurityReport(
+        status, findings, blocks, tuple(sorted(set(unsupported))),
+        source_sha256=source_digest, security_ir_sha256=ir_digest,
+    )
