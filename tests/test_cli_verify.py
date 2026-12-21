@@ -138,7 +138,7 @@ fn identity(value: Int) -> Int:
 
 
 
-def test_verify_cli_exports_fail_closed_evidence_envelope(
+def test_verify_cli_exports_independently_checked_equality_evidence(
     tmp_path, monkeypatch, capsys
 ) -> None:
     evidence_path = tmp_path / "program.evidence.json"
@@ -162,8 +162,8 @@ fn identity(value: Int) -> Int:
     assert "EVIDENCE EXPORTED" in output
     assert artifact["schema"] == "verity-proof-evidence"
     assert artifact["functions"][0]["proof_object"] is None
-    assert validation.status == "UNKNOWN"
-    assert "no supported independent proof object" in validation.reason
+    assert validation.status == "CHECKED"
+    assert "independent IR-bound checking" in validation.reason
 
 
 def test_verify_cli_refuses_to_overwrite_source_with_evidence(
