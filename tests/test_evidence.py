@@ -544,7 +544,17 @@ def test_evidence_independently_checks_modular_call_preconditions() -> None:
     )
     result = validate_evidence_envelope(json.dumps(artifact))
 
-    assert result.status == "CHECKED", (result.reason, caller["obligations"])
+    obligation_summary = [
+        (
+            item.get("kind"), item.get("status"),
+            (item.get("proof_object") or {}).get("kind"),
+            item.get("formula_sha256"),
+        )
+        for item in caller["obligations"]
+    ]
+    assert result.status == "CHECKED", (
+        result.reason, obligation_summary, caller["unsupported"]
+    )
     assert any(
         item["kind"] == "call_precondition"
         and item["proof_object"] is not None
