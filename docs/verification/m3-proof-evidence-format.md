@@ -1,6 +1,12 @@
 # M3 Proof Evidence Format (Design v0.1)
 
-Status: partially implemented. The strict envelope, hash binding, CLI export, Boolean-constant checker, and a standalone exact Farkas-certificate checker exist. Arithmetic certificates are not yet emitted by the solver or accepted as obligation evidence.
+Status: partially implemented. The strict envelope, hash binding, CLI export,
+Boolean-constant checker, exact Farkas checker, bounded linear-certificate
+generation, solver emission for a supported integer-linear subset, and
+evidence-reader checking of those certificates exist. The evidence reader also
+reconstructs and validates non-null ownership traces against the bound typed IR.
+Nontrivial function-level CHECKED remains unavailable because WP conditions
+are not yet independently reconstructed from IR.
 
 ## 1. Purpose
 
