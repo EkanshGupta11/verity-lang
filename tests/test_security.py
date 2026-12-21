@@ -144,3 +144,30 @@ def test_path_sink_requires_matching_directory_capability():
          "required_action": "write"},
     ]))
     assert "SEC-PATH-CAPABILITY" in codes(report)
+
+def test_path_sink_requires_trusted_containment_validator():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "path"},
+        {"op": "validate", "target": "checked", "inputs": ["path"],
+         "validator": "beneath_uploads", "predicate": "beneath:uploads"},
+        {"op": "capability_grant", "capability": "uploads", "actions": ["read"]},
+        {"op": "sink", "kind": "path", "inputs": ["checked"],
+         "directory_capability": "uploads", "required_validator": "beneath_uploads",
+         "literal_path": "avatar.png"},
+    ], trusted_validators={"beneath_uploads": "beneath:uploads"}))
+    assert report.status == "ANALYZED"
+    assert not report.findings
+
+
+def test_sql_parameterization_marker_requires_registered_api():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "user_input"},
+        {"op": "sink", "kind": "sql", "inputs": ["user_input"],
+         "parameterized": True, "api": "fake.query"},
+    ]))
+    assert "SEC-SQL-INJECTION" in codes(report)
+    safe = analyze_security_ir(program([
+        {"op": "source", "target": "user_input"},
+        {"op": "sink", "kind": "sql", "inputs": ["user_input"], "api": "db.query"},
+    ], parameterized_apis=["db.query"]))
+    assert safe.status == "ANALYZED"
