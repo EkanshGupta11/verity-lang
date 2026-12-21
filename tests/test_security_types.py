@@ -29,11 +29,11 @@ def test_security_wrappers_are_invariant_and_cannot_be_forged_by_assignment():
 
 def test_sanitizer_transition_is_context_bound_and_preserves_secret_label():
     raw = AppliedType("Untrusted", (STRING,))
-    transition = sanitize_type(raw, HTML, evidence="html_escape call")
+    transition = sanitize_type(raw, HTML, sanitizer="verity.html_escape")
     assert transition.result == AppliedType("Sanitized", (STRING, HTML))
     secret = AppliedType("Secret", (STRING, CREDENTIAL))
     try:
-        sanitize_type(secret, HTML, evidence="html_escape")
+        sanitize_type(secret, HTML, sanitizer="verity.html_escape")
     except SecurityTypeError:
         return
     raise AssertionError("sanitization erased a secret label")
@@ -41,10 +41,10 @@ def test_sanitizer_transition_is_context_bound_and_preserves_secret_label():
 
 def test_trust_upgrade_requires_untrusted_input_and_evidence():
     raw = AppliedType("Untrusted", (STRING,))
-    transition = validate_trust_type(raw, UPLOADS, evidence="verified path predicate")
+    transition = validate_trust_type(raw, UPLOADS, validator="beneath_uploads", predicate="beneath:uploads", trusted_validators={"beneath_uploads": "beneath:uploads"})
     assert transition.result == AppliedType("Trusted", (STRING, UPLOADS))
     try:
-        validate_trust_type(STRING, UPLOADS, evidence="validator")
+        validate_trust_type(STRING, UPLOADS, validator="beneath_uploads", predicate="beneath:uploads", trusted_validators={"beneath_uploads": "beneath:uploads"})
     except SecurityTypeError:
         return
     raise AssertionError("plain value was upgraded to trusted")
@@ -71,3 +71,24 @@ def test_capability_type_is_resource_specific():
     except SecurityTypeError:
         return
     raise AssertionError("capability for one resource authorized another")
+
+
+def test_sanitizer_identity_and_context_must_match_exactly():
+    raw = AppliedType("Untrusted", (STRING,))
+    try:
+        sanitize_type(raw, URL, sanitizer="verity.html_escape")
+    except SecurityTypeError:
+        return
+    raise AssertionError("HTML sanitizer was accepted as a URL sanitizer")
+
+
+def test_trust_upgrade_rejects_unbound_or_mismatched_validator_policy():
+    raw = AppliedType("Untrusted", (STRING,))
+    try:
+        validate_trust_type(
+            raw, UPLOADS, validator="beneath_uploads", predicate="is_safe",
+            trusted_validators={"beneath_uploads": "beneath:uploads"},
+        )
+    except SecurityTypeError:
+        return
+    raise AssertionError("mismatched predicate was accepted")
