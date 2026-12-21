@@ -319,7 +319,10 @@ measures remain unsupported.
 `verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
 source-located counterexamples, and records solver/version/timeout/profile
 metadata. Calls in function contracts and loop invariants have a restricted
-result-determined subset; general specification calls remain UNKNOWN.
+result-determined subset; nested calls inside callee specifications are
+recursively composed when each callee is already verified and every result is
+determined by a unique direct equality. General specification calls remain
+UNKNOWN.
 Ownership validation now has an independent IR-derived trace kernel, lexical
 scope semantics, restricted match-binder and branch/loop/match extraction,
 top-level branch ownership-phi reconstruction, and evidence binding. The
