@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 
+import pytest
+
 from verity.verification.evidence import validate_evidence_envelope
 
 
