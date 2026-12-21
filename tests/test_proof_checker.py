@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from verity.verification.proof_checker import check_farkas_certificate
+from verity.verification.proof_checker import (
+    check_farkas_certificate,
+    check_farkas_certificate_json,
+)
 
 
 def _contradiction_certificate() -> dict[str, object]:
@@ -120,3 +123,44 @@ def test_sealed_farkas_certificate_rejects_unknown_record_fields() -> None:
     with pytest.raises(ValueError, match="fields"):
         check_sealed_farkas_certificate(record)
 
+
+
+def test_independent_checker_accepts_strict_json_certificate() -> None:
+    import json
+
+    assert check_farkas_certificate_json(
+        json.dumps(_contradiction_certificate()).encode("utf-8")
+    ) is True
+
+
+def test_independent_checker_rejects_duplicate_json_keys() -> None:
+    raw = (
+        '{"kind":"farkas-linear-rational-v1","kind":"farkas-linear-rational-v1",'
+        '"variables":[],"constraints":[{"coefficients":{},"bound":[-1,1]}],'
+        '"multipliers":[[1,1]]}'
+    )
+    with pytest.raises(ValueError, match="duplicate JSON"):
+        check_farkas_certificate_json(raw)
+
+
+def test_independent_checker_enforces_json_byte_limit() -> None:
+    with pytest.raises(OverflowError, match="byte limit"):
+        check_farkas_certificate_json(" " * 32, max_bytes=16)
+
+
+def test_independent_checker_enforces_json_nesting_limit() -> None:
+    raw = (
+        '{"kind":"farkas-linear-rational-v1","variables":[],"constraints":['
+        '{"coefficients":{},"bound":[-1,1]}],"multipliers":[[[[1]]]]}'
+    )
+    with pytest.raises(OverflowError, match="nesting limit"):
+        check_farkas_certificate_json(raw, max_depth=4)
+
+
+def test_independent_checker_rejects_nonstandard_json_constants() -> None:
+    raw = (
+        '{"kind":"farkas-linear-rational-v1","variables":[],"constraints":['
+        '{"coefficients":{},"bound":[NaN,1]}],"multipliers":[[1,1]]}'
+    )
+    with pytest.raises(ValueError, match="non-standard JSON"):
+        check_farkas_certificate_json(raw)
