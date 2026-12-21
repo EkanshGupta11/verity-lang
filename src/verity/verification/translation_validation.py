@@ -396,10 +396,10 @@ def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> 
                     return False
             elif item.name == "_VerityADT":
                 expected_adt = ast.parse(
-                    "@__verity_dataclass(frozen=True, slots=True)\\n"
-                    "class _VerityADT:\\n"
-                    "    constructor_id: int\\n"
-                    "    fields: tuple\\n"
+                    "@__verity_dataclass(frozen=True, slots=True)\n"
+                    "class _VerityADT:\n"
+                    "    constructor_id: int\n"
+                    "    fields: tuple\n"
                 ).body[0]
                 if ast.dump(item, include_attributes=False) != ast.dump(
                     expected_adt, include_attributes=False
@@ -411,11 +411,11 @@ def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> 
             names.append(item.name)
             if item.name == "_verity_refine":
                 expected_refine = ast.parse(
-                    "def _verity_refine(value, predicate):\\n"
-                    "    cell = _VerityCell(value)\\n"
-                    "    if not predicate(cell):\\n"
-                    "        raise AssertionError('Verity refinement obligation failed')\\n"
-                    "    return cell.get()\\n"
+                    "def _verity_refine(value, predicate):\n"
+                    "    cell = _VerityCell(value)\n"
+                    "    if not predicate(cell):\n"
+                    "        raise AssertionError('Verity refinement obligation failed')\n"
+                    "    return cell.get()\n"
                 ).body[0]
                 if ast.dump(item, include_attributes=False) != ast.dump(
                     expected_refine, include_attributes=False
