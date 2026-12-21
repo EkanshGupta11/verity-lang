@@ -1,0 +1,289 @@
+"""Explicit, fail-closed Python interoperability contracts.
+
+A contract checks values crossing the Verity/Python boundary. It does not
+verify the implementation of an imported Python function or its dependencies.
+"""
+from __future__ import annotations
+
+import importlib
+import importlib.metadata
+import inspect
+import re
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+
+class InteropError(ValueError):
+    """Invalid external contract or failed Python boundary check."""
+
+
+@dataclass(frozen=True, slots=True)
+class TypeSpec:
+    name: str
+    arguments: tuple["TypeSpec", ...] = ()
+
+    @classmethod
+    def parse(cls, value: object) -> "TypeSpec":
+        if not isinstance(value, str) or not value.strip():
+            raise InteropError("type specification must be a non-empty string")
+        text = value.strip()
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)(?:\[(.*)\])?", text)
+        if match is None:
+            raise InteropError(f"invalid type specification: {text!r}")
+        name, body = match.groups()
+        args: list[TypeSpec] = []
+        if body is not None:
+            depth = 0
+            start = 0
+            for index, char in enumerate(body):
+                if char == "[":
+                    depth += 1
+                elif char == "]":
+                    depth -= 1
+                    if depth < 0:
+                        raise InteropError("unbalanced generic type brackets")
+                elif char == "," and depth == 0:
+                    args.append(cls.parse(body[start:index].strip()))
+                    start = index + 1
+            if depth != 0:
+                raise InteropError("unbalanced generic type brackets")
+            args.append(cls.parse(body[start:].strip()))
+        arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1}
+        if name in arities and len(args) != arities[name]:
+            raise InteropError(f"{name} expects {arities[name]} type argument(s)")
+        if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"}:
+            raise InteropError(f"unsupported boundary type: {name}")
+        if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"} and args:
+            raise InteropError(f"{name} does not accept type arguments")
+        return cls(name, tuple(args))
+
+
+def _matches(value: object, spec: TypeSpec, path: str) -> None:
+    name = spec.name
+    valid = {
+        "Any": lambda v: True,
+        "Int": lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "Bool": lambda v: isinstance(v, bool),
+        "String": lambda v: isinstance(v, str),
+        "Bytes": lambda v: isinstance(v, bytes),
+        "Float": lambda v: isinstance(v, float),
+        "None": lambda v: v is None,
+        # Object is deliberately opaque: it checks only non-None identity and
+        # never claims that the object's methods or invariants are verified.
+        "Object": lambda v: v is not None,
+    }
+    if name in valid:
+        if not valid[name](value):
+            raise InteropError(f"{path} expected {name}, got {type(value).__name__}")
+        return
+    if name == "Optional":
+        if value is None:
+            return
+        _matches(value, spec.arguments[0], path)
+        return
+    if name == "List":
+        if not isinstance(value, list):
+            raise InteropError(f"{path} expected List, got {type(value).__name__}")
+        for index, item in enumerate(value):
+            _matches(item, spec.arguments[0], f"{path}[{index}]")
+        return
+    if name == "Tuple":
+        if not isinstance(value, tuple):
+            raise InteropError(f"{path} expected Tuple, got {type(value).__name__}")
+        for index, item in enumerate(value):
+            _matches(item, spec.arguments[0], f"{path}[{index}]")
+        return
+    if name == "Dict":
+        if not isinstance(value, dict):
+            raise InteropError(f"{path} expected Dict, got {type(value).__name__}")
+        for key, item in value.items():
+            _matches(key, spec.arguments[0], f"{path}.<key>")
+            _matches(item, spec.arguments[1], f"{path}[{key!r}]")
+        return
+    raise InteropError(f"unsupported boundary type: {name}")
+
+
+@dataclass(frozen=True, slots=True)
+class ParameterContract:
+    name: str
+    type: TypeSpec
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalFunctionContract:
+    name: str
+    parameters: tuple[ParameterContract, ...]
+    returns: TypeSpec
+    effect: str = "unknown"
+
+    @classmethod
+    def from_data(cls, data: object) -> "ExternalFunctionContract":
+        if not isinstance(data, Mapping):
+            raise InteropError("function contract must be an object")
+        if set(data) - {"name", "parameters", "returns", "effect"}:
+            raise InteropError("function contract contains unknown fields")
+        name = data.get("name")
+        params = data.get("parameters")
+        if not isinstance(name, str) or not name.isidentifier():
+            raise InteropError("function contract name must be a Python identifier")
+        if not isinstance(params, list):
+            raise InteropError("function contract parameters must be a list")
+        parsed: list[ParameterContract] = []
+        seen: set[str] = set()
+        for item in params:
+            if not isinstance(item, Mapping) or set(item) != {"name", "type"}:
+                raise InteropError("each parameter requires exactly name and type")
+            param_name = item["name"]
+            if not isinstance(param_name, str) or not param_name.isidentifier() or param_name in seen:
+                raise InteropError("parameter names must be unique Python identifiers")
+            seen.add(param_name)
+            parsed.append(ParameterContract(param_name, TypeSpec.parse(item["type"])))
+        if "returns" not in data:
+            raise InteropError("function contract requires a return type")
+        effect = data.get("effect", "unknown")
+        if effect not in {"pure", "io", "state", "unknown"}:
+            raise InteropError("effect must be pure, io, state, or unknown")
+        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect)
+
+
+@dataclass(frozen=True, slots=True)
+class PythonDependency:
+    distribution: str
+    version: str
+    module: str
+
+    @classmethod
+    def from_data(cls, data: object) -> "PythonDependency":
+        if not isinstance(data, Mapping) or set(data) != {"distribution", "version", "module"}:
+            raise InteropError("dependency requires distribution, version, and module")
+        distribution, version, module = (data[k] for k in ("distribution", "version", "module"))
+        if not all(isinstance(v, str) and v.strip() for v in (distribution, version, module)):
+            raise InteropError("dependency fields must be non-empty strings")
+        if not re.fullmatch(r"(?:==|>=|~=)[A-Za-z0-9.*+!-]+", version):
+            raise InteropError("dependency version must use an explicit ==, >=, or ~= constraint")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", module):
+            raise InteropError("dependency module must be a dotted Python module name")
+        return cls(distribution, version, module)
+
+
+@dataclass(frozen=True, slots=True)
+class InteropManifest:
+    schema_version: str
+    module: str
+    trust: str
+    dependencies: tuple[PythonDependency, ...]
+    functions: tuple[ExternalFunctionContract, ...]
+
+    @classmethod
+    def from_data(cls, data: object) -> "InteropManifest":
+        if not isinstance(data, Mapping):
+            raise InteropError("interop manifest must be an object")
+        allowed = {"schema", "schema_version", "module", "trust", "dependencies", "functions"}
+        if set(data) - allowed:
+            raise InteropError("interop manifest contains unknown fields")
+        if data.get("schema") != "verity-python-interop":
+            raise InteropError("unsupported interop manifest schema")
+        if data.get("schema_version") != "1.0":
+            raise InteropError("unsupported interop manifest version")
+        module = data.get("module")
+        if not isinstance(module, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", module):
+            raise InteropError("module must be a dotted Python module name")
+        trust = data.get("trust")
+        if trust not in {"trusted_interface", "unverified_dependency"}:
+            raise InteropError("trust must be trusted_interface or unverified_dependency")
+        dependencies = data.get("dependencies", [])
+        functions = data.get("functions")
+        if not isinstance(dependencies, list) or not isinstance(functions, list):
+            raise InteropError("dependencies and functions must be lists")
+        parsed_deps = tuple(PythonDependency.from_data(item) for item in dependencies)
+        parsed_functions = tuple(ExternalFunctionContract.from_data(item) for item in functions)
+        names = [item.name for item in parsed_functions]
+        if len(names) != len(set(names)):
+            raise InteropError("external function names must be unique")
+        if any(item.module != module for item in parsed_deps):
+            raise InteropError("each dependency module must match the declared module")
+        return cls("1.0", module, trust, parsed_deps, parsed_functions)
+
+
+class ExternalPythonFunction:
+    """Runtime-checked callable; imported implementation remains external/unverified."""
+
+    def __init__(self, function: object, contract: ExternalFunctionContract, trust: str) -> None:
+        if not callable(function):
+            raise InteropError(f"external symbol {contract.name!r} is not callable")
+        self._function = function
+        self.contract = contract
+        self.trust = trust
+
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        if len(args) > len(self.contract.parameters):
+            raise InteropError(f"{self.contract.name} received too many positional arguments")
+        bound: dict[str, object] = {}
+        for parameter, value in zip(self.contract.parameters, args):
+            bound[parameter.name] = value
+        for key, value in kwargs.items():
+            if key not in {p.name for p in self.contract.parameters} or key in bound:
+                raise InteropError(f"{self.contract.name} received unexpected or duplicate argument {key!r}")
+            bound[key] = value
+        missing = [p.name for p in self.contract.parameters if p.name not in bound]
+        if missing:
+            raise InteropError(f"{self.contract.name} missing argument(s): {', '.join(missing)}")
+        for parameter in self.contract.parameters:
+            _matches(bound[parameter.name], parameter.type, f"{self.contract.name}.{parameter.name}")
+        result = self._function(*args, **kwargs)
+        _matches(result, self.contract.returns, f"{self.contract.name}.return")
+        return result
+
+
+class PythonModule:
+    """Loaded module with an explicit contract surface and trust classification."""
+
+    def __init__(self, manifest: InteropManifest, module_object: object) -> None:
+        self.manifest = manifest
+        self._module = module_object
+        self.functions = {
+            contract.name: ExternalPythonFunction(
+                getattr(module_object, contract.name, None), contract, manifest.trust
+            )
+            for contract in manifest.functions
+        }
+
+    def call(self, name: str, *args: object, **kwargs: object) -> object:
+        try:
+            function = self.functions[name]
+        except KeyError as exc:
+            raise InteropError(f"{name!r} is not declared in the external contract") from exc
+        return function(*args, **kwargs)
+
+
+def load_python_module(manifest: InteropManifest, *, check_dependencies: bool = True) -> PythonModule:
+    """Import the declared module. Import execution itself is an external trust boundary."""
+    if check_dependencies:
+        for dependency in manifest.dependencies:
+            try:
+                installed = importlib.metadata.version(dependency.distribution)
+            except importlib.metadata.PackageNotFoundError as exc:
+                raise InteropError(f"dependency {dependency.distribution!r} is not installed") from exc
+            operator, required = dependency.version[:2], dependency.version[2:]
+            from packaging.specifiers import SpecifierSet
+            if installed not in SpecifierSet(dependency.version):
+                raise InteropError(
+                    f"dependency {dependency.distribution} {installed} does not satisfy {dependency.version}"
+                )
+    try:
+        module = importlib.import_module(manifest.module)
+    except Exception as exc:
+        raise InteropError(f"failed to import external module {manifest.module!r}: {exc}") from exc
+    return PythonModule(manifest, module)
+
+
+def inspect_python_callable(value: object) -> dict[str, object]:
+    """Return descriptive metadata only; introspection is not a verified contract."""
+    if not callable(value):
+        raise InteropError("value is not callable")
+    try:
+        signature = str(inspect.signature(value))
+    except (TypeError, ValueError):
+        signature = None
+    return {"name": getattr(value, "__qualname__", type(value).__name__),
+            "signature": signature, "verification_status": "UNVERIFIED"}
