@@ -103,7 +103,7 @@ Implemented in this session:
 - `verity capabilities` JSON/text command with a versioned, machine-readable
   capability profile;
 - `verity validate-python` command, which reports CHECKED/REJECTED/UNKNOWN for
-  the independently validated single-return Python translation subset;
+  the independently validated straight-line Python translation subset with bindings, assignments, and assertions;
 - regression test confirming unsupported targets and verification facilities
   are explicitly marked as not implemented.
 
