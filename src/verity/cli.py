@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     security.add_argument("file", help="Security IR JSON input")
     security.add_argument("--format", choices=("text", "json"), default="json")
     security.add_argument("--source", action="store_true", help="audit a .vpy source module using verified built-in lowering")
-    security.add_argument("--policy", help="JSON policy roots for trusted sources, validators, parameterized APIs and declassification")
+    security.add_argument("--policy", help="JSON policy roots for trust, validators, parameterized APIs, declassification, capabilities and secret channels")
     return parser
 
 
