@@ -327,12 +327,10 @@ def _prepare_expression(
             contract = instantiate_call_contract_v03(
                 module, call, result_expression=result
             )
-            if contract_context and any(
-                _contains_call(item) for item in (*contract.requires, *contract.ensures)
-            ):
-                raise _UnsupportedV03(
-                    "nested calls inside a callee specification are unsupported in specification context"
-                )
+            # Nested calls in a callee's specification are recursively
+            # prepared below. Each nested callee must already be verified,
+            # and contract_context rejects effects or unresolved result
+            # definitions at every level.
             prepared_requires = tuple(
                 prepare(item) for item in contract.requires
             )
