@@ -1185,7 +1185,7 @@ def test_accepts_branch_local_borrows_released_before_join() -> None:
 
 
 
-def test_external_ir_declarations_cannot_have_verty_function_bodies() -> None:
+def test_external_ir_declarations_cannot_have_verity_function_bodies() -> None:
     base = _module((
         IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
     ))
