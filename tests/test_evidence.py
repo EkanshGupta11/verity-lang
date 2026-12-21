@@ -427,7 +427,7 @@ def test_evidence_reconstructs_linear_vc_with_assertion_assumptions() -> None:
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
 
-    assert result.status == "UNKNOWN", result.reason
+    assert result.status == "CHECKED", result.reason
 
 
 
@@ -451,3 +451,19 @@ def test_evidence_checks_each_postcondition_from_bound_ir() -> None:
     ]
     assert len(contract_proofs) == 2
     assert all(item["proof_object"] is not None for item in contract_proofs)
+
+
+
+def test_evidence_does_not_check_function_with_unproved_assertion() -> None:
+    source = (
+        "module independent_unproved_assertion\n\n"
+        "fn bounded(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    assert value > 10\n"
+        "    return value\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "UNKNOWN", result.reason
