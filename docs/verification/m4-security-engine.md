@@ -44,3 +44,39 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 ## Adversarial coverage
 
 Regression tests exercise taint propagation, context-mismatched sanitization, forged validators, secret leakage, unauthorized declassification, raw SQL, path traversal, resource misuse/leaks, missing capability grants, branch-join authorization and unknown-operation fail-closed behavior.
+
+
+## Source-level integration (bounded frontend profile)
+
+The frontend now recognizes the built-in invariant security constructors:
+`Untrusted[T]`, `Trusted[T, Domain]`, `Sanitized[T, Context]`,
+`Secret[T, Category]` and `Capability[Resource]`. Ordinary assignment and
+return checking is exact/invariant, so an untrusted value cannot be assigned
+to a trusted or sanitized type, a secret cannot be silently erased, and a
+capability cannot be widened. Built-in zero-arity labels include
+`HtmlText`, `UrlComponent`, `ShellArgument`, `Credential`,
+`PersonalData`, `SessionState` and `FilesystemPath`.
+
+The source audit command is:
+
+```bash
+verity security-audit path/to/module.vpy --source
+verity security-audit path/to/module.vpy --source --policy policy.json
+```
+
+Source lowering currently recognizes external function parameters, explicit
+`html_escape`, `url_encode`, `shell_arg`, `validate_input`,
+`validate_path`, `declassify`, sink intrinsics (for example
+`html_sink(value)`, `sql_sink(value, "db.query")` and
+`path_sink(value, "relative", "uploads", "beneath_uploads", "read")`),
+resource open/use/close and explicit capability grant/authorization calls.
+The policy file may provide only the four policy roots documented above;
+it cannot override the generated IR schema, blocks or entry point.
+
+This is a conservative source frontend, not general whole-program lowering.
+Imports, structured control flow, unknown function calls, sanitized parameters
+without call-site provenance, capability parameters without explicit grants,
+and interprocedural summaries return UNKNOWN. Use explicit Security IR CFG
+for structured flows until CFG lowering and independently checked call
+summaries are implemented. Security analysis of generated Python, external
+Python modules and native FFI is not claimed.
