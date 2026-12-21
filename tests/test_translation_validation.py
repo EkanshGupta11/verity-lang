@@ -11,7 +11,7 @@ from verity.ir_v03_body import (
     IRV03Return,
     IRV03Variable,
 )
-from verity.types import INT
+from verity.types import BOOL, INT
 from verity.verification.translation_validation import validate_generated_python_v03
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
@@ -73,7 +73,7 @@ def test_translation_validator_fails_closed_on_unsupported_contracts():
             body.function_id,
             body.parameter_symbols,
             body.body,
-            requires=(IRV03Literal(True, __import__("verity.types", fromlist=["BOOL"]).BOOL, SPAN),),
+            requires=(IRV03Literal(True, BOOL, SPAN),),
         ),),
     )
     generated = generate_python_v03(module)
