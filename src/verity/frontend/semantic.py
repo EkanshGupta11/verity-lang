@@ -615,6 +615,15 @@ class _Analyzer:
             for argument in expression.arguments:
                 self._typed_expression(argument)
             return None
+        def boundary_type_name(spec: object) -> str:
+            name = getattr(spec, "name")
+            arguments = getattr(spec, "arguments")
+            if not arguments:
+                return name
+            return name + "[" + ", ".join(
+                boundary_type_name(item) for item in arguments
+            ) + "]"
+
         if len(expression.arguments) != len(contract.parameters):
             self.diagnostics.append(SemanticDiagnostic(
                 "V1072",
@@ -627,12 +636,9 @@ class _Analyzer:
             if index >= len(contract.parameters) or actual is None:
                 continue
             expected = contract.parameters[index].type
-            expected_name = expected.name
-            expected_type: VerityType | str = _VALUE_TYPES.get(expected_name, expected_name)
-            if expected.arguments:
-                expected_type = expected_name + "[" + ", ".join(
-                    item.name for item in expected.arguments
-                ) + "]"
+            expected_type: VerityType | str = _VALUE_TYPES.get(
+                expected.name, boundary_type_name(expected)
+            )
             if actual != expected_type:
                 self.diagnostics.append(SemanticDiagnostic(
                     "V1073",
@@ -655,15 +661,6 @@ class _Analyzer:
                     "state": {"State"},
                     "unknown": {"IO", "State", "Unsafe"},
                 }[effect])
-        def boundary_type_name(spec: object) -> str:
-            name = getattr(spec, "name")
-            arguments = getattr(spec, "arguments")
-            if not arguments:
-                return name
-            return name + "[" + ", ".join(
-                boundary_type_name(item) for item in arguments
-            ) + "]"
-
         return _VALUE_TYPES.get(
             contract.returns.name, boundary_type_name(contract.returns)
         )
