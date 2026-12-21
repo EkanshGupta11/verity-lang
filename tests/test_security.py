@@ -277,8 +277,7 @@ def test_unknown_ir_root_fields_are_rejected():
 
 
 def test_non_json_security_ir_values_are_rejected():
-    malformed = program([], trusted_sources={"origin": {"not": "hashable"}})
-    malformed["unexpected"] = {1, 2, 3}
+    malformed = program([], trusted_sources={"origin": {1, 2, 3}})
     try:
         analyze_security_ir(malformed)
     except SecurityIRError:
