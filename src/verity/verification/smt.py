@@ -189,7 +189,18 @@ class _ADTContext:
             )
             for header, fields in zip(headers, instantiated_fields):
                 field_sorts = [
-                    (f"field_{index}", self.sort_for(field))
+                    (
+                        f"field_{index}",
+                        datatype
+                        if (
+                            field == type_expr
+                            or (
+                                isinstance(field, RefinementType)
+                                and field.base == type_expr
+                            )
+                        )
+                        else self.sort_for(field),
+                    )
                     for index, field in enumerate(fields)
                 ]
                 datatype.declare(
