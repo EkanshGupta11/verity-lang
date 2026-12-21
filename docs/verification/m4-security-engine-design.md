@@ -42,4 +42,4 @@ Tests must cover taint through aliases and containers, branch joins, loops, exce
 
 ## Implementation gates
 
-Do not start the engine until M3 modular proof composition and independent evidence checking are complete, the agent-facing project/diagnostic interfaces are stable, and native/Python trust boundaries have normative semantics. Begin with a small explicit source-to-sink profile and add analyses only with independent regression evidence.
+The M3 restricted verification foundation is now accepted, and the standalone Security IR v1 source-to-sink core has been implemented with adversarial regression evidence. The remaining gates apply to full language integration: first-class security types, canonical typed-IR binding, frontend lowering, interprocedural summaries, and normative Python/native/exception/resource boundaries. Continue to add analyses only with independent regression evidence; unsupported behavior remains UNKNOWN.
