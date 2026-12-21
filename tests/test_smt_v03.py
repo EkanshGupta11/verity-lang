@@ -1034,7 +1034,7 @@ fn caller(value: Int) -> Int:
     caller = next(item for item in report.functions if item.function == "caller")
     assert caller.status == "VERIFIED", caller.to_data()
 
-def test_v03_rejects_nested_calls_inside_callee_specifications() -> None:
+def test_v03_consumes_verified_nested_specification_calls() -> None:
     report = _verify(
         """module v03_nested_specification_calls
 
@@ -1052,8 +1052,7 @@ fn caller(value: Int) -> Bool:
 """
     )
     caller = next(item for item in report.functions if item.function == "caller")
-    assert caller.status == "UNKNOWN"
-    assert any("nested calls inside a callee specification" in item for item in caller.unsupported)
+    assert caller.status == "VERIFIED", caller.to_data()
 
 def test_v03_includes_callee_preconditions_in_caller_requires() -> None:
     report = _verify(
