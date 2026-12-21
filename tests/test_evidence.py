@@ -427,7 +427,9 @@ def test_evidence_reconstructs_linear_vc_with_assertion_assumptions() -> None:
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
 
-    assert result.status == "CHECKED", result.reason
+    assert result.status == "CHECKED", (
+        result.reason, artifact["functions"][0]["obligations"]
+    )
 
 
 
