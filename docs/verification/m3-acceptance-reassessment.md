@@ -13,7 +13,7 @@ unsupported cases, adversarial regression tests, and green CI.
 
 | Stage | Implemented evidence | Remaining acceptance gap | Status |
 |---|---|---|---|
-| 1. Independent proof checker | Exact Farkas checker, bounded Fourier–Motzkin certificate generation, canonical linear VC format, and independent bound-IR reconstruction and checking for a restricted single-return Int function-contract profile | Broaden independent WP reconstruction beyond the single-return Int profile to calls, control flow, ADTs, and effects; expand arithmetic coverage and resource-bound tests. | **PARTIAL — BLOCKING** |
+| 1. Independent proof checker | Exact Farkas checker, bounded Fourier–Motzkin certificate generation, canonical linear VC format, and independent bound-IR reconstruction and checking for a restricted straight-line Int function-contract profile (bindings and assignments; assertions are assumptions but do not yet qualify for whole-function CHECKED) | Broaden independent WP reconstruction beyond straight-line Int functions to calls, control flow, ADTs, and effects; independently prove assertion obligations before promoting functions that contain assertions; expand arithmetic coverage and resource-bound tests. | **PARTIAL — BLOCKING** |
 | 2. Modular verification | Executable pure/effectful scalar call composition; restricted result-determined calls in contracts/invariants; verified nested specification-call subset | General compositional specification calls, richer result definitions, sound behavior for all supported effects and generic call shapes; preserve UNKNOWN outside the proven subset. | **PARTIAL — BLOCKING** |
 | 3. Ownership-state semantics | Independent transition kernel; IR-derived extractor; hash-bound evidence traces; verifier ownership obligation; branch/loop/match lexical scopes; branch ownership-phi reconstruction for the supported profile | Integrate ownership state into WP/SMT state predicates; complete all borrow/move/assignment/control-flow cases; validate every trace transition independently, including exceptional/early-return paths. | **PARTIAL — BLOCKING** |
 | 4. Recursive functions and mutually recursive ADTs | Z3 mutually recursive ADT groups; structural induction for monomorphic recursive function SCCs over one finite recursive ADT family; recursive calls must pass pattern-bound recursive fields | Generic recursive functions, more than one recursive parameter, explicit well-founded measures for non-ADT recursion, richer nested/mutual recursion patterns, and adversarial termination tests. | **PARTIAL — BLOCKING** |
@@ -51,7 +51,7 @@ M3 may be closed only when all of the following are true:
 The next work must continue at Stage 1, not skip ahead:
 
 1. Expand independent WP/VC reconstruction beyond the now-implemented
-   single-return Int arithmetic profile.
+   straight-line Int arithmetic profile with local bindings and assignments.
 2. Expand modular specification-call composition while preserving fail-closed
    behavior.
 3. Finish ownership-state/WP integration and close nested control-flow cases.
