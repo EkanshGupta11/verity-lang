@@ -1063,13 +1063,21 @@ class _Analyzer:
 
     def statement(self, statement: Statement) -> bool:
         if isinstance(statement, ExpressionStatement):
+            allowed_calls = {
+                "release", "html_sink", "sink_html", "url_sink", "sink_url",
+                "shell_sink", "sink_shell", "exec_sink", "sink_exec",
+                "sql_sink", "sink_sql", "path_sink", "sink_path",
+                "public_sink", "sink_public", "network_sink", "sink_network",
+                "close_resource", "use_resource", "grant_capability",
+                "authorize_capability",
+            }
             if not (
                 isinstance(statement.expression, CallExpression)
-                and statement.expression.name == "release"
+                and statement.expression.name in allowed_calls
             ):
                 self.diagnostics.append(SemanticDiagnostic(
                     "V1068",
-                    "only release(borrow_name) may be used as an expression statement",
+                    "only release or a recognized security intrinsic may be used as an expression statement",
                     statement.span,
                 ))
             else:
