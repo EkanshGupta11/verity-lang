@@ -17,7 +17,7 @@ def test_security_audit_cli_emits_machine_readable_report(tmp_path, monkeypatch,
     assert main() == 1
     report = json.loads(capsys.readouterr().out)
     assert report["status"] == "FAILED"
-    assert {item["code"] for item in report["findings"]} >= {"SEC-TYPE-BOUNDARY", "SEC-TAINTED-HTML"}
+    assert report["findings"][0]["code"] == "SEC-TAINTED-HTML"
     assert len(report["bindings"]["security_ir_sha256"]) == 64
 
 
@@ -47,7 +47,7 @@ fn render(user_input: Untrusted[String]) -> Untrusted[String]:
     assert main() == 1
     report = json.loads(capsys.readouterr().out)
     assert report["status"] == "FAILED"
-    assert report["findings"][0]["code"] == "SEC-TAINTED-HTML"
+    assert {item["code"] for item in report["findings"]} >= {"SEC-TYPE-BOUNDARY", "SEC-TAINTED-HTML"}
     assert len(report["bindings"]["source_sha256"]) == 64
     assert len(report["bindings"]["security_ir_sha256"]) == 64
 
