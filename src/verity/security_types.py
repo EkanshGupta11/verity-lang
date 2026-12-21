@@ -32,6 +32,14 @@ class SecurityTransition:
     evidence: str
 
 
+def _type_tag(value: TypeExpr) -> str:
+    if isinstance(value, AppliedType):
+        if value.arguments:
+            return f"{value.constructor}[{', '.join(_type_tag(item) for item in value.arguments)}]"
+        return value.constructor
+    return getattr(value, "name", str(value))
+
+
 def _wrapper(value: TypeExpr, name: str, arity: int) -> tuple[TypeExpr, ...]:
     if not isinstance(value, AppliedType) or value.constructor != name:
         raise SecurityTypeError(f"expected {name}[...] security type")
@@ -107,10 +115,7 @@ def declassify_type(
 ) -> SecurityTransition:
     """Remove one approved Secret category with an explicit non-empty reason."""
     value_type, category = _wrapper(source, "Secret", 2)
-    category_name = (
-        category.name if hasattr(category, "name")
-        else category.constructor if isinstance(category, AppliedType) else ""
-    )
+    category_name = _type_tag(category)
     if category_name not in approved_categories:
         raise SecurityTypeError("secret category is not approved for declassification")
     if not reason.strip():
