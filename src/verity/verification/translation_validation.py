@@ -40,7 +40,7 @@ def _function_name(name: str) -> str:
 
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
         raise _UnsupportedTranslation("non-identifier function names are not in this profile")
-    if keyword.iskeyword(name) or name.startswith("__verity_"):
+    if keyword.iskeyword(name) or name.startswith("_verity_"):
         raise _UnsupportedTranslation("mangled function names are not in this profile")
     return name
 
@@ -114,15 +114,30 @@ def _validate_cell_get(module: ast.Module) -> bool:
     )
     if getter is None:
         return False
-    expected = ast.parse(
-        "def get(self):\n"
-        "    if not self.live:\n"
-        "        raise RuntimeError('use after move')\n"
-        "    if self.mutable:\n"
-        "        raise RuntimeError('owner accessed while mutably borrowed')\n"
-        "    return self.value\n"
+    expected_get = ast.parse(
+        "def get(self):\\n"
+        "    if not self.live:\\n"
+        "        raise RuntimeError('use after move')\\n"
+        "    if self.mutable:\\n"
+        "        raise RuntimeError('owner accessed while mutably borrowed')\\n"
+        "    return self.value\\n"
     ).body[0]
-    return ast.dump(getter, include_attributes=False) == ast.dump(expected, include_attributes=False)
+    initializer = next(
+        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "__init__"),
+        None,
+    )
+    expected_init = ast.parse(
+        "def __init__(self, value):\\n"
+        "    self.value = value\\n"
+        "    self.live = True\\n"
+        "    self.shared = 0\\n"
+        "    self.mutable = False\\n"
+    ).body[0]
+    return (
+        initializer is not None
+        and ast.dump(getter, include_attributes=False) == ast.dump(expected_get, include_attributes=False)
+        and ast.dump(initializer, include_attributes=False) == ast.dump(expected_init, include_attributes=False)
+    )
 
 
 def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> bool:
@@ -140,10 +155,16 @@ def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> 
         elif isinstance(item, ast.ClassDef):
             names.append(item.name)
             if item.name == "_VerityBorrowHandle":
-                if any(not isinstance(child, ast.FunctionDef) for child in item.body):
+                if any(
+                    not isinstance(child, ast.FunctionDef) or child.decorator_list
+                    for child in item.body
+                ):
                     return False
             elif item.name == "_VerityCell":
-                if any(not isinstance(child, ast.FunctionDef) for child in item.body):
+                if any(
+                    not isinstance(child, ast.FunctionDef) or child.decorator_list
+                    for child in item.body
+                ):
                     return False
             elif item.name == "_VerityADT":
                 if (
