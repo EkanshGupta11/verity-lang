@@ -448,8 +448,7 @@ def main() -> int:
                 manifest["output_file"] = str(output_path)
                 manifest["source_sha256"] = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
                 manifest["python_target"] = f"{sys.version_info.major}.{sys.version_info.minor}"
-                manifest_path.write_text(json.dumps(manifest, indent=2) + "
-", encoding="utf-8")
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
                 if args.source_map:
                     map_path = output_path.with_suffix(output_path.suffix + ".map.json")
                     map_path.write_text(source_map_json(generated), encoding="utf-8")
