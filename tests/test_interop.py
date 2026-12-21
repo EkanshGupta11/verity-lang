@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import sys
+import types
+
+import pytest
+
+from verity.interop import InteropError, InteropManifest, load_python_module
+
+
+def manifest(module: str, *, trust: str = "trusted_interface", returns: str = "Int"):
+    return InteropManifest.from_data({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": module,
+        "trust": trust,
+        "dependencies": [],
+        "functions": [{
+            "name": "add",
+            "parameters": [{"name": "left", "type": "Int"}, {"name": "right", "type": "Int"}],
+            "returns": returns,
+            "effect": "pure",
+        }],
+    })
+
+
+def test_external_python_function_call_checks_arguments_and_result(monkeypatch):
+    module = types.ModuleType("interop_fixture")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "interop_fixture", module)
+    loaded = load_python_module(manifest("interop_fixture"))
+    assert loaded.call("add", 2, right=3) == 5
+    with pytest.raises(InteropError, match="expected Int"):
+        loaded.call("add", True, 3)
+
+
+def test_result_boundary_is_checked(monkeypatch):
+    module = types.ModuleType("interop_bad_result")
+    module.add = lambda left, right: str(left + right)
+    monkeypatch.setitem(sys.modules, "interop_bad_result", module)
+    loaded = load_python_module(manifest("interop_bad_result"))
+    with pytest.raises(InteropError, match="return expected Int"):
+        loaded.call("add", 1, 2)
+
+
+def test_undeclared_symbol_is_not_exposed(monkeypatch):
+    module = types.ModuleType("interop_surface")
+    module.add = lambda left, right: left + right
+    module.dangerous = lambda: None
+    monkeypatch.setitem(sys.modules, "interop_surface", module)
+    loaded = load_python_module(manifest("interop_surface"))
+    with pytest.raises(InteropError, match="not declared"):
+        loaded.call("dangerous")
+
+
+def test_trust_label_does_not_claim_external_code_verified(monkeypatch):
+    module = types.ModuleType("interop_trust")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "interop_trust", module)
+    loaded = load_python_module(manifest("interop_trust"))
+    assert loaded.functions["add"].trust == "trusted_interface"
+    assert loaded.functions["add"].trust != "verified"
+
+
+def test_nested_collection_boundaries(monkeypatch):
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_collections", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{"name": "identity", "parameters": [{"name": "value", "type": "List[Dict[String, Int]]"}],
+                       "returns": "List[Dict[String, Int]]"}],
+    }
+    module = types.ModuleType("interop_collections")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_collections", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    assert loaded.call("identity", [{"answer": 42}]) == [{"answer": 42}]
+    with pytest.raises(InteropError, match="expected Int"):
+        loaded.call("identity", [{"answer": "42"}])
+
+
+def test_manifest_rejects_unknown_fields_and_unconstrained_dependency():
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "json", "trust": "trusted_interface",
+        "dependencies": [{"distribution": "sample", "version": "*", "module": "json"}],
+        "functions": [], "verified": True,
+    }
+    with pytest.raises(InteropError, match="unknown fields"):
+        InteropManifest.from_data(data)
+    data.pop("verified")
+    with pytest.raises(InteropError, match="explicit"):
+        InteropManifest.from_data(data)
+
+
+def test_bool_is_not_accepted_as_int(monkeypatch):
+    module = types.ModuleType("interop_bool")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "interop_bool", module)
+    loaded = load_python_module(manifest("interop_bool"))
+    with pytest.raises(InteropError):
+        loaded.call("add", 1, 2.0)
