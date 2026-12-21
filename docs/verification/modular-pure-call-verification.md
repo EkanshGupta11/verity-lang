@@ -1,23 +1,24 @@
 # Modular Pure-Call Verification — M3 Design
 
-Status: design constraint for the next M3 implementation slice. No call is
-verified by this document alone. Until the implementation and adversarial
-tests satisfy these rules, calls remain `UNKNOWN`.
+Status: partially implemented. The restricted modular-call rules below are
+implemented and tested for supported v0.3 call sites. Unsupported contexts,
+recursive components, and incomplete callee proofs remain `UNKNOWN`.
 
 ## Scope of the first call profile
 
 The first modular-call slice is deliberately restricted to calls that are:
 
 - statically resolved to a function identity in the same typed IR v0.3 module;
-- monomorphic (no function type parameters or type arguments);
+- either monomorphic or specialized at a concrete monomorphic generic call site;
 - pure (the callee and call expression have no effects or ownership operations);
 - over the existing SMT-supported `Int` and `Bool` types;
 - part of an acyclic call graph;
 - backed by a callee body whose own proof result is `VERIFIED`.
 
 External functions, missing bodies, recursive strongly connected components,
-generic calls, effectful calls, and calls whose callee proof is `FAILED` or
-`UNKNOWN` remain unsupported. A source-level contract is not trusted merely
+effectful specification calls, and calls whose callee proof is `FAILED` or
+`UNKNOWN` remain unsupported. Scalar by-value Int/Bool effectful calls have a
+separate narrow executable-call profile; it does not extend to specifications. A source-level contract is not trusted merely
 because it exists: the callee implementation must be verified against it.
 
 ## Contract rule
@@ -51,6 +52,25 @@ establishes the postcondition for every normal return.
 The callee proof is partial correctness. A non-terminating call does not
 produce a normal return and therefore cannot falsify the caller's partial
 correctness claim. Exceptions and effectful behavior are outside this slice.
+
+## Calls in function contracts and loop invariants
+
+Calls in `requires`/`ensures` clauses and loop invariants are supported only
+when the verified callee's postconditions contain one unambiguous equality
+that determines the call result, such as `result == true` or
+`result == value > 0`. The verifier substitutes that expression for the
+fresh result placeholder before constructing the caller's specification.
+This prevents verifier-local call-result symbols from escaping into the
+caller's public contract or persisting incorrectly across loop iterations.
+
+The callee's preconditions remain explicit obligations/requirements, and its
+other postconditions remain assumptions only after those preconditions are
+satisfied. Calls in loop invariants are modeled again through the invariant WP
+at loop entry and preservation. Effectful calls and nested calls inside a
+callee's own specification are currently unsupported in specification
+contexts. A result that is not uniquely determined by a direct result equality
+also remains UNKNOWN. These restrictions are intentional soundness boundaries,
+not general support for arbitrary calls in contracts.
 
 ## Evaluation order and freshness
 
