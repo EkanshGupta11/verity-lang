@@ -298,6 +298,10 @@ def _prepare_expression(
 
     def prepare(node: IRV03Expression) -> IRV03Expression:
         if isinstance(node, IRV03Call):
+            if contract_context and node.effects:
+                raise _UnsupportedV03(
+                    "effectful calls inside function contracts and loop invariants are unsupported"
+                )
             arguments = tuple(prepare(item) for item in node.arguments)
             call = IRV03Call(
                 node.function_id, node.type_arguments, arguments,
