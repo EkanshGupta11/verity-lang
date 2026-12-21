@@ -835,7 +835,7 @@ def test_v03_verifies_transitive_generic_call_specializations() -> None:
     ]
 
 
-def test_v03_keeps_recursive_adt_matching_unknown() -> None:
+def test_v03_verifies_direct_recursive_adt_matching() -> None:
     report = _verify(
         """module v03_recursive_list_match
 
@@ -851,9 +851,8 @@ fn head_of_five(value: List[Int], tail: List[Int]) -> Int:
             return 0
 """
     )
-    assert report.status == "UNKNOWN"
-    assert report.functions[0].status == "UNKNOWN"
-    assert any("recursive ADT" in (item.reason or "") for item in report.functions[0].obligations)
+    assert report.status == "VERIFIED", report.to_data()
+    assert report.functions[0].status == "VERIFIED"
 
 
 def test_v03_verifies_calls_in_loop_guards_under_loop_invariants() -> None:
