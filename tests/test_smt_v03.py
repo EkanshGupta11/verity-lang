@@ -30,8 +30,8 @@ from verity.ir_v03_body import (
 )
 from verity.ir_v03_lowering import lower_ast_v03
 from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
-from verity.verification.smt import _ADTContext, _load_z3, verify_body_module_v03
 from verity.verification.recursive_v03 import validate_structural_recursion_v03
+from verity.verification.smt import _ADTContext, _load_z3, verify_body_module_v03
 
 
 def _verify(source: str):
