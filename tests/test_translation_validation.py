@@ -140,9 +140,9 @@ def test_translation_validator_rejects_tampered_cell_assignment_helper():
     module = _module()
     generated = generate_python_v03(module)
     tampered = generated.code.replace(
-        "if self.shared or self.mutable:\\n"
+        "        if self.shared or self.mutable:\\n"
         "            raise RuntimeError('assignment while borrowed')",
-        "if False:\\n"
+        "        if False:\\n"
         "            raise RuntimeError('assignment while borrowed')",
         1,
     )
