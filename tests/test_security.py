@@ -225,3 +225,16 @@ def test_sanitizer_does_not_erase_implicit_control_taint():
     }
     report = analyze_security_ir(data)
     assert "SEC-TAINTED-HTML" in codes(report)
+
+def test_unresolved_control_dependency_is_unknown():
+    data = {
+        "schema": "verity-security-ir", "schema_version": "1.0", "entry": "entry",
+        "blocks": [
+            {"id": "entry", "instructions": [], "successors": [
+                {"target": "exit", "condition": "missing_flag"}]},
+            {"id": "exit", "instructions": [], "successors": []},
+        ],
+    }
+    report = analyze_security_ir(data)
+    assert report.status == "UNKNOWN"
+    assert any("not defined" in item for item in report.unsupported)
