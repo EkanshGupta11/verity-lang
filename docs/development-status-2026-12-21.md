@@ -1,18 +1,17 @@
 # Development Status Snapshot — 2026-12-21
 
-> **Update:** Current main includes modular contract composition for verified
-> callees in executable expressions, generic specialization, ADT/Option/Result
-> matching, directly recursive ADT fields, scalar effectful-call contracts
-> under strict by-value restrictions, calls in loop guards, and ownership
-> dataflow validation. M3 now has an independent exact Farkas checker, a
-> bounded Fourier-Motzkin certificate generator, a canonical integer-linear
-> VC profile, solver emission for a supported v0.3 subset, and evidence-reader
-> validation of those proof objects. CI passes 563 tests on Python 3.11, 3.12,
-> and 3.13. M3 remains **in progress**: general calls in contracts/invariants
-> beyond the result-determined subset, SMT ownership-state theorems, recursive
-> functions/mutually recursive ADTs,
-> generated-Python translation validation, broader adversarial coverage, and
-> agent-facing tooling remain incomplete.
+> **Update:** M3 has advanced beyond the initial restricted proof prototype.
+> The evidence pipeline now reconstructs and checks a limited linear VC directly
+> from bound typed IR for monomorphic, single-return Int functions with one
+> comparison postcondition. Ownership traces are reconstructed from typed IR,
+> sealed into evidence, and checked by an independent transition kernel for
+> straight-line operations and a restricted structured-control-flow subset.
+> Structural induction is supported for monomorphic recursive function
+> components over one finite recursive ADT family, including mutually
+> recursive ADTs/functions. An independent AST validator and
+> `verity validate-python` cover a narrow pure single-return generated-Python
+> profile. These are bounded profiles; M3 remains **open**. The latest confirmed
+> green CI baseline is 588 tests on Python 3.11, 3.12, and 3.13, including Ruff.
 
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
@@ -55,39 +54,41 @@ Implemented:
 - Z3-side emission of arithmetic certificates for the supported v0.3 linear
   formula subset.
 
-The evidence reader validates these arithmetic proof objects but deliberately
-leaves function-level status UNKNOWN because it does not yet independently
-reconstruct the VC from bound IR. Independent CHECKED remains limited to the
-existing trivial-return/Boolean-constant profile. The format and limitations
-are documented in `docs/verification/m3-proof-evidence-format.md`.
+The evidence reader independently reconstructs the function-contract VC from
+bound typed IR for a restricted single-return Int profile and checks that the
+Farkas certificate proves that exact reconstructed condition. This supports
+function-level CHECKED only when the complete obligation set is within that
+profile. Other functions remain UNKNOWN. The format and limitations are
+documented in `docs/verification/m3-proof-evidence-format.md`.
 
 Still unsupported:
 - nonlinear, mixed Boolean, disjunctive, and general integer-arithmetic proof
   certificates beyond the limited Farkas fragment;
 - general Z3 proof extraction and broad arithmetic coverage;
-- independent reconstruction of WP conditions from bound IR;
-- proof-producing support for all supported calls, ADTs, and ownership rules.
+- independent WP reconstruction for calls, ADTs, control flow, effects, and
+  ownership beyond the single-return Int profile;
+- proof-producing support for all supported calls and ownership rules.
 
 ## 3. Ownership-state proof semantics
 
 Implemented prototype:
 - a standalone transition kernel for live/moved owners and shared/exclusive
   borrows;
-- a fail-closed typed-IR extractor for straight-line ownership operations and
-  a restricted structured-control-flow subset (branches, loops, and matches
-  without local binders or path-dependent moves); extracted traces are sealed
-  against the canonical IR module hash;
+- a fail-closed typed-IR extractor for straight-line ownership operations,
+  branch/loop/match lexical scopes, match binders, and top-level branch
+  ownership-phi reconstruction; extracted traces are sealed against the
+  canonical IR module hash;
 - move, assignment/reinitialization, borrow, release, and return checks;
 - branch move-state joins with checked ownership-phi summaries;
 - loop back-edge borrow-state restoration;
 - canonical hash sealing bound to an IR digest and function identity.
 
 Still incomplete:
-- lexical-scope events for branch/loop locals, match binders, and path-sensitive
-  ownership-phi reconstruction for branch-dependent moves;
+- path-sensitive ownership-phi reconstruction for nested branch moves and
+  more complex control-flow combinations;
 - WP/SMT composition of ownership-state predicates with value-state formulas;
-- broader independent trace-to-IR coverage beyond the restricted extractor.
-  The verifier now emits a separate ownership-state obligation only when the
+- exceptional/early-return and broader borrow-lifetime cases.
+  The verifier emits a separate ownership-state obligation only when the
   independent kernel accepts the reconstructed trace; unsupported cases remain
   UNKNOWN. Evidence envelopes re-extract and compare any non-null ownership
   trace against the bound typed IR.
@@ -183,10 +184,12 @@ The implementation is proceeding in the requested order:
    rejection, non-structural-recursion rejection, capability discovery, and
    validate-python are implemented. The comprehensive soundness suite and
    full project-agent workflow remain incomplete.
-7. **M3 acceptance reassessment:** not performed; M3 remains open.
+7. **M3 acceptance reassessment:** performed and recorded in
+   `docs/verification/m3-acceptance-reassessment.md`. M3 remains open because
+   stages 1–6 still have explicit blocking gaps.
 
 ## CI and quality gate
 
-The current main commit passes the full CI matrix on Python 3.11, 3.12, and
-3.13: 544 tests passed per version, including Ruff checks. Subsequent commits
-must re-establish this baseline.
+The latest confirmed green CI commit passes 588 tests on Python 3.11, 3.12,
+and 3.13, including Ruff checks. The current HEAD must retain a green run before
+the next development checkpoint is declared validated.
