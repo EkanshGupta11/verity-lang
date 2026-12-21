@@ -100,6 +100,7 @@ def _render_statements(
     symbols: dict[object, str],
     *,
     indent: int = 1,
+    ensures: tuple[Any, ...] = (),
 ) -> list[str]:
     if indent > 64:
         raise _UnsupportedTranslation("translation branch nesting limit exceeded")
@@ -131,16 +132,28 @@ def _render_statements(
                 + _expression_source(statement.condition, symbols)
                 + ":"
             )
-            then_lines = _render_statements(statement.then_body, symbols, indent=indent + 1)
-            else_lines = _render_statements(statement.else_body, symbols, indent=indent + 1)
+            then_lines = _render_statements(
+                statement.then_body, symbols, indent=indent + 1, ensures=ensures
+            )
+            else_lines = _render_statements(
+                statement.else_body, symbols, indent=indent + 1, ensures=ensures
+            )
             lines.extend(then_lines or [f"{prefix}    pass"])
             if else_lines:
                 lines.append(f"{prefix}else:")
                 lines.extend(else_lines)
         elif isinstance(statement, IRV03Return):
-            lines.append(
-                f"{prefix}return {_expression_source(statement.value, symbols)}"
-            )
+            value = _expression_source(statement.value, symbols)
+            if ensures:
+                lines.append(f"{prefix}__verity_result = _VerityCell({value})")
+                for clause in ensures:
+                    lines.append(
+                        f"{prefix}if not ({_expression_source(clause, symbols)}): "
+                        "raise AssertionError('Verity postcondition failed')"
+                    )
+                lines.append(f"{prefix}return __verity_result.get()")
+            else:
+                lines.append(f"{prefix}return {value}")
         else:
             raise _UnsupportedTranslation(
                 f"unsupported statement {type(statement).__name__}"
@@ -168,12 +181,22 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
     for statement in _nested_statements(body.body):
         if isinstance(statement, IRV03Binding):
             symbols[statement.symbol_id] = f"__verity_symbol_{statement.symbol_id.value}"
+    if body.ensures:
+        if body.result_symbol is None:
+            raise _UnsupportedTranslation("postconditions require a result symbol")
+        symbols[body.result_symbol] = "__verity_result"
     args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
     lines = [
         f"    {symbols[symbol]} = _VerityCell({argument})"
         for symbol, argument in zip(body.parameter_symbols, args)
     ]
-    lines.extend(_render_statements(body.body, symbols))
+    for clause in body.requires:
+        lines.append(
+            "    if not ("
+            + _expression_source(clause, symbols)
+            + "): raise AssertionError('Verity precondition failed')"
+        )
+    lines.extend(_render_statements(body.body, symbols, ensures=body.ensures))
     source = (
         f"def {name}({', '.join(args)}):\n"
         + "".join(f"{line}\n" for line in lines)
