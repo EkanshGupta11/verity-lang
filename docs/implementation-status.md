@@ -205,8 +205,9 @@ readiness or a formal soundness proof.
   The reader independently validates IR, function signature/body/contract
   hashes, trivial Boolean-constant proofs, and a restricted IR-bound linear
   proof profile. Monomorphic Int functions with straight-line local bindings,
-  assignments, independently proved assertions, assertion-only inequality
-  branches, and supported comparison contracts can receive function-level
+  assignments, conjunctive comparison clauses, independently proved assertions,
+  assertion-only inequality branches with bounded path expansion, and supported
+  comparison contracts can receive function-level
   `CHECKED` when every path/postcondition certificate is independently
   reconstructed and validated. Unsupported profiles remain `UNKNOWN`.
 - An independent exact-rational Farkas checker validates linear inequality
