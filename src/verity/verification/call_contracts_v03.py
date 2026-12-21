@@ -111,6 +111,24 @@ def _substitute_contract_expression(
     )
 
 
+def _argument_type(expression: IRV03Expression) -> TypeExpr:
+    if isinstance(expression, (IRV03Literal, IRV03Variable)):
+        return expression.type
+    if isinstance(
+        expression,
+        (IRV03Unary, IRV03Binary, IRV03Call, IRV03Constructor, IRV03RefinementCheck),
+    ):
+        return expression.result_type
+    if isinstance(expression, IRV03Compare):
+        from verity.types import PrimitiveType
+
+        return PrimitiveType("Bool")
+    raise ValueError(
+        "call argument has an unsupported expression type: "
+        + type(expression).__name__
+    )
+
+
 def instantiate_call_contract_v03(
     module: IRV03BodyModule,
     call: IRV03Call,
@@ -148,6 +166,13 @@ def instantiate_call_contract_v03(
     result_type = substitute_type(header.result_type, substitutions)
     if call.result_type != result_type:
         raise ValueError("call result type does not match instantiated callee signature")
+    for index, (argument, expected_type) in enumerate(
+        zip(call.arguments, parameter_types, strict=True)
+    ):
+        if _argument_type(argument) != expected_type:
+            raise ValueError(
+                f"call argument {index} does not match instantiated parameter type"
+            )
     if call.effects and any(
         not isinstance(item, PrimitiveType) or item.name not in {"Int", "Bool"}
         for item in (*parameter_types, result_type)
