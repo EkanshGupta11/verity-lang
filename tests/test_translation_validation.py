@@ -11,6 +11,7 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
+    IRV03Call,
     IRV03FunctionBody,
     IRV03If,
     IRV03Literal,
@@ -338,6 +339,92 @@ def test_translation_validator_rejects_tampered_loop_invariant_checks():
     tampered = generated.code.replace(
         "Verity loop invariant failed after iteration",
         "Verity loop invariant silently ignored",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "does not match" in (result.reason or "")
+
+
+def test_translation_validator_checks_pure_direct_function_calls():
+    helper_header = IRFunctionHeaderV03(
+        FunctionId(0), "double_value", (), (INT,), INT, frozenset(), SPAN
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(1), "call_helper", (), (INT,), INT, frozenset(), SPAN
+    )
+    helper_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),),
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(1),),
+        (
+            IRV03Binding(
+                SymbolId(2), INT, False,
+                IRV03Call(
+                    FunctionId(0), (),
+                    (IRV03Variable(SymbolId(1), INT, SPAN),),
+                    INT, frozenset(), SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(2), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "translation_calls", (), (), (helper_header, caller_header)
+        ),
+        (helper_body, caller_body),
+    )
+    generated = generate_python_v03(module)
+    result = validate_generated_python_v03(module, generated.code)
+
+    assert result.status == "CHECKED"
+    assert result.checked_functions == ("call_helper", "double_value")
+
+
+def test_translation_validator_rejects_tampered_direct_call_target():
+    helper_header = IRFunctionHeaderV03(
+        FunctionId(0), "double_value", (), (INT,), INT, frozenset(), SPAN
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(1), "call_helper", (), (INT,), INT, frozenset(), SPAN
+    )
+    helper_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),),
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(1),),
+        (
+            IRV03Binding(
+                SymbolId(2), INT, False,
+                IRV03Call(
+                    FunctionId(0), (),
+                    (IRV03Variable(SymbolId(1), INT, SPAN),),
+                    INT, frozenset(), SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(2), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "translation_calls", (), (), (helper_header, caller_header)
+        ),
+        (helper_body, caller_body),
+    )
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "double_value(__verity_symbol_1.get())",
+        "call_helper(__verity_symbol_1.get())",
     )
     result = validate_generated_python_v03(module, tampered)
 
