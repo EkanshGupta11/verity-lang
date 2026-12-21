@@ -349,7 +349,7 @@ fn caller(value: Int) -> Int:
     assert caller.status == "UNKNOWN"
     assert not caller.complete
     assert caller.unsupported
-    assert any("IRV03Call" in item for item in caller.unsupported)
+    assert any("unambiguous equality determining the call result" in item for item in caller.unsupported)
 
 
 def test_v03_checks_call_preconditions_in_loop_guards() -> None:
@@ -884,7 +884,7 @@ fn count_down(value: Int) -> Int:
     assert any(item.kind == "loop_guard_definedness" for item in caller.obligations)
 
 
-def test_v03_keeps_calls_inside_function_contracts_unknown() -> None:
+def test_v03_composes_calls_inside_function_contracts_with_result_definitions() -> None:
     report = _verify(
         """module v03_contract_calls
 
@@ -903,12 +903,13 @@ fn caller(value: Int) -> Int:
     return positive_identity(value)
 """
     )
-    assert report.status == "UNKNOWN"
+    assert report.status == "VERIFIED", report.to_data()
     positive_identity = next(
         item for item in report.functions if item.function == "positive_identity"
     )
-    assert positive_identity.status == "UNKNOWN"
-    assert any("calls inside function" in item for item in positive_identity.unsupported)
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert positive_identity.status == "VERIFIED", positive_identity.to_data()
+    assert caller.status == "VERIFIED", caller.to_data()
 
 def test_v03_solver_emits_independent_linear_farkas_proof_for_contract() -> None:
     report = _verify(
@@ -1012,7 +1013,7 @@ fn caller(value: Int) -> Int:
     assert caller.status == "VERIFIED", caller.to_data()
 
 
-def test_v03_keeps_loop_invariant_calls_with_mutated_arguments_unknown() -> None:
+def test_v03_rechecks_result_determined_calls_with_mutated_loop_arguments() -> None:
     report = _verify(
         """module v03_mutating_call_invariant
 
@@ -1031,6 +1032,5 @@ fn caller(value: Int) -> Int:
 """
     )
     caller = next(item for item in report.functions if item.function == "caller")
-    assert caller.status == "UNKNOWN"
-    assert any("unchanged by the loop body" in item for item in caller.unsupported)
+    assert caller.status == "VERIFIED", caller.to_data()
 
