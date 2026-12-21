@@ -101,6 +101,7 @@ _BUILTIN_TYPE_ARITIES = {
     "PersonalData": 0,
     "SessionState": 0,
     "FilesystemPath": 0,
+    "ValidatedInput": 0,
 }
 _BUILTIN_TYPE_NAMES = frozenset({"Int", "Bool", "String", *_BUILTIN_TYPE_ARITIES})
 
