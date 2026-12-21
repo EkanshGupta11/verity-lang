@@ -170,7 +170,7 @@ def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.F
             symbols[statement.symbol_id] = f"__verity_symbol_{statement.symbol_id.value}"
     args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
     lines = [
-        f"{symbols[symbol]} = _VerityCell({argument})"
+        f"    {symbols[symbol]} = _VerityCell({argument})"
         for symbol, argument in zip(body.parameter_symbols, args)
     ]
     lines.extend(_render_statements(body.body, symbols))
