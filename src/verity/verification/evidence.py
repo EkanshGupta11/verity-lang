@@ -612,7 +612,7 @@ def validate_evidence_envelope(
         ]
         linear_function = (
             function_linear_vc_reconstructed
-            and obligation_kinds.count("precondition_definedness") == 1
+            and obligation_kinds.count("precondition_definedness") >= 1
             and obligation_kinds.count("function_contract")
             == sum(
                 kind == "function_contract"
