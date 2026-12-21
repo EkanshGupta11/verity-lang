@@ -114,16 +114,28 @@ verity verify examples/arithmetic.vpy
 ```
 
 
-Run the explicit Security IR v1 analysis profile:
+Run the Security IR v1 analyzer directly:
 
 ```bash
 verity security-audit examples/security/untrusted-html.json
 ```
 
-The security engine reports taint, trust-boundary, information-flow, sanitizer,
-sink, path, SQL, resource, secret and capability findings for the supplied
-Security IR. It is not yet automatically lowered from arbitrary .vpy or Python
-source; unsupported security semantics remain UNKNOWN.
+Audit Verity source with conservative built-in lowering:
+
+```bash
+verity security-audit examples/security/web_input.vpy --source
+verity security-audit examples/security/web_input.vpy --source --policy examples/security/policy.json
+```
+
+Source-level security types include `Untrusted[T]`, `Trusted[T, Domain]`,
+`Sanitized[T, Context]`, `Secret[T, Category]` and `Capability[Resource]`.
+Security wrappers are invariant: ordinary assignments cannot upgrade trust,
+assert sanitization, erase secret labels or widen capabilities. The source
+lowerer recognizes explicit sanitizer, validator, sink, resource and capability
+intrinsics. Unknown calls, imports, structured control flow and unverified
+sanitized/capability parameters return UNKNOWN rather than being assumed safe.
+The lowering is deliberately bounded; it is not a general arbitrary-Python
+security analyzer.
 
 The initial proof profile supports only the explicitly modelled Int/Bool IR
 fragment. `VERIFIED` means all generated obligations were discharged;
