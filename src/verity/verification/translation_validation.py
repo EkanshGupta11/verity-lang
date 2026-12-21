@@ -154,13 +154,7 @@ def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> 
             names.append("__dataclasses_import__")
         elif isinstance(item, ast.ClassDef):
             names.append(item.name)
-            if item.name == "_VerityBorrowHandle":
-                if any(
-                    not isinstance(child, ast.FunctionDef) or child.decorator_list
-                    for child in item.body
-                ):
-                    return False
-            elif item.name == "_VerityCell":
+            if item.name in {"_VerityBorrowHandle", "_VerityCell"}:
                 if any(
                     not isinstance(child, ast.FunctionDef) or child.decorator_list
                     for child in item.body
