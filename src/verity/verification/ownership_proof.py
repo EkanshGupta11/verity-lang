@@ -208,6 +208,33 @@ def _check_state(
                 current.moved |= item.moved
                 current.seen_borrow_handles |= item.seen_borrow_handles
 
+        elif kind == "scope":
+            if set(event) != {"kind", "locals", "body"}:
+                raise ValueError("malformed ownership scope event")
+            locals_value = event["locals"]
+            if not isinstance(locals_value, list):
+                raise TypeError("ownership scope locals must be an array")
+            locals_ids = [_symbol_id(item, "scope-local symbol") for item in locals_value]
+            if locals_ids != sorted(set(locals_ids)):
+                raise ValueError("ownership scope locals must be sorted and unique")
+            before = current.clone()
+            after = _check_state(
+                event["body"], before, depth=depth + 1, budget=budget
+            )
+            local_set = set(locals_ids)
+            new_owners = after.owners - before.owners
+            if new_owners != local_set or not before.owners.issubset(after.owners):
+                raise ValueError("ownership scope declarations do not match local owners")
+            new_handles = after.seen_borrow_handles - before.seen_borrow_handles
+            if (
+                any(handle in after.borrow_owner for handle in new_handles)
+                or after.borrow_owner != before.borrow_owner
+                or after.active_borrows != before.active_borrows
+            ):
+                raise ValueError("ownership scope exits with an unbalanced borrow")
+            current = after
+            current.owners.difference_update(local_set)
+            current.moved.difference_update(local_set)
         elif kind == "return":
             if set(event) != {"kind"}:
                 raise ValueError("malformed return ownership event")
