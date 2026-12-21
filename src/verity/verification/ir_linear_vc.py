@@ -10,7 +10,6 @@ from typing import Any
 
 from verity.frontend.semantic import VerityType
 from verity.ir_v03_body import (
-    IRV03Assert,
     IRV03Assign,
     IRV03Binary,
     IRV03Binding,
@@ -212,12 +211,9 @@ def reconstruct_linear_vc_from_ir(
             value = _substitute_expression(statement.value, substitutions)
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, IRV03Assert):
-            condition = _substitute_expression(statement.condition, substitutions)
-            assumptions.append(_comparison(
-                condition, parameter_symbols,
-                result_symbol=result_symbol,
-                result_value=IRV03Literal(0, VerityType.INT, condition.span),
-            ))
+            raise UnsupportedIRLinearVC(
+                "assertion statements require independently reconstructed assertion obligations"
+            )
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
