@@ -5,7 +5,12 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
+    IRV03Assert,
+    IRV03Assign,
+    IRV03Binary,
+    IRV03Binding,
     IRV03BodyModule,
+    IRV03Compare,
     IRV03FunctionBody,
     IRV03Literal,
     IRV03Return,
@@ -81,3 +86,50 @@ def test_translation_validator_fails_closed_on_unsupported_contracts():
 
     assert result.status == "UNKNOWN"
     assert result.unsupported
+
+
+
+def test_translation_validator_checks_straight_line_bindings_assignments_and_assertions():
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "increment", (), (INT,), INT, frozenset(), SPAN
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Binding(
+                SymbolId(1), INT, True,
+                IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03Assign(
+                SymbolId(1),
+                IRV03Binary(
+                    "+",
+                    IRV03Variable(SymbolId(1), INT, SPAN),
+                    IRV03Literal(1, INT, SPAN),
+                    INT,
+                    SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Assert(
+                IRV03Compare(
+                    ">=",
+                    IRV03Variable(SymbolId(1), INT, SPAN),
+                    IRV03Literal(1, INT, SPAN),
+                    SPAN,
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("translation_updates", (), (), (header,)),
+        (body,),
+    )
+    generated = generate_python_v03(module)
+    result = validate_generated_python_v03(module, generated.code)
+
+    assert result.status == "CHECKED", result.reason
+    assert result.checked_functions == ("increment",)
