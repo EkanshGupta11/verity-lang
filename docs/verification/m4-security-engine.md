@@ -12,19 +12,19 @@ Use the Python API or CLI:
 
     verity security-audit program.security.json
 
-Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_validators and declassifications. Blocks contain id, instructions, and successors. Instructions use explicit op names and optional stable ids.
+Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis and declassifications. Blocks contain id, instructions, and successors. Instructions use explicit op names and optional stable ids.
 
 ## Implemented areas
 
 | Area | Semantics in this profile |
 |---|---|
 | Taint | Untrusted source labels propagate through assignments, transformations and CFG joins. |
-| Trust boundaries | External sources default to untrusted. A validator can establish a named predicate only when that exact validator/predicate pair is bound in the trusted policy root. |
+| Trust boundaries | External sources default to untrusted. Trusted sources require an exact origin/domain binding in trusted_sources. A validator can establish a named predicate only when that exact validator/predicate pair is bound in trusted_validators. |
 | Information flow | Secret labels propagate; public and unapproved network sinks reject secret flow. Explicit declassification requires policy approval and a non-empty reason. |
 | Sanitizers | A closed built-in registry recognizes HTML text escaping, URL component encoding and shell argument handling. Guarantees are context-specific. |
 | Sinks | HTML, URL, shell, SQL, path, exec, public and network sinks are modeled. |
-| Path safety | Tainted paths require a directory capability and a non-absolute, non-traversing canonical path in this initial profile. Dynamic path containment is not guessed. |
-| SQL safety | Tainted SQL values require the parameterized-query interface marker. Raw interpolation is rejected. |
+| Path safety | Paths require a policy-bound containment validator, a directory capability authorizing the requested action, and a non-absolute, non-traversing canonical path in this initial profile. Dynamic path containment is not guessed. |
+| SQL safety | Tainted SQL values require an API name registered in the parameterized_apis policy root. A caller-supplied boolean marker is ignored; raw interpolation and unregistered APIs are rejected. |
 | Resources | Explicit open/use/close operations detect use-after-close, double close, uncertain lifecycle states and exit leaks. |
 | Secrets | Secret categories are tracked separately from ordinary taint; public leakage and unapproved network egress are detected. |
 | Permissions | Explicit capabilities carry action sets. Authorization requires the action on every incoming CFG path (intersection at joins). |
