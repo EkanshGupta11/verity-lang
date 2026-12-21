@@ -271,11 +271,15 @@ def seal_farkas_obligation(
     import hashlib
 
     _validate_linear_obligation(obligation)
-    check_farkas_certificate(certificate)
+    if not isinstance(certificate, dict) or set(certificate) != {
+        "kind", "variables", "constraints", "multipliers"
+    }:
+        raise ValueError("malformed Farkas certificate fields")
     if certificate["variables"] != obligation["variables"]:
         raise ValueError("certificate variables do not match obligation")
     if certificate["constraints"] != obligation["constraints"]:
         raise ValueError("certificate constraints do not match obligation")
+    check_farkas_certificate(certificate)
     obligation_json = canonical_linear_obligation(obligation)
     certificate_json = canonical_farkas_certificate(certificate)
     return {
