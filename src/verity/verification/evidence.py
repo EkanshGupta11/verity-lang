@@ -1,8 +1,9 @@
 """Strict, fail-closed reader and narrow independent checker for M3 evidence.
 
-The reader validates the hash-bound envelope and independently checks only the
-trivial-return/Boolean-constant profile. All other well-formed artifacts remain
-UNKNOWN; solver claims are never upgraded to CHECKED.
+The reader validates the hash-bound envelope and independently checks the
+trivial-return, Boolean-constant, and restricted IR-bound linear profiles.
+Unsupported well-formed artifacts remain UNKNOWN; solver claims are never
+upgraded to CHECKED.
 """
 from __future__ import annotations
 
