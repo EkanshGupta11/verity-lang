@@ -212,22 +212,28 @@ def _expand_pure_calls(
             or not all(_is_int_type(item) for item in argument_types)
         ):
             raise UnsupportedIRLinearVC("call is outside the monomorphic pure Int profile")
-        if body.requires or body.result_symbol is None or len(body.ensures) != 1:
+        if body.requires or body.result_symbol is None or not body.ensures:
             raise UnsupportedIRLinearVC(
-                "pure call requires one result-determining postcondition and no preconditions"
+                "pure call requires at least one result-determining postcondition and no preconditions"
             )
-        guarantee = body.ensures[0]
-        if not (
-            isinstance(guarantee, IRV03Compare)
-            and guarantee.operator == "=="
-            and (
-                isinstance(guarantee.left, IRV03Variable)
-                and guarantee.left.symbol_id == body.result_symbol
-                or isinstance(guarantee.right, IRV03Variable)
-                and guarantee.right.symbol_id == body.result_symbol
+        determining_guarantees = [
+            guarantee
+            for guarantee in body.ensures
+            if (
+                isinstance(guarantee, IRV03Compare)
+                and guarantee.operator == "=="
+                and (
+                    isinstance(guarantee.left, IRV03Variable)
+                    and guarantee.left.symbol_id == body.result_symbol
+                    or isinstance(guarantee.right, IRV03Variable)
+                    and guarantee.right.symbol_id == body.result_symbol
+                )
             )
-        ):
-            raise UnsupportedIRLinearVC("pure call postcondition must determine its result by equality")
+        ]
+        if len(determining_guarantees) != 1:
+            raise UnsupportedIRLinearVC(
+                "pure call requires exactly one result-determining equality postcondition"
+            )
         if len(body.body) != 1 or not isinstance(body.body[0], IRV03Return):
             raise UnsupportedIRLinearVC("pure call callee must have one straight-line return")
         substitutions = {
