@@ -11,7 +11,7 @@
 > recursive ADTs/functions. An independent AST validator and
 > `verity validate-python` cover a narrow pure single-return generated-Python
 > profile. These are bounded profiles; M3 remains **open**. The latest confirmed
-> green CI baseline is 601 tests on Python 3.11, 3.12, and 3.13, including Ruff.
+> green CI baseline is 603 tests on Python 3.11, 3.12, and 3.13, including Ruff.
 
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
