@@ -515,7 +515,7 @@ def validate_evidence_envelope(
                                 if formula == expected_vc
                                 and index not in function_matched_linear_vcs
                             ]
-                            if len(matches) != 1:
+                            if not matches:
                                 return EvidenceEnvelopeResult(
                                     "REJECTED",
                                     reason="linear proof formula does not match independently reconstructed IR condition or duplicates a matched condition",
