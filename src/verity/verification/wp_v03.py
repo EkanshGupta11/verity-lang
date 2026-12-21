@@ -238,6 +238,20 @@ def _expression_symbols(expression: IRV03Expression) -> set[SymbolId]:
     return set()
 
 
+def _contains_call(expression: IRV03Expression) -> bool:
+    if isinstance(expression, IRV03Call):
+        return True
+    if isinstance(expression, IRV03Unary):
+        return _contains_call(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return _contains_call(expression.left) or _contains_call(expression.right)
+    if isinstance(expression, IRV03Constructor):
+        return any(_contains_call(item) for item in expression.arguments)
+    if isinstance(expression, IRV03RefinementCheck):
+        return _contains_call(expression.value) or _contains_call(expression.predicate)
+    return False
+
+
 def _determined_call_result(
     ensures: tuple[IRV03Expression, ...], result: IRV03Variable
 ) -> IRV03Expression:
@@ -304,6 +318,12 @@ def _prepare_expression(
             contract = instantiate_call_contract_v03(
                 module, call, result_expression=result
             )
+            if contract_context and any(
+                _contains_call(item) for item in (*contract.requires, *contract.ensures)
+            ):
+                raise _UnsupportedV03(
+                    "nested calls inside a callee specification are unsupported in specification context"
+                )
             prepared_requires = tuple(
                 prepare(item) for item in contract.requires
             )
