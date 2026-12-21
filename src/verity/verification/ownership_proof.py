@@ -251,14 +251,14 @@ def _check_state(
 def ownership_trace_moved_symbols(trace: Any) -> tuple[int, ...]:
     """Check a trace and return its final moved-owner set."""
     final_state = _check_state(trace, _OwnershipState(), depth=0, budget=[0])
-    if final_state.active_borrows:
-        raise ValueError("ownership trace ends with live borrows")
     return tuple(sorted(final_state.moved))
 
 
 def check_ownership_trace(trace: Any) -> bool:
     """Check a finite ownership trace under move/borrow/branch/loop rules."""
-    ownership_trace_moved_symbols(trace)
+    final_state = _check_state(trace, _OwnershipState(), depth=0, budget=[0])
+    if final_state.active_borrows:
+        raise ValueError("ownership trace ends with live borrows")
     return True
 
 
