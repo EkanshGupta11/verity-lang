@@ -12,7 +12,7 @@ Use the Python API or CLI:
 
     verity security-audit program.security.json
 
-Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis, declassifications and capability_grants. Blocks contain id, instructions, and successors. Successors may be block IDs or edges with target and condition fields. A condition edge propagates the condition's taint and secret labels as implicit-flow dependencies; the current join is conservative and can overtaint after merges. Instructions use explicit op names and optional stable ids.
+Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis, declassifications, capability_grants and secret_channels. Blocks contain id, instructions, and successors. Successors may be block IDs or edges with target and condition fields. A condition edge propagates the condition's taint and secret labels as implicit-flow dependencies; the current join is conservative and can overtaint after merges. Instructions use explicit op names and optional stable ids.
 
 ## Implemented areas
 
@@ -32,7 +32,7 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 ## Soundness boundaries
 
 - The Security IR engine analyzes only the explicit schema v1 profile. The source frontend lowers only the documented .vpy subset.
-- Validator, trusted-source, parameterized-API and declassification policy roots are trusted inputs and must be reviewed/version-controlled.
+- Trusted-source, validator, parameterized-API, declassification, capability-grant and secret-channel policy roots are trusted inputs and must be reviewed/version-controlled.
 - Sanitizer primitives are a closed built-in registry. Only transparent one-parameter wrappers with exact source/result security types receive summaries.
 - SQL parameterization is a policy-registered API assertion; the engine does not inspect arbitrary driver internals.
 - Path checks reject dynamic tainted path composition unless a policy-bound validator and directory capability establish the supported containment profile. Symlinks, races and host-specific filesystem semantics remain unsupported.
