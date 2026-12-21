@@ -149,7 +149,6 @@ def test_evidence_reader_rejects_duplicate_ir_function_identity() -> None:
 
 def _artifact_with_linear_proof() -> dict[str, object]:
     from verity.verification.proof_checker import (
-        canonical_linear_vc_body,
         generate_linear_vc_certificate,
         seal_linear_vc,
     )
