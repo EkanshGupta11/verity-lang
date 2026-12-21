@@ -315,6 +315,8 @@ def validate_evidence_envelope(
         "solver_status", "complete", "obligations", "unsupported", "proof_object",
     }
     all_functions_checked = bool(value["functions"])
+    linear_proof_checked = False
+    unsupported_proof_fragment = False
     for function in value["functions"]:
         if not isinstance(function, dict) or set(function) != function_keys:
             return EvidenceEnvelopeResult("REJECTED", reason="malformed evidence function record")
@@ -348,26 +350,66 @@ def validate_evidence_envelope(
             if proof is None:
                 function_checked = False
                 continue
-            if (
-                obligation.get("status") != "VERIFIED"
-                or not isinstance(proof, dict)
-                or not isinstance(formula, dict)
-                or formula != {"kind": "boolean_constant", "value": True}
-                or not isinstance(formula_hash, str)
-                or not _SHA256.fullmatch(formula_hash)
-                or set(proof) != {"kind", "formula_sha256"}
-                or proof.get("kind") != "boolean-constant"
-            ):
+            if not isinstance(proof, dict) or not isinstance(formula, dict):
                 return EvidenceEnvelopeResult(
-                    "REJECTED", reason="unsupported or malformed independent proof object"
+                    "REJECTED", reason="independent proof and formula must be objects"
+                )
+            if not isinstance(formula_hash, str) or not _SHA256.fullmatch(formula_hash):
+                return EvidenceEnvelopeResult(
+                    "REJECTED", reason="formula_sha256 must be lowercase SHA-256"
                 )
             expected_formula_hash = hashlib.sha256(
                 _canonical_json(formula).encode("utf-8")
             ).hexdigest()
-            if formula_hash != expected_formula_hash or proof.get("formula_sha256") != formula_hash:
+            if formula_hash != expected_formula_hash:
                 return EvidenceEnvelopeResult(
-                    "REJECTED", reason="boolean proof object does not match its formula"
+                    "REJECTED", reason="proof formula digest does not match formula"
                 )
+            if proof.get("kind") == "boolean-constant":
+                if (
+                    obligation.get("status") != "VERIFIED"
+                    or formula != {"kind": "boolean_constant", "value": True}
+                    or set(proof) != {"kind", "formula_sha256"}
+                    or proof.get("formula_sha256") != formula_hash
+                ):
+                    return EvidenceEnvelopeResult(
+                        "REJECTED", reason="boolean proof object does not match its formula"
+                    )
+            elif proof.get("kind") == "linear-farkas-v1":
+                if (
+                    obligation.get("status") != "VERIFIED"
+                    or set(proof) != {"kind", "formula_sha256", "certificate"}
+                    or proof.get("formula_sha256") != formula_hash
+                ):
+                    return EvidenceEnvelopeResult(
+                        "REJECTED", reason="malformed linear Farkas proof object"
+                    )
+                from verity.verification.proof_checker import (
+                    UnsupportedProofFragment,
+                    check_linear_vc_proof,
+                )
+
+                try:
+                    check_linear_vc_proof(formula, proof["certificate"])
+                except UnsupportedProofFragment:
+                    function_checked = False
+                    unsupported_proof_fragment = True
+                except OverflowError:
+                    function_checked = False
+                    unsupported_proof_fragment = True
+                except (TypeError, ValueError) as exc:
+                    return EvidenceEnvelopeResult(
+                        "REJECTED", reason=f"invalid linear Farkas proof: {exc}"
+                    )
+                else:
+                    # The arithmetic theorem is checked, but the current
+                    # evidence reader does not independently derive this VC
+                    # from the bound function body.
+                    function_checked = False
+                    linear_proof_checked = True
+            else:
+                function_checked = False
+                unsupported_proof_fragment = True
         signature = header_by_id.get(function_id)
         body_record = body_by_id.get(function_id)
         if signature is None or body_record is None:
@@ -424,11 +466,19 @@ def validate_evidence_envelope(
             artifact=value,
             reason="all trivial return-literal functions and Boolean proof objects passed independent checking",
         )
-    return EvidenceEnvelopeResult(
-        "UNKNOWN",
-        artifact=value,
-        reason=(
+    if linear_proof_checked:
+        reason = (
+            "linear arithmetic proof objects passed independent checking, but their "
+            "verification conditions are not yet independently reconstructed from bound IR"
+        )
+    elif unsupported_proof_fragment:
+        reason = (
+            "evidence is structurally valid but contains unsupported proof logic; "
+            "independent function verification remains UNKNOWN"
+        )
+    else:
+        reason = (
             "IR and function hashes verified; no supported independent proof object "
             "covers every obligation"
-        ),
-    )
+        )
+    return EvidenceEnvelopeResult("UNKNOWN", artifact=value, reason=reason)
