@@ -156,6 +156,15 @@ def _substitute_expression(
     )
 
 
+def _comparison_conjuncts(expression: Any) -> tuple[Any, ...]:
+    if isinstance(expression, IRV03Binary) and expression.operator == "and":
+        return (
+            *_comparison_conjuncts(expression.left),
+            *_comparison_conjuncts(expression.right),
+        )
+    return (expression,)
+
+
 def _branch_assertion_paths(
     statements: tuple[Any, ...],
     paths: list[list[dict[str, Any]]],
@@ -178,18 +187,25 @@ def _branch_assertion_paths(
             condition = _substitute_expression(statement.condition, substitutions)
             if result_symbol in _expression_symbols(condition):
                 raise UnsupportedIRLinearVC("assertions may not depend on the result symbol")
-            goal = _comparison(
-                condition, parameter_symbols,
-                result_symbol=result_symbol,
-                result_value=IRV03Literal(0, VerityType.INT, condition.span),
-            )
             next_paths = []
             for path in current_paths:
-                obligations.append((
-                    "assertion",
-                    seal_linear_vc(variables, list(path), goal),
-                ))
-                next_paths.append([*path, goal])
+                current_path = list(path)
+                for conjunct in _comparison_conjuncts(condition):
+                    if result_symbol in _expression_symbols(conjunct):
+                        raise UnsupportedIRLinearVC(
+                            "assertions may not depend on the result symbol"
+                        )
+                    goal = _comparison(
+                        conjunct, parameter_symbols,
+                        result_symbol=result_symbol,
+                        result_value=IRV03Literal(0, VerityType.INT, conjunct.span),
+                    )
+                    obligations.append((
+                        "assertion",
+                        seal_linear_vc(variables, list(current_path), goal),
+                    ))
+                    current_path.append(goal)
+                next_paths.append(current_path)
             current_paths = next_paths
         elif isinstance(statement, IRV03If):
             condition = _substitute_expression(statement.condition, substitutions)
@@ -283,13 +299,14 @@ def reconstruct_linear_obligations_from_ir(
     substitutions: dict[int, Any] = {}
     initial_assumptions: list[dict[str, Any]] = []
     for requirement in body.requires:
-        if result_symbol in _expression_symbols(requirement):
-            raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
-        initial_assumptions.append(_comparison(
-            requirement, parameter_symbols,
-            result_symbol=result_symbol,
-            result_value=IRV03Literal(0, VerityType.INT, requirement.span),
-        ))
+        for conjunct in _comparison_conjuncts(requirement):
+            if result_symbol in _expression_symbols(conjunct):
+                raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
+            initial_assumptions.append(_comparison(
+                conjunct, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, conjunct.span),
+            ))
 
     obligations: list[tuple[str, dict[str, Any]]] = []
     paths = [initial_assumptions]
@@ -338,19 +355,20 @@ def reconstruct_linear_obligations_from_ir(
 
     for path in paths:
         for ensure in body.ensures:
-            obligations.append((
-                "function_contract",
-                seal_linear_vc(
-                    variables,
-                    list(path),
-                    _comparison(
-                        ensure,
-                        parameter_symbols,
-                        result_symbol=result_symbol,
-                        result_value=return_value,
+            for conjunct in _comparison_conjuncts(ensure):
+                obligations.append((
+                    "function_contract",
+                    seal_linear_vc(
+                        variables,
+                        list(path),
+                        _comparison(
+                            conjunct,
+                            parameter_symbols,
+                            result_symbol=result_symbol,
+                            result_value=return_value,
+                        ),
                     ),
-                ),
-            ))
+                ))
     return tuple(obligations)
 
 
