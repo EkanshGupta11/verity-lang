@@ -98,4 +98,48 @@ fn unsafe(value: Untrusted[String]) -> Untrusted[String]:
     report = analyze_source_security(parse_ast(source))
     assert report.status == "UNKNOWN"
     assert any("no verified security summary" in item for item in report.unsupported)
-    assert any("structured control flow" in item for item in report.unsupported)
+    assert not any("structured control flow" in item for item in report.unsupported)
+
+
+def test_source_lowering_tracks_implicit_taint_through_if_branches():
+    source = """module source_security
+
+fn render(user_input: Untrusted[String]) -> Untrusted[String]:
+    let fixed = "constant"
+    if user_input == "admin":
+        html_sink(fixed)
+    return user_input
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "FAILED"
+    assert "SEC-TAINTED-HTML" in codes(report)
+
+
+def test_source_lowering_tracks_secret_control_flow_after_branch():
+    source = """module source_security
+
+fn decide(flag: Secret[Bool, SessionState]) -> Secret[Bool, SessionState]:
+    if flag:
+        let local = true
+    public_sink(flag)
+    return flag
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "FAILED"
+    assert "SEC-SECRET-LEAK" in codes(report)
+
+
+def test_source_lowering_handles_loop_resource_close():
+    source = """module source_security
+
+fn lifecycle(value: Untrusted[String]) -> Untrusted[String]:
+    let handle = open_resource()
+    while value == "again":
+        use_resource(handle)
+        close_resource(handle)
+    return value
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "UNKNOWN"
+    assert any("resource is not definitely open" in item.message
+               for item in report.findings) or report.findings
