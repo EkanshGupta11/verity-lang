@@ -115,23 +115,23 @@ def _validate_cell_get(module: ast.Module) -> bool:
     if getter is None:
         return False
     expected_get = ast.parse(
-        "def get(self):\\n"
-        "    if not self.live:\\n"
-        "        raise RuntimeError('use after move')\\n"
-        "    if self.mutable:\\n"
-        "        raise RuntimeError('owner accessed while mutably borrowed')\\n"
-        "    return self.value\\n"
+        "def get(self):\n"
+        "    if not self.live:\n"
+        "        raise RuntimeError('use after move')\n"
+        "    if self.mutable:\n"
+        "        raise RuntimeError('owner accessed while mutably borrowed')\n"
+        "    return self.value\n"
     ).body[0]
     initializer = next(
         (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "__init__"),
         None,
     )
     expected_init = ast.parse(
-        "def __init__(self, value):\\n"
-        "    self.value = value\\n"
-        "    self.live = True\\n"
-        "    self.shared = 0\\n"
-        "    self.mutable = False\\n"
+        "def __init__(self, value):\n"
+        "    self.value = value\n"
+        "    self.live = True\n"
+        "    self.shared = 0\n"
+        "    self.mutable = False\n"
     ).body[0]
     return (
         initializer is not None
