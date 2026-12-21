@@ -1,0 +1,73 @@
+# M3 acceptance reassessment
+
+Date: 2026-12-21
+
+Status: **OPEN — do not start M4**
+
+This is an implementation-based reassessment of the ordered M3 work. A feature
+is not accepted merely because a design document, data structure, or prototype
+exists. Acceptance requires a bound source/IR path, conservative behavior for
+unsupported cases, adversarial regression tests, and green CI.
+
+## Stage-by-stage assessment
+
+| Stage | Implemented evidence | Remaining acceptance gap | Status |
+|---|---|---|---|
+| 1. Independent proof checker | Exact Farkas checker, bounded Fourier–Motzkin certificate generation, canonical linear VC format, solver proof emission, evidence-side certificate checking | Independently reconstruct the verification condition from hash-bound typed IR and contracts; check that the proof object proves that reconstructed condition. Broaden supported arithmetic and prove resource-bound behavior. | **PARTIAL — BLOCKING** |
+| 2. Modular verification | Executable pure/effectful scalar call composition; restricted result-determined calls in contracts/invariants; verified nested specification-call subset | General compositional specification calls, richer result definitions, sound behavior for all supported effects and generic call shapes; preserve UNKNOWN outside the proven subset. | **PARTIAL — BLOCKING** |
+| 3. Ownership-state semantics | Independent transition kernel; IR-derived extractor; hash-bound evidence traces; verifier ownership obligation; branch/loop/match lexical scopes; branch ownership-phi reconstruction for the supported profile | Integrate ownership state into WP/SMT state predicates; complete all borrow/move/assignment/control-flow cases; validate every trace transition independently, including exceptional/early-return paths. | **PARTIAL — BLOCKING** |
+| 4. Recursive functions and mutually recursive ADTs | Z3 mutually recursive ADT groups; structural induction for monomorphic recursive function SCCs over one finite recursive ADT family; recursive calls must pass pattern-bound recursive fields | Generic recursive functions, more than one recursive parameter, explicit well-founded measures for non-ADT recursion, richer nested/mutual recursion patterns, and adversarial termination tests. | **PARTIAL — BLOCKING** |
+| 5. Generated-Python translation validation | Independent Python AST comparison for pure single-return functions with a restricted expression grammar; runtime cell initialization/read checks; CLI validate-python | Validate general generated function bodies, contracts, calls, ADTs, effects, ownership operations, control flow, runtime helpers, and module-level behavior. | **PARTIAL — BLOCKING** |
+| 6. Adversarial soundness and agent tooling | Certificate tamper tests, evidence hash/tamper checks, ownership trace tamper tests, non-structural-recursion rejection, capability JSON/text, translation-validation CLI | Property-based/fuzz testing, systematic mutation testing across IR/proof/evidence boundaries, cross-version differential tests, stable machine-readable diagnostics and project-level agent workflows. | **PARTIAL — BLOCKING** |
+| 7. Acceptance reassessment | This document records the current implementation and gaps | Reassess after stages 1–6 close; require all acceptance tests and CI to pass before M3 closure. | **PERFORMED — M3 NOT ACCEPTED** |
+
+## M3 closure gate
+
+M3 may be closed only when all of the following are true:
+
+1. The independent checker reconstructs each accepted VC from bound typed IR,
+   function contracts, and call summaries; it does not trust solver-provided
+   formulas as the source of truth.
+2. Modular calls are compositional for every advertised supported call shape.
+   Unsupported calls and effects remain UNKNOWN.
+3. Ownership proof events are reconstructed from typed IR and ownership-state
+   transitions are composed with value-state verification conditions. Scope,
+   branch, loop, match, return, and borrow lifetimes have explicit checked rules.
+4. Recursive verification has a sound induction/termination rule for every
+   accepted recursive component. No recursion is accepted merely because a
+   call is present in a verified-callee set.
+5. Generated Python is independently validated against the bound IR for every
+   advertised translation profile. Any unsupported generated construct yields
+   UNKNOWN.
+6. Adversarial tests demonstrate rejection of forged IR, forged certificates,
+   mismatched proof formulas, invalid ownership traces, invalid recursion
+   descent, and modified generated Python.
+7. The complete supported test suite and Ruff checks pass on Python 3.11, 3.12,
+   and 3.13. The final acceptance audit is committed.
+
+## Ordered next work
+
+The next work must continue at Stage 1, not skip ahead:
+
+1. Implement independent WP/VC reconstruction from the bound IR for a clearly
+   specified straight-line arithmetic fragment.
+2. Bind linear proof objects to those independently reconstructed VCs and add
+   mismatch/tamper tests.
+3. Expand modular specification-call composition while preserving fail-closed
+   behavior.
+4. Finish ownership-state/WP integration and close the remaining extraction
+   cases.
+5. Expand recursive verification and generated-Python validation profiles.
+6. Complete adversarial testing and agent-facing diagnostics.
+7. Repeat this acceptance audit. Only then may M3 be closed and M4 begin.
+
+## Explicit non-claims
+
+- A checked Farkas certificate is not, by itself, a proof that the source
+  function satisfies its contract.
+- A structurally recursive subset is not a general termination prover.
+- The single-return Python validator does not establish correctness of arbitrary
+  generated Python or external Python packages.
+- The ownership kernel is not yet a unified ownership-aware WP/SMT theorem.
+- Verity does not yet provide arbitrary AI/ML, cybersecurity, native, bare-metal,
+  or operating-system project verification.
