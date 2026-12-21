@@ -299,3 +299,22 @@ def test_capabilities_command_emits_stable_machine_readable_profile(
     assert payload["commands"]["analyze"] == "implemented"
     assert payload["commands"]["validate-python"] == "implemented_limited_single_return_profile"
     assert payload["commands"]["project"] == "not_implemented"
+
+
+
+def test_validate_python_command_reports_supported_translation_profile(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    source = tmp_path / "identity.vpy"
+    source.write_text(
+        "module validate_translation\n\n"
+        "fn identity(value: Int) -> Int:\n"
+        "    return value\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "validate-python", str(source), "--format", "json"])
+
+    assert main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "CHECKED"
+    assert payload["checked_functions"] == ["identity"]
