@@ -479,3 +479,24 @@ def test_evidence_does_not_check_function_with_unproved_assertion() -> None:
     result = validate_evidence_envelope(json.dumps(artifact))
 
     assert result.status == "UNKNOWN", result.reason
+
+
+
+def test_evidence_reconstructs_linear_vcs_for_assertion_only_branches() -> None:
+    source = (
+        "module independent_linear_branches\n\n"
+        "fn nonnegative(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    if value >= 0:\n"
+        "        assert value >= 0\n"
+        "    else:\n"
+        "        assert value < 0\n"
+        "    return value\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", (
+        result.reason, artifact["functions"][0]["obligations"]
+    )
