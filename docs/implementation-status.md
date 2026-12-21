@@ -191,8 +191,23 @@ readiness or a formal soundness proof.
   The reader independently validates IR, function signature/body/contract
   hashes and a tiny Boolean-constant proof profile. Only trivial functions
   with no contracts/effects and a single well-typed Int/Bool literal return
-  can receive independent `CHECKED`; nontrivial solver proofs remain
-  `UNKNOWN`.
+  can receive function-level independent `CHECKED`.
+- An independent exact-rational Farkas checker validates linear inequality
+  infeasibility certificates using exact fractions, strict schemas, and
+  resource bounds. A bounded Fourier-Motzkin generator tracks non-negative
+  multipliers back to the original constraints and self-checks generated
+  certificates.
+- A canonical integer-linear VC profile represents Int variables, literals,
+  addition, subtraction, integer-constant scaling, comparison assumptions,
+  and one comparison goal. The checker independently reconstructs the
+  assumptions plus negated-goal inequalities and requires exact certificate
+  matching. Strict JSON entrypoints reject duplicate keys, invalid UTF-8,
+  non-standard numeric constants, and oversized/deep inputs.
+- The restricted v0.3 Z3 path emits Farkas proof objects when a VC can be
+  represented and discharged by this linear profile. The evidence reader
+  validates those proof objects but leaves the overall function result
+  `UNKNOWN`, because the VC is not yet independently reconstructed from the
+  bound IR. Solver `VERIFIED` is not upgraded to function-level `CHECKED`.
 
 ### Developer tooling and tests
 
@@ -207,10 +222,13 @@ readiness or a formal soundness proof.
 
 ## Not implemented
 
-- General proof certificates and independently checkable arithmetic proof
-  artifacts. Only the narrow Boolean-constant/trivial-return evidence profile
-  is independently checked; translation validation between typed IR and
-  generated Python is also not implemented.
+- General proof calculus beyond the restricted rational Farkas/linear-VC
+  profile: nonlinear arithmetic, disjunctive/mixed Boolean reasoning, broad
+  integer arithmetic, and general Z3 proof extraction are not implemented.
+  Independent reconstruction of WP conditions from bound IR is also
+  outstanding, so nontrivial function-level evidence remains `UNKNOWN`.
+  Translation validation between typed IR and generated Python is not
+  implemented.
 - Calls inside function contracts and loop invariants, mutually recursive ADT
   groups, recursive function induction, and general ownership-state theorem
   composition remain `UNKNOWN`. Scalar effectful calls can compose contracts
@@ -287,10 +305,14 @@ ADT groups and recursive function induction remain unsupported.
 source-located counterexamples, and records solver/version/timeout/profile
 metadata. Calls in function contracts and loop invariants remain UNKNOWN.
 Ownership validation is currently a trusted static dataflow check, not a
-separately derived SMT ownership theorem. The evidence envelope is hash-bound,
-but independent CHECKED status is limited to a tiny trivial-return/Boolean
-constant profile; general arithmetic proof certificates and IR-to-backend
-translation validation are outstanding. M3 is therefore not complete.
+separately derived SMT ownership theorem. The evidence envelope is hash-bound and now validates a restricted
+linear-arithmetic proof profile with exact Farkas certificates. However,
+nontrivial function-level CHECKED status remains unavailable until WP
+conditions are independently reconstructed from bound IR. Modular calls in
+contracts/invariants, ownership-state theorems, recursive function induction,
+mutually recursive ADT proof support, generated-Python translation validation,
+and the remaining adversarial/tooling gates are outstanding. M3 is therefore
+not complete.
 
 
 ## Longer-term language direction
