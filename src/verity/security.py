@@ -110,7 +110,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
     allowed_roots = {
         "schema", "schema_version", "entry", "blocks", "trusted_sources",
         "trusted_validators", "parameterized_apis", "declassifications",
-        "capability_grants",
+        "capability_grants", "secret_channels",
     }
     unknown_roots = set(data) - allowed_roots
     if unknown_roots:
@@ -284,15 +284,26 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                                     or normalized == ".." or normalized.startswith("../")):
                                 emit("SEC-PATH-TRAVERSAL", bid, iid, "path escapes directory capability", name,
                                      {"path": path, "normalized": normalized})
-                    if kind in {"html", "url", "shell", "exec", "sql", "path"} and effective_secrets and inst.get("approved_channel") is not True:
-                        emit("SEC-SECRET-SINK", bid, iid,
-                             "secret reaches a sink without an approved release channel", name,
-                             {"categories": sorted(effective_secrets), "sink": kind})
-                    if kind == "public" and effective_secrets:
-                        emit("SEC-SECRET-LEAK", bid, iid, "secret reaches public sink", name,
-                             {"categories": sorted(effective_secrets)})
-                    if kind == "network" and effective_secrets and inst.get("approved_channel") is not True:
-                        emit("SEC-SECRET-EXFILTRATION", bid, iid, "secret reaches unapproved network sink", name)
+                    if effective_secrets:
+                        if kind == "public":
+                            emit("SEC-SECRET-LEAK", bid, iid, "secret reaches public sink", name,
+                                 {"categories": sorted(effective_secrets)})
+                        else:
+                            channel = inst.get("channel")
+                            if kind == "sql":
+                                channel = inst.get("api", channel)
+                            channels = data.get("secret_channels", {})
+                            approved = channels.get(channel) if isinstance(channels, dict) and isinstance(channel, str) else None
+                            allowed_categories = (
+                                set(approved) if isinstance(approved, list)
+                                and all(isinstance(item, str) for item in approved) else set()
+                            )
+                            if not effective_secrets.issubset(allowed_categories):
+                                code = "SEC-SECRET-EXFILTRATION" if kind == "network" else "SEC-SECRET-SINK"
+                                emit(code, bid, iid,
+                                     "secret reaches a sink without policy approval for this channel",
+                                     name, {"categories": sorted(effective_secrets), "sink": kind,
+                                            "channel": channel})
             elif op == "resource_open":
                 if not isinstance(target, str) or target in state.resources:
                     emit("SEC-RESOURCE-OPEN", bid, iid, "missing or duplicate resource handle", str(target))
