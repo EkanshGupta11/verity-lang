@@ -83,7 +83,7 @@ def test_translation_validator_fails_closed_on_effectful_functions():
         IRModuleV03("translation_effects", (), (), (header,)),
         (body,),
     )
-    generated = generate_python_v03(module)
+    generated = generate_python_v03(_module())
     result = validate_generated_python_v03(module, generated.code)
 
     assert result.status == "UNKNOWN"
@@ -215,8 +215,8 @@ def test_translation_validator_rejects_tampered_conditional_branch():
     )
     generated = generate_python_v03(module)
     tampered = generated.code.replace(
-        "if (__verity_symbol_0.get() >= 0):",
-        "if True:",
+        "__verity_symbol_0.get() >= 0",
+        "__verity_symbol_0.get() > 0",
         1,
     )
     result = validate_generated_python_v03(module, tampered)
