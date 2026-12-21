@@ -199,13 +199,17 @@ def _expand_pure_calls(
         if len(headers) != 1 or len(bodies) != 1:
             raise UnsupportedIRLinearVC("pure call must resolve to one typed-IR function")
         header, body = headers[0], bodies[0]
+        argument_types = [
+            getattr(item, "type", getattr(item, "result_type", None))
+            for item in expression.arguments
+        ]
         if (
             header.type_parameters
             or header.effects
             or expression.effects
             or len(expression.arguments) != len(header.parameter_types)
             or not all(_is_int_type(item) for item in (*header.parameter_types, header.result_type))
-            or not all(_is_int_type(item) for item in expression.arguments and [getattr(item, "type", getattr(item, "result_type", None)) for item in expression.arguments])
+            or not all(_is_int_type(item) for item in argument_types)
         ):
             raise UnsupportedIRLinearVC("call is outside the monomorphic pure Int profile")
         if body.requires or body.result_symbol is None or len(body.ensures) != 1:
