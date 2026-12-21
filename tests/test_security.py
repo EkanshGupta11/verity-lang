@@ -249,3 +249,12 @@ def test_windows_and_unc_paths_are_not_misread_as_safe_posix_paths():
              "directory_capability": "root", "literal_path": path},
         ]))
         assert "SEC-PATH-TRAVERSAL" in codes(report)
+
+
+def test_capability_grant_requires_trusted_policy_root():
+    report = analyze_security_ir(program([
+        {"op": "capability_grant", "capability": "admin", "actions": ["write"]},
+        {"op": "authorize", "capability": "admin", "action": "write"},
+    ]))
+    assert "SEC-CAPABILITY-GRANT-UNBOUND" in codes(report)
+    assert "SEC-AUTHORIZATION-DENIED" in codes(report)
