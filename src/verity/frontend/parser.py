@@ -103,7 +103,7 @@ pattern_bindings: NAME ("," NAME)*
 ?unary: atom
       | "-" unary                            -> negate
       | "not" unary                          -> logical_not
-?atom: NAME "(" [arguments] ")"       -> call
+?atom: qualified_name "(" [arguments] ")" -> call
      | INTEGER                                -> integer
      | ESCAPED_STRING                         -> string
      | "true"                                -> true
