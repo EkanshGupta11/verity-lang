@@ -192,7 +192,7 @@ gate, not a completed capability.
   those external headers; validate argument/result types and effect inclusion.
 - [x] Serialize and deserialize external interface metadata with typed IR.
 - [x] Generate guarded calls through the explicit
-  `__verity_externals[alias].call(...)` runtime binding; do not emit arbitrary
+  `__verity_external_bindings[alias].call(...)` runtime binding; do not emit arbitrary
   Python imports or attribute access.
 - [x] Include referenced external contracts and their trust/UNVERIFIED status
   in generated artifact manifests.
