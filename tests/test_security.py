@@ -265,3 +265,22 @@ def test_malformed_capability_policy_is_fail_closed_without_crashing():
         {"op": "capability_grant", "capability": "admin", "actions": ["write"]},
     ], capability_grants={"admin": [{"not": "a string"}]}))
     assert "SEC-CAPABILITY-GRANT-UNBOUND" in codes(report)
+
+
+def test_unknown_ir_root_fields_are_rejected():
+    malformed = program([], caller_claims_secure=True)
+    try:
+        analyze_security_ir(malformed)
+    except SecurityIRError:
+        return
+    raise AssertionError("unknown root policy field was ignored")
+
+
+def test_non_json_security_ir_values_are_rejected():
+    malformed = program([], trusted_sources={"origin": {"not": "hashable"}})
+    malformed["unexpected"] = {1, 2, 3}
+    try:
+        analyze_security_ir(malformed)
+    except SecurityIRError:
+        return
+    raise AssertionError("non-JSON IR value was accepted")
