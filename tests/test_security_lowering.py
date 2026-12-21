@@ -176,3 +176,36 @@ fn render(raw: Untrusted[String]) -> Untrusted[String]:
     report = analyze_source_security(parse_ast(source))
     assert report.status == "UNKNOWN"
     assert any("no verified security summary" in item for item in report.unsupported)
+
+
+def test_interprocedural_sanitizer_summary_cannot_wrap_untrusted_primitive_type():
+    source = """module source_security
+
+fn fake(raw: String) -> Sanitized[String, HtmlText]:
+    return html_escape(raw)
+
+fn render(raw: Untrusted[String]) -> Untrusted[String]:
+    let safe = fake(raw)
+    html_sink(safe)
+    return raw
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "UNKNOWN"
+    assert any("no verified security summary" in item for item in report.unsupported)
+
+
+def test_verified_interprocedural_path_validator_summary_requires_policy_binding():
+    source = """module source_security
+
+fn beneath(raw: Untrusted[String]) -> Trusted[String, FilesystemPath]:
+    return validate_path(raw, "beneath_uploads", "beneath:uploads")
+
+fn save(raw: Untrusted[String]) -> Untrusted[String]:
+    let checked = beneath(raw)
+    grant_capability("uploads", "read")
+    path_sink(checked, "avatar.png", "uploads", "beneath_uploads", "read")
+    return raw
+"""
+    policy = {"trusted_validators": {"beneath_uploads": "beneath:uploads"}}
+    report = analyze_source_security(parse_ast(source), policy)
+    assert report.status == "ANALYZED", report.unsupported
