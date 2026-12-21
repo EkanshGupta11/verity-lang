@@ -124,3 +124,64 @@ def test_missing_declared_external_function_fails_at_load(monkeypatch):
     monkeypatch.setitem(sys.modules, "interop_missing", module)
     with pytest.raises(InteropError, match="not callable"):
         load_python_module(manifest("interop_missing"))
+
+
+def test_object_results_are_wrapped_and_can_cross_declared_boundaries(monkeypatch):
+    class Box:
+        def __init__(self, value):
+            self.value = value
+
+    module = types.ModuleType("interop_objects")
+    module.create = lambda value: Box(value)
+    module.read = lambda box: box.value
+    monkeypatch.setitem(sys.modules, "interop_objects", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_objects", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [
+            {"name": "create", "parameters": [{"name": "value", "type": "Int"}],
+             "returns": "Object", "effect": "state"},
+            {"name": "read", "parameters": [{"name": "box", "type": "Object"}],
+             "returns": "Int", "effect": "pure"},
+        ],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    handle = loaded.call("create", 42)
+    from verity.interop import PythonObjectHandle
+    assert isinstance(handle, PythonObjectHandle)
+    assert handle.trust == "unverified_dependency"
+    assert loaded.call("read", handle) == 42
+
+
+def test_raw_python_objects_cannot_bypass_opaque_handle_boundary(monkeypatch):
+    module = types.ModuleType("interop_object_boundary")
+    module.consume = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_object_boundary", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_object_boundary", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "consume", "parameters": [{"name": "value", "type": "Object"}],
+            "returns": "Object",
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="expected Object"):
+        loaded.call("consume", object())
+
+
+def test_object_return_none_requires_optional_contract(monkeypatch):
+    module = types.ModuleType("interop_object_none")
+    module.create = lambda: None
+    monkeypatch.setitem(sys.modules, "interop_object_none", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_object_none", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{"name": "create", "parameters": [], "returns": "Object"}],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="cannot be None"):
+        loaded.call("create")
