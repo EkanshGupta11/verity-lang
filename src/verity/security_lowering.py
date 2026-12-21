@@ -34,7 +34,7 @@ from verity.frontend.ast import (
     module_from_ast,
 )
 from verity.frontend.semantic import analyze_ast
-from verity.security import Finding, SecurityReport, analyze_security_ir
+from verity.security import Finding, SecurityIRError, SecurityReport, analyze_security_ir
 
 
 SINKS = {
@@ -439,14 +439,14 @@ def analyze_source_security(
     if policy is None:
         policy = {}
     if not isinstance(policy, dict):
-        raise ValueError("security policy must be a JSON object")
+        raise SecurityIRError("security policy must be a JSON object")
     allowed_policy_roots = {
         "trusted_sources", "trusted_validators", "parameterized_apis",
         "declassifications", "capability_grants", "secret_channels",
     }
     unknown_roots = set(policy) - allowed_policy_roots
     if unknown_roots:
-        raise ValueError("unknown security policy root(s): " + ", ".join(sorted(map(str, unknown_roots))))
+        raise SecurityIRError("unknown security policy root(s): " + ", ".join(sorted(map(str, unknown_roots))))
     semantic = analyze_ast(root)  # type: ignore[arg-type]
     semantic_findings: list[Finding] = []
     semantic_unsupported: list[str] = []
