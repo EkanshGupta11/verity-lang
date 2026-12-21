@@ -26,8 +26,8 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 | Path safety | Paths require a policy-bound containment validator, a directory capability authorizing the requested action, and a non-absolute, non-traversing canonical path in this initial profile. Dynamic path containment is not guessed. |
 | SQL safety | Tainted SQL values require an API name registered in the parameterized_apis policy root. A caller-supplied boolean marker is ignored; raw interpolation and unregistered APIs are rejected. |
 | Resources | Explicit open/use/close operations detect use-after-close, double close, uncertain lifecycle states and exit leaks. |
-| Secrets | Secret categories are tracked separately from ordinary taint; public leakage and unapproved network egress are detected. |
-| Permissions | Explicit capabilities carry action sets. Authorization requires the action on every incoming CFG path (intersection at joins). |
+| Secrets | Secret categories are tracked separately from ordinary taint; public leakage and unapproved sink/channel egress are detected. Secret channels require exact category allowlists in the `secret_channels` policy root; caller-supplied boolean approval flags are ignored. |
+| Permissions | Explicit capability grants must be a subset of the `capability_grants` policy root. Authorization requires the action on every incoming CFG path (intersection at joins). |
 
 ## Soundness boundaries
 
