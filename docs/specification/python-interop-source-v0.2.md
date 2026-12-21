@@ -10,10 +10,10 @@ A Verity module imports Python modules using the ordinary module import form:
 
 ```verity
 module application
-import numpy as np
+import math as m
 
-fn sum_values(values: List[Float]) -> Float:
-    return np.sum(values)
+fn greatest_common_divisor(left: Int, right: Int) -> Int:
+    return m.gcd(left, right)
 ```
 
 A dotted call target is represented as a qualified call expression. The
@@ -46,9 +46,12 @@ The manifest retains the v1 schema documented in
   "dependencies": [],
   "functions": [
     {
-      "name": "sqrt",
-      "parameters": [{"name": "value", "type": "Float"}],
-      "returns": "Float",
+      "name": "gcd",
+      "parameters": [
+        {"name": "left", "type": "Int"},
+        {"name": "right", "type": "Int"}
+      ],
+      "returns": "Int",
       "effect": "pure"
     }
   ]
@@ -57,19 +60,26 @@ The manifest retains the v1 schema documented in
 
 ## Typed foreign calls
 
-The source AST preserves the full dotted target (for example, `np.sum`).
+The source AST preserves the full dotted target (for example, `m.gcd`).
 When a manifest environment is supplied, semantic analysis checks:
 
 - the source import alias resolves to a manifest for the same Python module;
 - the requested function is explicitly declared;
 - positional argument count matches the declared parameter list;
-- each argument's Verity type matches the declared boundary type;
+- each argument's Verity type matches the declared boundary type (for source
+  calls, the boundary type must also be expressible in the current Verity type
+  system);
 - declared external effects are propagated conservatively; and
 - calls with non-pure or unknown effects are rejected in pure contexts.
 
 Unknown effects are conservatively treated as `IO`, `State`, and `Unsafe`.
 An external `pure` declaration is a trusted interface assumption, not a
 machine-checked fact about the Python implementation.
+
+The current source-level type system supports `Int`, `Bool`, and `String`
+as scalar FFI types. The runtime boundary additionally supports `Float`,
+`Bytes`, collections, `Optional`, and opaque `Object` handles, but those
+additional types are not all yet expressible in Verity source signatures.
 
 The Python API `PythonImportEnvironment.resolve(...)` resolves the manifests
 and loads their modules. Its `analyze(root)` method performs the same typed
