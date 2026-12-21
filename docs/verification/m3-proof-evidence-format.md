@@ -67,6 +67,13 @@ The checker also exposes strict bounded JSON parsing (including duplicate-key
 and non-standard numeric-constant rejection), canonical JSON serialization, and
 a sealed record whose SHA-256 digest is recomputed before the arithmetic proof
 is checked.
+A bounded exact Fourier-Motzkin generator can now construct such
+certificates for rationally infeasible systems. It tracks non-negative
+multipliers back to the original inequalities, enforces an intermediate-row
+limit, and validates every generated certificate with the independent kernel.
+It returns no certificate when elimination cannot derive a contradiction;
+it is not an integer-arithmetic decision procedure.
+
 The module also defines a versioned `verity-linear-obligation` payload and
 bound Farkas proof record. The independent checker verifies that the certificate
 uses exactly the obligation's variables and constraints, that both payload
