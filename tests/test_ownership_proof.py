@@ -186,3 +186,54 @@ def test_ownership_kernel_joins_branch_local_released_borrows() -> None:
     ]
     assert check_ownership_trace(trace)
 
+
+
+def test_ownership_scope_discards_branch_local_owners():
+    trace = [
+        {"kind": "declare", "symbol": 1},
+        {
+            "kind": "branch",
+            "then": [{
+                "kind": "scope",
+                "locals": [2],
+                "body": [{"kind": "declare", "symbol": 2}],
+            }],
+            "else": [{
+                "kind": "scope",
+                "locals": [3],
+                "body": [{"kind": "declare", "symbol": 3}],
+            }],
+            "then_moved": [],
+            "else_moved": [],
+            "merged_moved": [],
+        },
+        {"kind": "read", "symbol": 1},
+    ]
+    assert check_ownership_trace(trace)
+
+
+def test_ownership_scope_requires_borrows_to_be_released():
+    trace = [
+        {"kind": "declare", "symbol": 1},
+        {
+            "kind": "scope",
+            "locals": [],
+            "body": [
+                {"kind": "borrow", "handle": 2, "owner": 1, "mutable": False},
+            ],
+        },
+    ]
+    with pytest.raises(ValueError, match="unbalanced borrow"):
+        check_ownership_trace(trace)
+
+
+def test_ownership_scope_requires_exact_local_declarations():
+    trace = [
+        {
+            "kind": "scope",
+            "locals": [2],
+            "body": [{"kind": "declare", "symbol": 3}],
+        },
+    ]
+    with pytest.raises(ValueError, match="do not match"):
+        check_ownership_trace(trace)
