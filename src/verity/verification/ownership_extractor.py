@@ -35,7 +35,10 @@ from verity.ir_v03_body import (
     body_module_v03_to_data,
     validate_body_module,
 )
-from verity.verification.ownership_proof import seal_ownership_trace
+from verity.verification.ownership_proof import (
+    ownership_trace_moved_symbols,
+    seal_ownership_trace,
+)
 
 
 class UnsupportedOwnershipIR(ValueError):
@@ -139,7 +142,10 @@ def _local_owner_symbols(statements: tuple[Any, ...]) -> list[int]:
 
 
 def _scoped_events(
-    statements: tuple[Any, ...], *, pattern_binders: tuple[Any, ...] = ()
+    statements: tuple[Any, ...],
+    *,
+    pattern_binders: tuple[Any, ...] = (),
+    has_move_anywhere: bool = False,
 ) -> dict[str, Any]:
     locals_found = set(_local_owner_symbols(statements))
     binder_symbols = []
@@ -152,7 +158,10 @@ def _scoped_events(
         {"kind": "declare", "symbol": symbol}
         for symbol in sorted(set(binder_symbols))
     )
-    body.extend(_structured_events(statements))
+    body.extend(_structured_events(
+        statements, allow_branch_moves=False,
+        has_move_anywhere=has_move_anywhere,
+    ))
     return {
         "kind": "scope",
         "locals": sorted(locals_found),
@@ -161,17 +170,16 @@ def _scoped_events(
 
 
 def _structured_events(
-    statements: tuple[Any, ...], *, nested: bool = False
+    statements: tuple[Any, ...],
+    *,
+    prefix_events: tuple[dict[str, Any], ...] = (),
+    allow_branch_moves: bool = False,
+    has_move_anywhere: bool = False,
 ) -> list[dict[str, Any]]:
-    del nested  # Scopes are represented explicitly by _scoped_events.
     events: list[dict[str, Any]] = []
-    seen_move = False
-    for statement in statements:
-        is_control_flow = isinstance(statement, (IRV03If, IRV03While, IRV03Match))
-        if is_control_flow and (seen_move or _contains_move((statement,))):
-            raise UnsupportedOwnershipIR(
-                "control-flow moves require path-sensitive ownership-phi extraction"
-            )
+    index = 0
+    while index < len(statements):
+        statement = statements[index]
         if isinstance(statement, IRV03Binding):
             symbol = _sid(statement.symbol_id)
             if isinstance(statement.value, IRV03Borrow):
@@ -197,14 +205,55 @@ def _structured_events(
             _expression_events(statement.value, events)
             events.append({"kind": "return"})
         elif isinstance(statement, IRV03If):
+            if not allow_branch_moves and has_move_anywhere:
+                raise UnsupportedOwnershipIR(
+                    "nested branch moves require full lexical-state induction"
+                )
             _expression_events(statement.condition, events)
+            then_scope = _scoped_events(
+                statement.then_body, has_move_anywhere=has_move_anywhere
+            )
+            else_scope = _scoped_events(
+                statement.else_body, has_move_anywhere=has_move_anywhere
+            )
+            current_prefix = [*prefix_events, *events]
+            then_moved = list(ownership_trace_moved_symbols(
+                [*current_prefix, then_scope]
+            ))
+            else_moved = list(ownership_trace_moved_symbols(
+                [*current_prefix, else_scope]
+            ))
+            merged_moved = sorted(set(then_moved) | set(else_moved))
+            phi = (
+                statements[index + 1]
+                if index + 1 < len(statements)
+                and isinstance(statements[index + 1], IRV03OwnershipPhi)
+                else None
+            )
+            if phi is not None:
+                if phi.condition != statement.condition:
+                    raise ValueError("ownership phi condition does not match its branch")
+                phi_then = sorted(_sid(item) for item in phi.then_moved)
+                phi_else = sorted(_sid(item) for item in phi.else_moved)
+                phi_merged = sorted(_sid(item) for item in phi.merged_moved)
+                if (
+                    phi_then != then_moved
+                    or phi_else != else_moved
+                    or phi_merged != merged_moved
+                ):
+                    raise ValueError("ownership phi does not match independently reconstructed branch states")
+                index += 1
+            elif then_moved != else_moved:
+                raise UnsupportedOwnershipIR(
+                    "branch-dependent moves require an IR ownership-phi record"
+                )
             events.append({
                 "kind": "branch",
-                "then": [_scoped_events(statement.then_body)],
-                "else": [_scoped_events(statement.else_body)],
-                "then_moved": [],
-                "else_moved": [],
-                "merged_moved": [],
+                "then": [then_scope],
+                "else": [else_scope],
+                "then_moved": then_moved,
+                "else_moved": else_moved,
+                "merged_moved": merged_moved,
             })
         elif isinstance(statement, IRV03While):
             _expression_events(statement.condition, events)
@@ -212,7 +261,9 @@ def _structured_events(
                 _expression_events(invariant, events)
             events.append({
                 "kind": "loop",
-                "body": [_scoped_events(statement.body)],
+                "body": [_scoped_events(
+                    statement.body, has_move_anywhere=has_move_anywhere
+                )],
             })
         elif isinstance(statement, IRV03Match):
             _expression_events(statement.subject, events)
@@ -221,16 +272,18 @@ def _structured_events(
                 cases.append(_scoped_events(
                     case.body,
                     pattern_binders=tuple(getattr(case.pattern, "binders", ())),
+                    has_move_anywhere=has_move_anywhere,
                 ))
             events.append({"kind": "match", "cases": cases})
         elif isinstance(statement, IRV03OwnershipPhi):
-            raise UnsupportedOwnershipIR("ownership phi requires path-sensitive move extraction")
+            raise UnsupportedOwnershipIR(
+                "ownership phi is not attached to the immediately preceding branch"
+            )
         else:
             raise UnsupportedOwnershipIR(
                 f"unsupported ownership statement: {type(statement).__name__}"
             )
-        if _contains_move((statement,)):
-            seen_move = True
+        index += 1
     return events
 
 
@@ -254,7 +307,13 @@ def extract_function_ownership_trace(
     events: list[dict[str, Any]] = []
     for parameter in body.parameter_symbols:
         events.append({"kind": "declare", "symbol": _sid(parameter)})
-    events.extend(_structured_events(body.body))
+    has_move_anywhere = _contains_move(body.body)
+    events.extend(_structured_events(
+        body.body,
+        prefix_events=tuple(events),
+        allow_branch_moves=True,
+        has_move_anywhere=has_move_anywhere,
+    ))
     return events
 
 
