@@ -279,8 +279,9 @@ readiness or a formal soundness proof.
   go-to-definition, references, and editor integrations.
 - Formatter, debugger, package manager, standard library, and stable release
   process.
-- Independent proof checking and translation validation between Verity IR and
-  generated Python.
+- General independent proof checking beyond the restricted exact-rational
+  Farkas/linear-VC profiles, and complete translation validation between
+  Verity IR and generated Python.
 
 ## Important command semantics
 
