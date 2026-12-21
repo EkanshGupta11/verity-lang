@@ -136,3 +136,66 @@ def check_sealed_farkas_certificate(record: Any) -> bool:
         raise ValueError("Farkas certificate digest mismatch")
     return True
 
+def _json_object_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _json_depth(value: Any, current: int = 0) -> int:
+    if isinstance(value, dict):
+        return max(
+            [current, *(_json_depth(key, current + 1) for key in value),
+             *(_json_depth(item, current + 1) for item in value.values())]
+        )
+    if isinstance(value, list):
+        return max([current, *(_json_depth(item, current + 1) for item in value)])
+    return current
+
+
+def check_farkas_certificate_json(
+    raw: str | bytes, *, max_bytes: int = 262_144, max_depth: int = 32
+) -> bool:
+    """Strictly parse and check a standalone Farkas certificate from JSON."""
+    import json
+
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+    if type(max_depth) is not int or max_depth <= 0:
+        raise ValueError("max_depth must be a positive integer")
+    if isinstance(raw, bytes):
+        if len(raw) > max_bytes:
+            raise OverflowError("certificate JSON exceeds byte limit")
+        try:
+            source = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("certificate JSON must be UTF-8") from exc
+    elif isinstance(raw, str):
+        try:
+            encoded = raw.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("certificate JSON must be UTF-8") from exc
+        if len(encoded) > max_bytes:
+            raise OverflowError("certificate JSON exceeds byte limit")
+        source = raw
+    else:
+        raise ValueError("certificate JSON must be text or bytes")
+    try:
+        certificate = json.loads(
+            source,
+            object_pairs_hook=_json_object_without_duplicates,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"non-standard JSON constant: {value}")
+            ),
+        )
+        if _json_depth(certificate) > max_depth:
+            raise OverflowError("certificate JSON exceeds nesting limit")
+    except RecursionError as exc:
+        raise OverflowError("certificate JSON exceeds nesting limit") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid certificate JSON: {exc}") from exc
+    return check_farkas_certificate(certificate)
+
