@@ -16,6 +16,7 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
+    IRV03Call,
     IRV03If,
     IRV03Literal,
     IRV03Return,
@@ -155,11 +156,120 @@ def _substitute_expression(
             _substitute_expression(expression.right, substitutions),
             expression.span,
         )
+    if isinstance(expression, IRV03Call):
+        return IRV03Call(
+            expression.function_id,
+            expression.type_arguments,
+            tuple(_substitute_expression(item, substitutions) for item in expression.arguments),
+            expression.result_type,
+            expression.effects,
+            expression.span,
+        )
     if isinstance(expression, IRV03Literal):
         return expression
     raise UnsupportedIRLinearVC(
         f"unsupported expression in straight-line reconstruction: {type(expression).__name__}"
     )
+
+
+def _expand_pure_calls(
+    expression: Any,
+    module: IRV03BodyModule,
+    *,
+    active: tuple[int, ...] = (),
+) -> Any:
+    """Inline acyclic pure calls with one result-determining postcondition.
+
+    The callee body is inlined rather than trusting its contract as an axiom.
+    The callee's own contract is independently checked as a separate function
+    obligation by the evidence reader.
+    """
+    if isinstance(expression, IRV03Call):
+        function_id = expression.function_id.value
+        if function_id in active:
+            raise UnsupportedIRLinearVC("recursive calls are outside the linear call-inlining profile")
+        headers = [
+            item for item in module.declarations.functions
+            if item.function_id == expression.function_id
+        ]
+        bodies = [
+            item for item in module.bodies
+            if item.function_id == expression.function_id
+        ]
+        if len(headers) != 1 or len(bodies) != 1:
+            raise UnsupportedIRLinearVC("pure call must resolve to one typed-IR function")
+        header, body = headers[0], bodies[0]
+        if (
+            header.type_parameters
+            or header.effects
+            or expression.effects
+            or len(expression.arguments) != len(header.parameter_types)
+            or not all(_is_int_type(item) for item in (*header.parameter_types, header.result_type))
+            or not all(_is_int_type(item) for item in expression.arguments and [getattr(item, "type", getattr(item, "result_type", None)) for item in expression.arguments])
+        ):
+            raise UnsupportedIRLinearVC("call is outside the monomorphic pure Int profile")
+        if body.requires or body.result_symbol is None or len(body.ensures) != 1:
+            raise UnsupportedIRLinearVC(
+                "pure call requires one result-determining postcondition and no preconditions"
+            )
+        guarantee = body.ensures[0]
+        if not (
+            isinstance(guarantee, IRV03Compare)
+            and guarantee.operator == "=="
+            and (
+                isinstance(guarantee.left, IRV03Variable)
+                and guarantee.left.symbol_id == body.result_symbol
+                or isinstance(guarantee.right, IRV03Variable)
+                and guarantee.right.symbol_id == body.result_symbol
+            )
+        ):
+            raise UnsupportedIRLinearVC("pure call postcondition must determine its result by equality")
+        if len(body.body) != 1 or not isinstance(body.body[0], IRV03Return):
+            raise UnsupportedIRLinearVC("pure call callee must have one straight-line return")
+        substitutions = {
+            symbol.value: argument
+            for symbol, argument in zip(body.parameter_symbols, expression.arguments)
+        }
+        returned = _substitute_expression(body.body[0].value, substitutions)
+        return _expand_pure_calls(returned, module, active=(*active, function_id))
+    if isinstance(expression, IRV03Unary):
+        return IRV03Unary(
+            expression.operator,
+            _expand_pure_calls(expression.operand, module, active=active),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Binary):
+        return IRV03Binary(
+            expression.operator,
+            _expand_pure_calls(expression.left, module, active=active),
+            _expand_pure_calls(expression.right, module, active=active),
+            expression.result_type,
+            expression.span,
+        )
+    if isinstance(expression, IRV03Compare):
+        return IRV03Compare(
+            expression.operator,
+            _expand_pure_calls(expression.left, module, active=active),
+            _expand_pure_calls(expression.right, module, active=active),
+            expression.span,
+        )
+    return expression
+
+
+def _expand_statement_calls(statement: Any, module: IRV03BodyModule) -> Any:
+    if isinstance(statement, IRV03Assert):
+        return IRV03Assert(
+            _expand_pure_calls(statement.condition, module), statement.span
+        )
+    if isinstance(statement, IRV03If):
+        return IRV03If(
+            _expand_pure_calls(statement.condition, module),
+            tuple(_expand_statement_calls(item, module) for item in statement.then_body),
+            tuple(_expand_statement_calls(item, module) for item in statement.else_body),
+            statement.span,
+        )
+    return statement
 
 
 def _comparison_conjuncts(expression: Any) -> tuple[Any, ...]:
@@ -337,6 +447,7 @@ def reconstruct_linear_obligations_from_ir(
         for conjunct in _comparison_conjuncts(requirement):
             if result_symbol in _expression_symbols(conjunct):
                 raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
+            conjunct = _expand_pure_calls(conjunct, module)
             initial_assumptions.append(_comparison(
                 conjunct, parameter_symbols,
                 result_symbol=result_symbol,
@@ -350,16 +461,19 @@ def reconstruct_linear_obligations_from_ir(
         if isinstance(statement, IRV03Binding):
             if not _is_int_type(statement.type):
                 raise UnsupportedIRLinearVC("only Int local bindings are supported")
-            value = _substitute_expression(statement.value, substitutions)
+            value = _expand_pure_calls(statement.value, module)
+            value = _substitute_expression(value, substitutions)
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, IRV03Assign):
             if statement.symbol_id.value not in substitutions:
                 raise UnsupportedIRLinearVC("assignment target must be a previously bound local")
-            value = _substitute_expression(statement.value, substitutions)
+            value = _expand_pure_calls(statement.value, module)
+            value = _substitute_expression(value, substitutions)
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, (IRV03Assert, IRV03If)):
+            expanded_statement = _expand_statement_calls(statement, module)
             paths = _branch_assertion_paths(
-                (statement,),
+                (expanded_statement,),
                 paths,
                 substitutions=substitutions,
                 parameter_symbols=parameter_symbols,
@@ -370,7 +484,8 @@ def reconstruct_linear_obligations_from_ir(
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
-            return_value = _substitute_expression(statement.value, substitutions)
+            return_value = _expand_pure_calls(statement.value, module)
+            return_value = _substitute_expression(return_value, substitutions)
         else:
             raise UnsupportedIRLinearVC(
                 f"control flow is outside the straight-line linear VC profile: {type(statement).__name__}"
@@ -391,6 +506,7 @@ def reconstruct_linear_obligations_from_ir(
     for path in paths:
         for ensure in body.ensures:
             for conjunct in _comparison_conjuncts(ensure):
+                conjunct = _expand_pure_calls(conjunct, module)
                 obligations.append((
                     "function_contract",
                     seal_linear_vc(
