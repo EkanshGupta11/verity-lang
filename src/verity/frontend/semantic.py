@@ -105,6 +105,21 @@ _BUILTIN_TYPE_ARITIES = {
 }
 _BUILTIN_TYPE_NAMES = frozenset({"Int", "Bool", "String", *_BUILTIN_TYPE_ARITIES})
 
+def _security_wrapper_inner(value: str, wrapper: str) -> str:
+    prefix = f"{wrapper}["
+    if not value.startswith(prefix) or not value.endswith("]"):
+        return ""
+    body = value[len(prefix):-1]
+    depth = 0
+    for index, character in enumerate(body):
+        if character == "[":
+            depth += 1
+        elif character == "]":
+            depth -= 1
+        elif character == "," and depth == 0:
+            return body[:index].strip()
+    return body.strip()
+
 
 class _Analyzer:
     def __init__(self) -> None:
@@ -347,7 +362,7 @@ class _Analyzer:
                     expression.arguments[0].span,
                 ))
                 return True, None
-            inner = actual[len(prefix):-1].split(",", 1)[0].strip()
+            inner = _security_wrapper_inner(actual, "Secret")
             return True, inner
 
         if expression.name == "open_resource":
