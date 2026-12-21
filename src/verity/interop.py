@@ -10,7 +10,7 @@ import importlib.metadata
 import inspect
 import re
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Mapping
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
