@@ -252,3 +252,49 @@ def test_extractor_reconstructs_and_checks_branch_ownership_phi():
     assert trace[1]["else_moved"] == []
     assert trace[1]["merged_moved"] == [10]
     assert check_ownership_trace(trace)
+
+
+
+def test_extractor_reconstructs_nested_branch_moves_with_nested_phi_records():
+    outer_condition = IRV03Literal(True, BOOL, SPAN)
+    inner_condition = IRV03Literal(False, BOOL, SPAN)
+    nested = IRV03If(
+        inner_condition,
+        (IRV03Binding(
+            SymbolId(11), INT, False,
+            IRV03Move(SymbolId(10), INT, SPAN), SPAN,
+        ),),
+        (),
+        SPAN,
+    )
+    module = _module((
+        IRV03If(
+            outer_condition,
+            (
+                nested,
+                IRV03OwnershipPhi(
+                    inner_condition,
+                    (SymbolId(10),),
+                    (),
+                    (SymbolId(10),),
+                    SPAN,
+                ),
+            ),
+            (),
+            SPAN,
+        ),
+        IRV03OwnershipPhi(
+            outer_condition,
+            (SymbolId(10),),
+            (),
+            (SymbolId(10),),
+            SPAN,
+        ),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert trace[1]["then_moved"] == [10]
+    assert trace[1]["then"][0]["body"][0]["then_moved"] == [10]
+    assert check_ownership_trace(trace)
