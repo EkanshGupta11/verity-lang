@@ -17,7 +17,7 @@ from verity.ir_v03_body import (
     IRV03Return,
     IRV03Variable,
 )
-from verity.types import BOOL, INT
+from verity.types import INT
 from verity.verification.translation_validation import validate_generated_python_v03
 
 SPAN = SourceSpan(1, 1, 1, 2, 0, 1)
