@@ -297,7 +297,7 @@ def test_capabilities_command_emits_stable_machine_readable_profile(
     assert payload["verification"]["python_translation_validation"] == "limited_single_return_profile"
     assert payload["verification"]["m4_security_engine"] == "not_implemented"
     assert payload["commands"]["analyze"] == "implemented"
-    assert payload["commands"]["validate-python"] == "implemented_limited_single_return_profile"
+    assert payload["commands"]["validate-python"] == "implemented_limited_straight_line_profile"
     assert payload["commands"]["project"] == "not_implemented"
 
 
@@ -316,5 +316,7 @@ def test_validate_python_command_reports_supported_translation_profile(
 
     assert main() == 0
     payload = json.loads(capsys.readouterr().out)
+    assert payload["schema_version"] == "1.0"
+    assert payload["tool"] == "verity validate-python"
     assert payload["status"] == "CHECKED"
     assert payload["checked_functions"] == ["identity"]
