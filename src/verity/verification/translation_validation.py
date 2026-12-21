@@ -12,6 +12,9 @@ from typing import Any
 
 from verity.ir_v03_body import (
     IRV03Binary,
+    IRV03Assign,
+    IRV03Assert,
+    IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
     IRV03Literal,
@@ -80,23 +83,57 @@ def _expression_source(expression: Any, names: dict[object, str]) -> str:
 def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
     if header.effects or body.requires or body.ensures:
         raise _UnsupportedTranslation("contracts and effects are outside this translation profile")
-    if len(body.body) != 1 or not isinstance(body.body[0], IRV03Return):
-        raise _UnsupportedTranslation("only a single-return function body is supported")
+    if not body.body or not isinstance(body.body[-1], IRV03Return):
+        raise _UnsupportedTranslation("function must end with one return")
+    if any(
+        not isinstance(item, (IRV03Binding, IRV03Assign, IRV03Assert, IRV03Return))
+        for item in body.body
+    ):
+        raise _UnsupportedTranslation(
+            "only straight-line bindings, assignments, assertions, and return are supported"
+        )
+    if sum(isinstance(item, IRV03Return) for item in body.body) != 1:
+        raise _UnsupportedTranslation("exactly one terminal return is required")
     name = _function_name(header.name)
     symbols = {
         symbol: f"__verity_symbol_{symbol.value}"
         for symbol in body.parameter_symbols
     }
+    for statement in body.body:
+        if isinstance(statement, IRV03Binding):
+            symbols[statement.symbol_id] = f"__verity_symbol_{statement.symbol_id.value}"
     args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
-    assignments = [
-        f"    {symbols[symbol]} = _VerityCell({argument})"
+    lines = [
+        f"{symbols[symbol]} = _VerityCell({argument})"
         for symbol, argument in zip(body.parameter_symbols, args)
     ]
-    value = _expression_source(body.body[0].value, symbols)
+    for statement in body.body:
+        if isinstance(statement, IRV03Binding):
+            lines.append(
+                f"{symbols[statement.symbol_id]} = "
+                f"_VerityCell({_expression_source(statement.value, symbols)})"
+            )
+        elif isinstance(statement, IRV03Assign):
+            try:
+                target = symbols[statement.symbol_id]
+            except KeyError as exc:
+                raise _UnsupportedTranslation("assignment target is unbound") from exc
+            lines.append(
+                f"{target}.set({_expression_source(statement.value, symbols)})"
+            )
+        elif isinstance(statement, IRV03Assert):
+            lines.append(
+                "if not ("
+                + _expression_source(statement.condition, symbols)
+                + "): raise AssertionError('Verity assertion failed')"
+            )
+        else:
+            lines.append(
+                f"return {_expression_source(statement.value, symbols)}"
+            )
     source = (
         f"def {name}({', '.join(args)}):\n"
-        + ("\n".join(assignments) + "\n" if assignments else "")
-        + f"    return {value}\n"
+        + "".join(f"    {line}\n" for line in lines)
     )
     return ast.parse(source).body[0]
 
@@ -126,6 +163,10 @@ def _validate_cell_get(module: ast.Module) -> bool:
         (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "__init__"),
         None,
     )
+    setter = next(
+        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "set"),
+        None,
+    )
     expected_init = ast.parse(
         "def __init__(self, value):\n"
         "    self.value = value\n"
@@ -133,8 +174,17 @@ def _validate_cell_get(module: ast.Module) -> bool:
         "    self.shared = 0\n"
         "    self.mutable = False\n"
     ).body[0]
+    expected_set = ast.parse(
+        "def set(self, value):\n"
+        "    if self.shared or self.mutable:\n"
+        "        raise RuntimeError('assignment while borrowed')\n"
+        "    self.value = value\n"
+        "    self.live = True\n"
+    ).body[0]
     return (
         initializer is not None
+        and setter is not None
+        and ast.dump(setter, include_attributes=False) == ast.dump(expected_set, include_attributes=False)
         and ast.dump(getter, include_attributes=False) == ast.dump(expected_get, include_attributes=False)
         and ast.dump(initializer, include_attributes=False) == ast.dump(expected_init, include_attributes=False)
     )
@@ -250,5 +300,5 @@ def validate_generated_python_v03(
         )
     return TranslationValidationResult(
         "CHECKED", checked_functions=tuple(sorted(expected)),
-        reason="all functions match the independently validated single-return Python profile",
+        reason="all functions match the independently validated straight-line Python profile",
     )
