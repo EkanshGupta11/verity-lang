@@ -24,7 +24,7 @@ from verity.verification.smt import (
     verify_body_module_v03,
     verify_module,
 )
-from verity.verification.translation_validation import validate_generated_python_v03
+from verity.verification.translation_validation import validate_generated_python_v03\nfrom verity.security import SecurityIRError, analyze_security_ir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -210,7 +210,7 @@ def main() -> int:
                 "independent_proof_checker": "ir_bound_linear_straight_line_with_assertion_branches",
                 "ownership_trace_checker": "scoped_branches_loops_matches_and_nested_branch_phi",
                 "python_translation_validation": "straight_line_bindings_assignments_assertions",
-                "m4_security_engine": "not_implemented",
+                "m4_security_engine": "security_ir_v1_restricted_profile",
             },
             "commands": {
                 "check": "implemented",
@@ -218,7 +218,7 @@ def main() -> int:
                 "ir": "implemented",
                 "compile": "implemented",
                 "verify": "implemented_limited_profile",
-                "validate-python": "implemented_limited_straight_line_profile",
+                "validate-python": "implemented_limited_straight_line_profile",\n                "security-audit": "implemented_security_ir_v1_restricted_profile",
                 "format": "not_implemented",
                 "test": "not_implemented",
                 "project": "not_implemented",
@@ -242,7 +242,7 @@ def main() -> int:
             print(f"Verity {__version__}")
             print("Hosted Python: implemented prototype (UNVERIFIED)")
             print("Verification: limited Int/Bool profile; unsupported constructs are UNKNOWN")
-            print("Native, freestanding, LSP, project manifest, and M4: not implemented")
+            print("Security IR v1 audit: implemented restricted profile; source lowering remains pending")\n            print("Native, freestanding, LSP, and project manifest: not implemented")
         return 0
     if args.command in {"check", "analyze", "ir", "compile", "verify", "validate-python"}:
         try:
