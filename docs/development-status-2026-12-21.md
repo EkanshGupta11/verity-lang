@@ -1,14 +1,17 @@
 # Development Status Snapshot — 2026-12-21
 
-> **Update:** This snapshot predates the latest M3 commits. Current main now
-> includes modular pure-call WP composition (including concrete generic
-> specializations), finite non-recursive ADT/Option/Result matching, ownership
-> dataflow reporting, and `verity verify --evidence` with hash validation and a
-> narrow independent Boolean-constant checker. It does **not** complete M3:
-> effectful-call semantics, recursive ADTs, generic-to-generic specialization,
-> calls in contracts/loop conditions, and general arithmetic proof certificates
-> remain unsupported. Consult `docs/implementation-status.md` for the current
-> implemented/unsupported boundary.
+> **Update:** Current main includes modular contract composition for verified
+> callees in executable expressions, concrete and transitive generic
+> specialization, finite ADT/Option/Result matching, directly recursive ADT
+> fields, scalar effectful-call contracts under strict by-value restrictions,
+> calls in loop guards, ownership dataflow validation, and a hash-bound
+> `verity verify --evidence` envelope with a narrow independent checker.
+> CI currently passes 497 tests on Python 3.11, 3.12, and 3.13. M3 is still
+> **in progress**: calls in function contracts and loop invariants, mutually
+> recursive ADT groups, recursive function induction, a general independent
+> arithmetic proof checker, SMT ownership-state theorems, and IR-to-backend
+> translation validation remain incomplete. See `docs/implementation-status.md`
+> for the authoritative implemented/unsupported boundary.
 
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
