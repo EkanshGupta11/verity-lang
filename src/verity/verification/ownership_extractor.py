@@ -10,7 +10,30 @@ import hashlib
 import json
 from typing import Any
 
-from verity.ir_v03_body import (\n    IRV03Assert,\n    IRV03Assign,\n    IRV03Binary,\n    IRV03Binding,\n    IRV03BodyModule,\n    IRV03Borrow,\n    IRV03Call,\n    IRV03Compare,\n    IRV03Constructor,\n    IRV03FunctionBody,\n    IRV03If,\n    IRV03Literal,\n    IRV03Match,\n    IRV03Move,\n    IRV03RefinementCheck,\n    IRV03Release,\n    IRV03Return,\n    IRV03Unary,\n    IRV03Variable,\n    IRV03While,\n    body_module_v03_to_data,\n    validate_body_module,\n)
+from verity.ir_v03_body import (
+    IRV03Assert,
+    IRV03Assign,
+    IRV03Binary,
+    IRV03Binding,
+    IRV03BodyModule,
+    IRV03Borrow,
+    IRV03Call,
+    IRV03Compare,
+    IRV03Constructor,
+    IRV03FunctionBody,
+    IRV03If,
+    IRV03Literal,
+    IRV03Match,
+    IRV03Move,
+    IRV03RefinementCheck,
+    IRV03Release,
+    IRV03Return,
+    IRV03Unary,
+    IRV03Variable,
+    IRV03While,
+    body_module_v03_to_data,
+    validate_body_module,
+)
 from verity.verification.ownership_proof import seal_ownership_trace
 
 
