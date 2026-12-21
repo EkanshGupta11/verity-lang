@@ -138,7 +138,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
         instructions, successors = blocks[bid]
         for n, inst in enumerate(instructions):
             op, iid = inst.get("op"), str(inst.get("id", f"{bid}:{n}"))
-            if op not in OPS:
+            if not isinstance(op, str) or op not in OPS:
                 unsupported.append(f"{bid}/{iid}: unsupported operation {op!r}")
                 continue
             target, inputs = inst.get("target"), inst.get("inputs", [])
@@ -190,7 +190,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                                                      v.validated | {validator}, v.sanitized)
                 elif op == "sanitize":
                     sanitizer, context = inst.get("sanitizer"), inst.get("context")
-                    if SANITIZERS.get(sanitizer) != context:
+                    if not isinstance(sanitizer, str) or SANITIZERS.get(sanitizer) != context:
                         emit("SEC-SANITIZER-CONTEXT", bid, iid,
                              "unknown sanitizer or invalid sink context", target,
                              {"sanitizer": sanitizer, "context": context})
@@ -201,7 +201,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                 elif op == "declassify":
                     category, reason = inst.get("category"), inst.get("reason")
                     approved = data.get("declassifications", [])
-                    if not isinstance(approved, list) or category not in approved or not isinstance(reason, str) or not reason:
+                    if not isinstance(category, str) or not isinstance(approved, list) or category not in approved or not isinstance(reason, str) or not reason:
                         emit("SEC-DECLASSIFICATION-DENIED", bid, iid,
                              "declassification requires policy approval and a reason", target)
                         state.values[target] = v
@@ -212,7 +212,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                     state.values[target] = v
             elif op == "sink":
                 kind = inst.get("kind")
-                if kind not in SINKS or not inputs:
+                if not isinstance(kind, str) or kind not in SINKS or not inputs:
                     unsupported.append(f"{bid}/{iid}: sink requires supported kind and inputs"); continue
                 for name, v in zip(inputs, vals):
                     if kind in {"shell", "exec"} and v.taints and "shell_argument" not in v.sanitized:
@@ -238,7 +238,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                             emit("SEC-PATH-UNBOUNDED", bid, iid, "path lacks canonical containment metadata", name)
                         else:
                             action = inst.get("required_action", "read")
-                            if action not in state.capabilities.get(cap, frozenset()):
+                            if not isinstance(action, str) or action not in state.capabilities.get(cap, frozenset()):
                                 emit("SEC-PATH-CAPABILITY", bid, iid,
                                      "directory capability does not authorize the requested path action", name,
                                      {"capability": cap, "action": action})
@@ -268,7 +268,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                 else: state.capabilities[cap] = frozenset(actions)
             elif op == "authorize":
                 cap, action = inst.get("capability"), inst.get("action")
-                if not isinstance(cap, str) or action not in state.capabilities.get(cap, frozenset()):
+                if not isinstance(cap, str) or not isinstance(action, str) or action not in state.capabilities.get(cap, frozenset()):
                     emit("SEC-AUTHORIZATION-DENIED", bid, iid,
                          "capability/action is not present on every incoming path", str(cap),
                          {"action": action})
