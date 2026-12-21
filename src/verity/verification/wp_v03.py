@@ -212,6 +212,26 @@ class _CallEvent:
     ensures: tuple[IRV03Expression, ...]
 
 
+def _expression_contains_call(expression: IRV03Expression) -> bool:
+    if isinstance(expression, IRV03Call):
+        return True
+    if isinstance(expression, (IRV03Unary,)):
+        return _expression_contains_call(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return (
+            _expression_contains_call(expression.left)
+            or _expression_contains_call(expression.right)
+        )
+    if isinstance(expression, IRV03Constructor):
+        return any(_expression_contains_call(item) for item in expression.arguments)
+    if isinstance(expression, IRV03RefinementCheck):
+        return (
+            _expression_contains_call(expression.value)
+            or _expression_contains_call(expression.predicate)
+        )
+    return False
+
+
 def _prepare_expression(
     expression: IRV03Expression,
     module: IRV03BodyModule,
@@ -1040,6 +1060,10 @@ def generate_weakest_preconditions_v03(
         prepared_requires: list[IRV03Expression] = []
         requires_events: list[_CallEvent] = []
         for item in body.requires:
+            if _expression_contains_call(item):
+                raise _UnsupportedV03(
+                    "calls inside function requires clauses are not yet supported"
+                )
             prepared, events = _prepare_expression(
                 item, module, verified_callees, next_symbol, extra_symbols
             )
@@ -1066,6 +1090,10 @@ def generate_weakest_preconditions_v03(
         prepared_ensures: list[IRV03Expression] = []
         ensures_events: list[_CallEvent] = []
         for item in body.ensures:
+            if _expression_contains_call(item):
+                raise _UnsupportedV03(
+                    "calls inside function ensures clauses are not yet supported"
+                )
             prepared, events = _prepare_expression(
                 item, module, verified_callees, next_symbol, extra_symbols
             )
