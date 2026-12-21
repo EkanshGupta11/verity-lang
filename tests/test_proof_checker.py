@@ -547,3 +547,22 @@ def test_linear_expression_bounds_intermediate_fraction_growth() -> None:
     with pytest.raises(OverflowError, match="scaled linear coefficient"):
         linear_vc_constraints(vc)
 
+
+def test_comparison_normalization_bounds_fraction_growth() -> None:
+    from verity.verification.proof_checker import linear_vc_constraints, seal_linear_vc
+
+    huge = 1 << 4095
+    left = {
+        "kind": "scale",
+        "factor": huge,
+        "value": {"kind": "var", "name": "x"},
+    }
+    right = {
+        "kind": "scale",
+        "factor": -huge,
+        "value": {"kind": "var", "name": "x"},
+    }
+    vc = seal_linear_vc(["x"], [], {"op": "le", "left": left, "right": right})
+    with pytest.raises(OverflowError, match="comparison coefficient"):
+        linear_vc_constraints(vc)
+
