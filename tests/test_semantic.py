@@ -1453,3 +1453,15 @@ fn lifecycle() -> Capability[FilesystemPath]:
 """
     )
     assert resource.ok, resource.diagnostics
+
+
+def test_declassification_preserves_nested_generic_payload_type():
+    result = _analyze(
+        """module security_intrinsics
+
+fn release(value: Secret[Option[String], PersonalData]) -> Option[String]:
+    let released = declassify(value, "PersonalData", "approved aggregate")
+    return released
+"""
+    )
+    assert result.ok, result.diagnostics
