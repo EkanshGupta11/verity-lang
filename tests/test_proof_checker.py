@@ -169,3 +169,72 @@ def test_independent_checker_requires_text_or_bytes_json_input() -> None:
     with pytest.raises(TypeError, match="text or bytes"):
         check_farkas_certificate_json(123)  # type: ignore[arg-type]
 \n
+
+def _linear_obligation() -> dict[str, object]:
+    return {
+        "schema": "verity-linear-obligation",
+        "schema_version": 1,
+        "condition_sha256": "a" * 64,
+        "variables": ["x"],
+        "constraints": [
+            {"coefficients": {"x": [1, 1]}, "bound": [0, 1]},
+            {"coefficients": {"x": [-1, 1]}, "bound": [-1, 1]},
+        ],
+    }
+
+
+def test_bound_farkas_proof_checks_obligation_and_condition_binding() -> None:
+    from verity.verification.proof_checker import (
+        check_bound_farkas_obligation,
+        seal_farkas_obligation,
+    )
+
+    record = seal_farkas_obligation(_linear_obligation(), _contradiction_certificate())
+    assert check_bound_farkas_obligation(
+        record, expected_condition_sha256="a" * 64
+    ) is True
+
+
+def test_bound_farkas_proof_rejects_wrong_condition_digest() -> None:
+    from verity.verification.proof_checker import (
+        check_bound_farkas_obligation,
+        seal_farkas_obligation,
+    )
+
+    record = seal_farkas_obligation(_linear_obligation(), _contradiction_certificate())
+    with pytest.raises(ValueError, match="different condition"):
+        check_bound_farkas_obligation(record, expected_condition_sha256="b" * 64)
+
+
+def test_bound_farkas_proof_rejects_detached_certificate_constraints() -> None:
+    from verity.verification.proof_checker import (
+        check_bound_farkas_obligation,
+        seal_farkas_obligation,
+    )
+
+    record = seal_farkas_obligation(_linear_obligation(), _contradiction_certificate())
+    record["certificate"]["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="certificate digest mismatch"):
+        check_bound_farkas_obligation(record, expected_condition_sha256="a" * 64)
+
+
+def test_bound_farkas_proof_rejects_modified_obligation() -> None:
+    from verity.verification.proof_checker import (
+        check_bound_farkas_obligation,
+        seal_farkas_obligation,
+    )
+
+    record = seal_farkas_obligation(_linear_obligation(), _contradiction_certificate())
+    record["obligation"]["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="obligation digest mismatch"):
+        check_bound_farkas_obligation(record, expected_condition_sha256="a" * 64)
+
+
+def test_bound_farkas_proof_rejects_certificate_not_matching_obligation() -> None:
+    from verity.verification.proof_checker import seal_farkas_obligation
+
+    certificate = _contradiction_certificate()
+    certificate["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="do not match obligation"):
+        seal_farkas_obligation(_linear_obligation(), certificate)
+
