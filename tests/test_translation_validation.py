@@ -223,3 +223,22 @@ def test_translation_validator_rejects_tampered_conditional_branch():
 
     assert result.status == "REJECTED"
     assert "does not match" in (result.reason or "")
+
+
+
+def test_translation_validator_accepts_verifier_only_contracts():
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+
+    source = (
+        "module translation_contracts\n\n"
+        "fn identity(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    return value\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    generated = generate_python_v03(module)
+    result = validate_generated_python_v03(module, generated.code)
+
+    assert result.status == "CHECKED", result.reason
