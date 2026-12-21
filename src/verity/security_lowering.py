@@ -33,7 +33,8 @@ from verity.frontend.ast import (
     WhileStatement,
     module_from_ast,
 )
-from verity.security import SecurityReport, analyze_security_ir
+from verity.frontend.semantic import analyze_ast
+from verity.security import Finding, SecurityReport, analyze_security_ir
 
 
 SINKS = {
@@ -435,10 +436,35 @@ def analyze_source_security(
 ) -> SecurityReport:
     """Analyze source functions using conservative built-in security lowering."""
     module: ModuleUnit = module_from_ast(root)  # type: ignore[arg-type]
-    policy = policy or {}
+    if policy is None:
+        policy = {}
+    if not isinstance(policy, dict):
+        raise ValueError("security policy must be a JSON object")
+    allowed_policy_roots = {
+        "trusted_sources", "trusted_validators", "parameterized_apis",
+        "declassifications", "capability_grants",
+    }
+    unknown_roots = set(policy) - allowed_policy_roots
+    if unknown_roots:
+        raise ValueError("unknown security policy root(s): " + ", ".join(sorted(unknown_roots)))
+    semantic = analyze_ast(root)  # type: ignore[arg-type]
+    semantic_findings: list[Finding] = []
+    semantic_unsupported: list[str] = []
+    for diagnostic in semantic.diagnostics:
+        if diagnostic.code in {"V1070", "V1071", "V1072", "V1073", "V1074", "V1075", "V1076", "V1077", "V1078"}:
+            semantic_findings.append(Finding(
+                "SEC-TYPE-BOUNDARY", "error", "FAILED", diagnostic.message,
+                "source", f"{diagnostic.span.start_line}:{diagnostic.span.start_column}",
+                details={"semantic_code": diagnostic.code},
+            ))
+        else:
+            semantic_unsupported.append(
+                f"source type checking failed at {diagnostic.span.start_line}:"
+                f"{diagnostic.span.start_column}: {diagnostic.code}: {diagnostic.message}"
+            )
     reports: list[SecurityReport] = []
     lowered_irs: list[dict[str, Any]] = []
-    unsupported: list[str] = []
+    unsupported: list[str] = list(semantic_unsupported)
     if module.imports:
         unsupported.extend("imports require interprocedural module summaries" for _ in module.imports)
     if not module.declarations:
@@ -450,7 +476,9 @@ def analyze_source_security(
         report = analyze_security_ir(ir)
         reports.append(report)
         unsupported.extend(lowering_unsupported)
-    findings = tuple(item for report in reports for item in report.findings)
+    findings = tuple(semantic_findings) + tuple(
+        item for report in reports for item in report.findings
+    )
     blocks = tuple(sorted({item for report in reports for item in report.analyzed_blocks}))
     unsupported.extend(item for report in reports for item in report.unsupported)
     status = "UNKNOWN" if unsupported else ("FAILED" if findings else "ANALYZED")
