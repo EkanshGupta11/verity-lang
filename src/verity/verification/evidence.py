@@ -489,7 +489,7 @@ def validate_evidence_envelope(
                 else:
                     linear_proof_checked = True
                     if (
-                        obligation.get("kind") == "function_contract"
+                        obligation.get("kind") in {"assertion", "function_contract"}
                         and value["module"]["ir"].get("schema_version") == "0.3-body"
                     ):
                         if function_expected_linear_obligations is None:
