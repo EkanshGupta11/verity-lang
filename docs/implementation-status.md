@@ -248,10 +248,11 @@ readiness or a formal soundness proof.
 - General proof calculus beyond the restricted rational Farkas/linear-VC
   profile: nonlinear arithmetic, disjunctive/mixed Boolean reasoning, broad
   integer arithmetic, and general Z3 proof extraction are not implemented.
-  Independent reconstruction of WP conditions from bound IR is also
-  outstanding, so nontrivial function-level evidence remains `UNKNOWN`.
-  Translation validation between typed IR and generated Python is not
-  implemented.
+  Independent reconstruction of WP conditions from bound IR remains limited
+  to the documented linear profile; broader proof profiles remain `UNKNOWN`.
+  Full translation validation between typed IR and generated Python is not
+  implemented; the existing independent validator covers only its documented
+  bounded Python subset.
 - General calls inside function contracts and loop invariants remain
   unsupported: the implemented subset requires a verified callee with one
   unambiguous result-determining equality, and rejects effectful specification
