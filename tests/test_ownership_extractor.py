@@ -14,19 +14,19 @@ from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
+    IRV03ConstructorPattern,
     IRV03FunctionBody,
     IRV03If,
+    IRV03Literal,
     IRV03Match,
     IRV03MatchCase,
-    IRV03ConstructorPattern,
-    IRV03Literal,
     IRV03Move,
     IRV03OwnershipPhi,
     IRV03Return,
     IRV03Variable,
     IRV03While,
 )
-from verity.types import AppliedType, BOOL, INT, TypeConstructorInfo
+from verity.types import BOOL, INT, AppliedType, TypeConstructorInfo
 from verity.verification.ownership_extractor import (
     extract_and_seal_ownership_trace,
     extract_function_ownership_trace,
