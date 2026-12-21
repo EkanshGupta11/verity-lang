@@ -308,8 +308,11 @@ def test_validate_python_command_reports_supported_translation_profile(
     source = tmp_path / "identity.vpy"
     source.write_text(
         "module validate_translation\n\n"
-        "fn identity(value: Int) -> Int:\n"
-        "    return value\n",
+        "fn increment(value: Int) -> Int:\n"
+        "    var current: Int = value\n"
+        "    current = current + 1\n"
+        "    assert current >= 1\n"
+        "    return current\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", ["verity", "validate-python", str(source), "--format", "json"])
@@ -319,4 +322,4 @@ def test_validate_python_command_reports_supported_translation_profile(
     assert payload["schema_version"] == "1.0"
     assert payload["tool"] == "verity validate-python"
     assert payload["status"] == "CHECKED"
-    assert payload["checked_functions"] == ["identity"]
+    assert payload["checked_functions"] == ["increment"]
