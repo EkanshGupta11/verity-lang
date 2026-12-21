@@ -6,10 +6,10 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
-    IRV03Binding, IRV03BodyModule, IRV03FunctionBody, IRV03Literal,
+    IRV03Binding, IRV03BodyModule, IRV03FunctionBody, IRV03If, IRV03Literal,
     IRV03Move, IRV03Return, IRV03Variable,
 )
-from verity.types import INT
+from verity.types import BOOL, INT
 from verity.verification.ownership_extractor import (
     UnsupportedOwnershipIR,
     extract_and_seal_ownership_trace,
@@ -69,10 +69,8 @@ def test_extractor_tracks_move_and_binds_sealed_trace_to_ir():
 
 
 def test_extractor_fails_closed_for_control_flow():
-    from verity.ir_v03_body import IRV03If
-
     module = _module((
-        IRV03If(IRV03Literal(True, __import__("verity.types", fromlist=["BOOL"]).BOOL, SPAN), (), (), SPAN),
+        IRV03If(IRV03Literal(True, BOOL, SPAN), (), (), SPAN),
         IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
     ))
     with pytest.raises(UnsupportedOwnershipIR, match="scope/join"):
