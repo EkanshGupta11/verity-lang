@@ -12,7 +12,7 @@ Use the Python API or CLI:
 
     verity security-audit program.security.json
 
-Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis and declassifications. Blocks contain id, instructions, and successors. Successors may be block IDs or edges with target and condition fields. A condition edge propagates the condition's taint and secret labels as implicit-flow dependencies; the current join is conservative and can overtaint after merges. Instructions use explicit op names and optional stable ids.
+Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis, declassifications and capability_grants. Blocks contain id, instructions, and successors. Successors may be block IDs or edges with target and condition fields. A condition edge propagates the condition's taint and secret labels as implicit-flow dependencies; the current join is conservative and can overtaint after merges. Instructions use explicit op names and optional stable ids.
 
 ## Implemented areas
 
