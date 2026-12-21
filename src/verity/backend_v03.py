@@ -481,10 +481,6 @@ class _Emitter:
                 )
                 self.emit(
                     "if tuple((item.type.name, len(item.type.arguments)) "
-                    "__forbidden__):"
-                ) if False else None
-                self.emit(
-                    "if tuple((item.type.name, len(item.type.arguments)) "
                     "for item in __verity_callable.contract.parameters) "
                     f"!= {expected_parameters!r}:"
                 )
