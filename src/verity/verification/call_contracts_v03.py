@@ -23,7 +23,7 @@ from verity.ir_v03_body import (
     IRV03Unary,
     IRV03Variable,
 )
-from verity.types import PrimitiveType, TypeExpr, substitute_type
+from verity.types import AppliedType, PrimitiveType, TypeExpr, substitute_type
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +117,7 @@ def _argument_type(expression: IRV03Expression) -> TypeExpr:
     # stable structural type field.
     if type(expression).__name__ == "V03ADTField":
         field_type = getattr(expression, "type", None)
-        if isinstance(field_type, TypeExpr):
+        if isinstance(field_type, AppliedType):
             return field_type
     if isinstance(expression, (IRV03Literal, IRV03Variable)):
         return expression.type
