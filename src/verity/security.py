@@ -229,23 +229,23 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                 for name, v in zip(inputs, vals):
                     effective_taints = v.taints | state.control.taints
                     effective_secrets = v.secrets | state.control.secrets
-                    if kind in {"shell", "exec"} and effective_taints and "shell_argument" not in v.sanitized:
+                    if kind in {"shell", "exec"} and (state.control.taints or (v.taints and "shell_argument" not in v.sanitized)):
                         emit("SEC-TAINTED-COMMAND", bid, iid, "untrusted data reaches command sink", name,
                              {"origins": sorted(v.taints)})
-                    if kind == "html" and effective_taints and "html_text" not in v.sanitized:
+                    if kind == "html" and (state.control.taints or (v.taints and "html_text" not in v.sanitized)):
                         emit("SEC-TAINTED-HTML", bid, iid, "untrusted data reaches HTML sink unescaped", name)
-                    if kind == "url" and effective_taints and "url_component" not in v.sanitized:
+                    if kind == "url" and (state.control.taints or (v.taints and "url_component" not in v.sanitized)):
                         emit("SEC-TAINTED-URL", bid, iid, "untrusted data reaches URL sink unencoded", name)
                     if kind == "sql" and effective_taints:
                         apis = data.get("parameterized_apis", [])
                         api = inst.get("api")
-                        if not isinstance(apis, list) or api not in apis:
+                        if state.control.taints or not isinstance(apis, list) or api not in apis:
                             emit("SEC-SQL-INJECTION", bid, iid,
                                  "tainted SQL input requires a policy-registered parameterized API", name)
                     if kind == "path":
                         path, cap = inst.get("literal_path"), inst.get("directory_capability")
                         validator = inst.get("required_validator")
-                        if not isinstance(validator, str) or validator not in v.validated:
+                        if state.control.taints or not isinstance(validator, str) or validator not in v.validated:
                             emit("SEC-PATH-UNVALIDATED", bid, iid,
                                  "path must carry evidence from the required containment validator", name)
                         if not isinstance(path, str) or not isinstance(cap, str):
