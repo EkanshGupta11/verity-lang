@@ -16,6 +16,7 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Return,
     IRV03Variable,
+    IRV03While,
 )
 from verity.types import INT
 from verity.verification.translation_validation import validate_generated_python_v03
@@ -242,3 +243,103 @@ def test_translation_validator_accepts_verifier_only_contracts():
     result = validate_generated_python_v03(module, generated.code)
 
     assert result.status == "CHECKED", result.reason
+
+
+def test_translation_validator_checks_invariant_loop_translation():
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "count_down", (), (INT,), INT, frozenset(), SPAN
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Binding(
+                SymbolId(1), INT, True,
+                IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03While(
+                IRV03Compare(
+                    ">", IRV03Variable(SymbolId(1), INT, SPAN),
+                    IRV03Literal(0, INT, SPAN), SPAN,
+                ),
+                (
+                    IRV03Compare(
+                        ">=", IRV03Variable(SymbolId(1), INT, SPAN),
+                        IRV03Literal(0, INT, SPAN), SPAN,
+                    ),
+                ),
+                (
+                    IRV03Assign(
+                        SymbolId(1),
+                        IRV03Binary(
+                            "-", IRV03Variable(SymbolId(1), INT, SPAN),
+                            IRV03Literal(1, INT, SPAN), INT, SPAN,
+                        ),
+                        SPAN,
+                    ),
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("translation_loop", (), (), (header,)), (body,)
+    )
+    generated = generate_python_v03(module)
+    result = validate_generated_python_v03(module, generated.code)
+
+    assert result.status == "CHECKED"
+    assert result.checked_functions == ("count_down",)
+
+
+def test_translation_validator_rejects_tampered_loop_invariant_checks():
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "count_down", (), (INT,), INT, frozenset(), SPAN
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Binding(
+                SymbolId(1), INT, True,
+                IRV03Variable(SymbolId(0), INT, SPAN), SPAN,
+            ),
+            IRV03While(
+                IRV03Compare(
+                    ">", IRV03Variable(SymbolId(1), INT, SPAN),
+                    IRV03Literal(0, INT, SPAN), SPAN,
+                ),
+                (
+                    IRV03Compare(
+                        ">=", IRV03Variable(SymbolId(1), INT, SPAN),
+                        IRV03Literal(0, INT, SPAN), SPAN,
+                    ),
+                ),
+                (
+                    IRV03Assign(
+                        SymbolId(1),
+                        IRV03Binary(
+                            "-", IRV03Variable(SymbolId(1), INT, SPAN),
+                            IRV03Literal(1, INT, SPAN), INT, SPAN,
+                        ),
+                        SPAN,
+                    ),
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(1), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("translation_loop", (), (), (header,)), (body,)
+    )
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "Verity loop invariant failed after iteration",
+        "Verity loop invariant silently ignored",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "does not match" in (result.reason or "")
