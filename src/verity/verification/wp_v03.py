@@ -321,12 +321,46 @@ def _assigned_symbols(statements: tuple[IRV03Statement, ...]) -> set[SymbolId]:
     return assigned
 
 
+def _determined_call_result(
+    ensures: tuple[IRV03Expression, ...], result: IRV03Variable
+) -> IRV03Expression:
+    candidates: list[IRV03Expression] = []
+    for condition in ensures:
+        if not isinstance(condition, IRV03Compare) or condition.operator != "==":
+            continue
+        if (
+            isinstance(condition.left, IRV03Variable)
+            and condition.left.symbol_id == result.symbol_id
+        ):
+            candidates.append(condition.right)
+        elif (
+            isinstance(condition.right, IRV03Variable)
+            and condition.right.symbol_id == result.symbol_id
+        ):
+            candidates.append(condition.left)
+    unique_candidates = list(dict.fromkeys(candidates))
+    if len(unique_candidates) != 1:
+        raise _UnsupportedV03(
+            "calls in contracts and invariants require one unambiguous equality determining the call result"
+        )
+    candidate = unique_candidates[0]
+    if result.symbol_id in _expression_symbols(candidate):
+        raise _UnsupportedV03(
+            "call result definition cannot recursively depend on its result symbol"
+        )
+    if _expression_type(candidate) != result.type:
+        raise _UnsupportedV03("call result definition has an inconsistent type")
+    return candidate
+
+
 def _prepare_expression(
     expression: IRV03Expression,
     module: IRV03BodyModule,
     verified_callees: frozenset,
     next_symbol: list[int],
     extra_symbols: dict[SymbolId, TypeExpr],
+    *,
+    contract_context: bool = False,
 ) -> tuple[IRV03Expression, tuple[_CallEvent, ...]]:
     """Replace verified pure calls with fresh symbolic results and contracts."""
     events: list[_CallEvent] = []
@@ -348,13 +382,29 @@ def _prepare_expression(
                 SymbolId(next_symbol[0]), node.result_type, node.span
             )
             next_symbol[0] += 1
-            extra_symbols[result.symbol_id] = result.type
+            if not contract_context:
+                extra_symbols[result.symbol_id] = result.type
             contract = instantiate_call_contract_v03(
                 module, call, result_expression=result
             )
             prepared_requires = tuple(
                 prepare(item) for item in contract.requires
             )
+            if contract_context:
+                result_expression = _determined_call_result(contract.ensures, result)
+                prepared_result = prepare(result_expression)
+                result_replacements = {result.symbol_id: prepared_result}
+                prepared_ensures = tuple(
+                    prepare(_substitute_expression(item, result_replacements))
+                    for item in contract.ensures
+                )
+                events.append(
+                    _CallEvent(arguments, prepared_requires, (), node.effects)
+                )
+                events.append(
+                    _CallEvent((), (), prepared_ensures, node.effects)
+                )
+                return prepared_result
             events.append(_CallEvent(arguments, prepared_requires, (), node.effects))
             prepared_ensures = tuple(
                 prepare(item) for item in contract.ensures
@@ -860,7 +910,7 @@ def _statement(
                     )
             prepared, events = _prepare_expression(
                 invariant_expression, module, verified_callees,
-                next_symbol, extra_symbols,
+                next_symbol, extra_symbols, contract_context=True,
             )
             for event in events:
                 if event.effects:
@@ -1185,7 +1235,8 @@ def generate_weakest_preconditions_v03(
         requires_events: list[_CallEvent] = []
         for item in body.requires:
             prepared, events = _prepare_expression(
-                item, module, verified_callees, next_symbol, extra_symbols
+                item, module, verified_callees, next_symbol, extra_symbols,
+                contract_context=True,
             )
             prepared_requires.append(prepared)
             requires_events.extend(events)
