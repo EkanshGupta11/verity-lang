@@ -31,7 +31,7 @@ from verity.ir_v03_body import (
     IRV03Variable,
     IRV03While,
 )
-from verity.types import AppliedType, RefinementType, TypeExpr
+from verity.types import AppliedType, RefinementType, TypeExpr, TypeVariable
 
 
 def _base(value: TypeExpr) -> TypeExpr:
@@ -107,9 +107,6 @@ def validate_structural_recursion_v03(
         if header is None or body is None:
             reasons.append(f"recursive function {function_id.value} has no unique body")
             continue
-        if header.type_parameters:
-            reasons.append(f"{header.name}: generic recursive functions are not yet supported")
-            continue
         positions = [
             index
             for index, parameter_type in enumerate(header.parameter_types)
@@ -159,6 +156,18 @@ def validate_structural_recursion_v03(
                     if target_family != _family:
                         reasons.append(
                             f"{_header.name}: recursive call crosses unrelated ADT families"
+                        )
+                    elif _header.type_parameters and (
+                        len(expression.type_arguments) != len(target_header.type_parameters)
+                        or expression.type_arguments
+                        != tuple(TypeVariable(name) for name in _header.type_parameters)
+                    ):
+                        reasons.append(
+                            f"{_header.name}: recursive generic calls must preserve the component's type parameters"
+                        )
+                    elif not _header.type_parameters and expression.type_arguments:
+                        reasons.append(
+                            f"{_header.name}: monomorphic recursive calls cannot change type arguments"
                         )
                     elif target_index >= len(expression.arguments):
                         reasons.append(
