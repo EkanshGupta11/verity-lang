@@ -532,6 +532,12 @@ def test_evidence_independently_checks_modular_call_preconditions() -> None:
         module, caller_header.function_id.value
     )
     assert any(kind == "call_precondition" for kind, _formula in reconstructed)
+    from verity.verification.proof_checker import generate_linear_vc_certificate
+    certificates = [
+        (kind, generate_linear_vc_certificate(formula))
+        for kind, formula in reconstructed
+    ]
+    assert all(certificate for _kind, certificate in certificates), certificates
     artifact = _linear_ir_evidence_artifact(source)
     caller = next(
         item for item in artifact["functions"] if item["name"] == "caller"
@@ -728,9 +734,9 @@ def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() 
     call_preconditions = [
         formula for kind, formula in obligations if kind == "call_precondition"
     ]
-    assert len(call_preconditions) == 1
-    assert call_preconditions[0]["assumptions"] == []
-    assert call_preconditions[0]["goal"]["op"] == "gt"
+    assert len(call_preconditions) == 2
+    assert all(item["assumptions"] == [] for item in call_preconditions)
+    assert all(item["goal"]["op"] == "gt" for item in call_preconditions)
 
 
 
