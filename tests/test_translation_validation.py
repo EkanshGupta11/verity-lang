@@ -430,3 +430,29 @@ def test_translation_validator_rejects_tampered_direct_call_target():
 
     assert result.status == "REJECTED"
     assert "does not match" in (result.reason or "")
+
+
+def test_translation_validator_rejects_tampered_borrow_handle_release():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "        self.owner._release(self.mutable)",
+        "        pass",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "borrow-handle helper" in (result.reason or "")
+
+
+def test_translation_validator_rejects_tampered_cell_borrow_accounting():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "            self.shared += 1",
+        "            self.shared = 0",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "cell read/move/borrow/release/assignment helper" in (result.reason or "")
