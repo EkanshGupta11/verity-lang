@@ -329,7 +329,7 @@ def check_bound_farkas_obligation(
 
     certificate = record["certificate"]
     if not isinstance(certificate, dict):
-        raise ValueError("malformed bound Farkas certificate")
+        raise TypeError("bound Farkas certificate must be an object")
     certificate_json = json.dumps(
         certificate, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
         allow_nan=False,
