@@ -6,8 +6,14 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
-    IRV03Binding, IRV03BodyModule, IRV03FunctionBody, IRV03If, IRV03Literal,
-    IRV03Move, IRV03Return, IRV03Variable,
+    IRV03Binding,
+    IRV03BodyModule,
+    IRV03FunctionBody,
+    IRV03If,
+    IRV03Literal,
+    IRV03Move,
+    IRV03Return,
+    IRV03Variable,
 )
 from verity.types import BOOL, INT
 from verity.verification.ownership_extractor import (
