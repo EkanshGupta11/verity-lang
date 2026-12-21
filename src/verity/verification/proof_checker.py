@@ -15,6 +15,10 @@ _MAX_INTEGER_BITS = 4096
 _MAX_NUMERATOR_DENOMINATOR = 4096
 
 
+class UnsupportedProofFragment(ValueError):
+    """A well-formed proof expression outside the implemented logic profile."""
+
+
 def _integer(value: Any, label: str) -> int:
     if type(value) is not int:
         raise ValueError(f"{label} must be an integer")
@@ -483,7 +487,7 @@ def _linear_form(
             {name: factor * value for name, value in coefficients.items() if factor * value},
             factor * constant,
         )
-    raise ValueError(f"unsupported linear expression node: {kind!r}")
+    raise UnsupportedProofFragment(f"unsupported linear expression node: {kind!r}")
 
 
 def _comparison_constraint(
@@ -493,7 +497,7 @@ def _comparison_constraint(
         raise ValueError("malformed linear comparison")
     operator = comparison["op"]
     if not isinstance(operator, str) or operator not in {"le", "lt", "ge", "gt", "eq"}:
-        raise ValueError("unsupported linear comparison operator")
+        raise UnsupportedProofFragment("unsupported linear comparison operator")
     left_coefficients, left_constant = _linear_form(comparison["left"], variables)
     right_coefficients, right_constant = _linear_form(comparison["right"], variables)
 
@@ -536,7 +540,7 @@ def _comparison_constraint(
         return [difference(False, True)]
     if operator == "gt":
         return [difference(False, False)]
-    raise ValueError("negated equality is disjunctive and outside the linear proof profile")
+    raise UnsupportedProofFragment("negated equality is disjunctive and outside the linear proof profile")
 
 
 def _linear_vc_body(vc: Any) -> dict[str, Any]:
