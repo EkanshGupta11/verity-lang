@@ -254,6 +254,8 @@ def test_evidence_reader_rejects_tampered_linear_certificate() -> None:
 
 
 def test_evidence_reader_returns_unknown_for_unsupported_linear_logic() -> None:
+    from verity.verification.proof_checker import canonical_linear_vc_body
+
     artifact = _artifact_with_linear_proof()
     formula = artifact["functions"][0]["obligations"][0]["formula"]
     formula["goal"]["op"] = "ne"  # type: ignore[index]
