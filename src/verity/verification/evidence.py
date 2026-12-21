@@ -365,6 +365,7 @@ def validate_evidence_envelope(
     function_keys_with_ownership = function_keys | {"ownership_trace"}
     all_functions_checked = bool(value["functions"])
     linear_proof_checked = False
+    linear_vc_reconstructed_any = False
     unsupported_proof_fragment = False
     for function in value["functions"]:
         if not isinstance(function, dict) or set(function) not in {frozenset(function_keys), frozenset(function_keys_with_ownership)}:
@@ -385,6 +386,7 @@ def validate_evidence_envelope(
         if function.get("ownership_trace") is not None and not isinstance(function["ownership_trace"], dict):
             return EvidenceEnvelopeResult("REJECTED", reason="ownership_trace must be an object or null")
 
+        function_linear_vc_reconstructed = False
         function_checked = (
             function["solver_status"] == "VERIFIED"
             and function["complete"]
@@ -453,11 +455,37 @@ def validate_evidence_envelope(
                         "REJECTED", reason=f"invalid linear Farkas proof: {exc}"
                     )
                 else:
-                    # The arithmetic theorem is checked, but the current
-                    # evidence reader does not independently derive this VC
-                    # from the bound function body.
-                    function_checked = False
                     linear_proof_checked = True
+                    if (
+                        obligation.get("kind") == "function_contract"
+                        and value["module"]["ir"].get("schema_version") == "0.3-body"
+                    ):
+                        try:
+                            bound_module = deserialize_body_module_v03(
+                                _canonical_json(value["module"]["ir"])
+                            )
+                            expected_vc = reconstruct_linear_vc_from_ir(
+                                bound_module, function_id
+                            )
+                        except UnsupportedIRLinearVC:
+                            expected_vc = None
+                        except (TypeError, ValueError, KeyError, OverflowError) as exc:
+                            return EvidenceEnvelopeResult(
+                                "REJECTED",
+                                reason=f"cannot reconstruct linear VC from bound IR: {exc}",
+                            )
+                        if expected_vc is not None:
+                            if formula != expected_vc:
+                                return EvidenceEnvelopeResult(
+                                    "REJECTED",
+                                    reason="linear proof formula does not match independently reconstructed IR condition",
+                                )
+                            function_linear_vc_reconstructed = True
+                            linear_vc_reconstructed_any = True
+                        else:
+                            function_checked = False
+                    else:
+                        function_checked = False
             else:
                 function_checked = False
                 unsupported_proof_fragment = True
@@ -519,7 +547,23 @@ def validate_evidence_envelope(
                 else type(literal_body[0]["value"].get("value")) is bool
             )
         )
-        all_functions_checked = all_functions_checked and function_checked and trivial_function
+        linear_function = (
+            function_linear_vc_reconstructed
+            and len(function["obligations"]) == 2
+            and {
+                item.get("kind") for item in function["obligations"]
+                if isinstance(item, dict)
+            } == {"precondition_definedness", "function_contract"}
+            and all(
+                isinstance(item, dict)
+                and item.get("status") == "VERIFIED"
+                and item.get("proof_object") is not None
+                for item in function["obligations"]
+            )
+        )
+        all_functions_checked = (
+            all_functions_checked and function_checked and (trivial_function or linear_function)
+        )
         expected_hashes = {
             "signature_sha256": hashlib.sha256(_canonical_json(signature).encode("utf-8")).hexdigest(),
             "body_sha256": hashlib.sha256(_canonical_json(function["body"]).encode("utf-8")).hexdigest(),
@@ -532,12 +576,17 @@ def validate_evidence_envelope(
         return EvidenceEnvelopeResult(
             "CHECKED",
             artifact=value,
-            reason="all trivial return-literal functions and Boolean proof objects passed independent checking",
+            reason="all trivial functions or supported linear functions passed independent IR-bound checking",
         )
-    if linear_proof_checked:
+    if linear_proof_checked and linear_vc_reconstructed_any:
+        reason = (
+            "supported linear proof objects and their verification conditions passed "
+            "independent reconstruction from bound typed IR; other evidence remains UNKNOWN"
+        )
+    elif linear_proof_checked:
         reason = (
             "linear arithmetic proof objects passed independent checking, but their "
-            "verification conditions are not yet independently reconstructed from bound IR"
+            "verification conditions are outside the supported IR reconstruction profile"
         )
     elif unsupported_proof_fragment:
         reason = (
