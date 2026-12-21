@@ -12,11 +12,16 @@ from verity.ir_v03 import (
 )
 from verity.ir_v03_body import (
     IRV03Binding,
+    IRV03Binary,
     IRV03BodyModule,
+    IRV03ConstructorPattern,
     IRV03Borrow,
     IRV03Call,
     IRV03Compare,
     IRV03FunctionBody,
+    IRV03Literal,
+    IRV03Match,
+    IRV03MatchCase,
     IRV03Release,
     IRV03Return,
     IRV03Variable,
@@ -1227,3 +1232,114 @@ fn caller(value: Int) -> Int:
     )
     caller = next(item for item in report.functions if item.function == "caller")
     assert caller.status == "VERIFIED", caller.to_data()
+
+
+
+def test_v03_verifies_generic_structural_recursion_after_concrete_specialization() -> None:
+    span = SourceSpan(1, 1, 1, 1, 0, 0)
+    type_parameter = TypeVariable("T")
+    list_type = AppliedType("List", (type_parameter,))
+    int_list_type = AppliedType("List", (INT,))
+    length_header = IRFunctionHeaderV03(
+        FunctionId(0), "length", ("T",), (list_type,), INT, frozenset(), span
+    )
+    caller_header = IRFunctionHeaderV03(
+        FunctionId(1), "length_int", (), (int_list_type,), INT, frozenset(), span
+    )
+    recursive_call = IRV03Call(
+        FunctionId(0),
+        (type_parameter,),
+        (IRV03Variable(SymbolId(3), list_type, span),),
+        INT,
+        frozenset(),
+        span,
+    )
+    length_body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03Match(
+                IRV03Variable(SymbolId(0), list_type, span),
+                (
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(ConstructorId(0), (), span),
+                        (IRV03Return(IRV03Literal(0, INT, span), span),),
+                        span,
+                    ),
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(
+                            ConstructorId(1),
+                            ((SymbolId(2), type_parameter), (SymbolId(3), list_type)),
+                            span,
+                        ),
+                        (
+                            IRV03Return(
+                                IRV03Binary(
+                                    "+",
+                                    IRV03Literal(1, INT, span),
+                                    recursive_call,
+                                    INT,
+                                    span,
+                                ),
+                                span,
+                            ),
+                        ),
+                        span,
+                    ),
+                ),
+                span,
+            ),
+        ),
+        ensures=(
+            IRV03Compare(
+                ">=",
+                IRV03Variable(SymbolId(1), INT, span),
+                IRV03Literal(0, INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(1),
+    )
+    caller_call = IRV03Call(
+        FunctionId(0),
+        (INT,),
+        (IRV03Variable(SymbolId(4), int_list_type, span),),
+        INT,
+        frozenset(),
+        span,
+    )
+    caller_body = IRV03FunctionBody(
+        FunctionId(1),
+        (SymbolId(4),),
+        (IRV03Return(caller_call, span),),
+        ensures=(
+            IRV03Compare(
+                ">=",
+                IRV03Variable(SymbolId(5), INT, span),
+                IRV03Literal(0, INT, span),
+                span,
+            ),
+        ),
+        result_symbol=SymbolId(5),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03(
+            "generic_structural_recursion",
+            (TypeConstructorInfo("List", 1, ("T",)),),
+            (
+                IRConstructorHeaderV03(ConstructorId(0), "Nil", "List", (), span),
+                IRConstructorHeaderV03(
+                    ConstructorId(1), "Cons", "List", (type_parameter, list_type), span
+                ),
+            ),
+            (length_header, caller_header),
+        ),
+        (length_body, caller_body),
+    )
+
+    report = verify_body_module_v03(module)
+
+    assert report.status == "VERIFIED", report.to_data()
+    length_report = next(item for item in report.functions if item.function == "length")
+    assert length_report.status == "VERIFIED", length_report.to_data()
+    assert any(item.kind == "structural_recursion" for item in length_report.obligations)
