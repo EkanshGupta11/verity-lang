@@ -360,7 +360,7 @@ def test_linear_vc_rejects_certificate_for_different_formula() -> None:
     )
     certificate = generate_linear_vc_certificate(vc)
     assert certificate is not None
-    certificate["constraints"][0]["bound"] = [0, 1]  # type: ignore[index]
+    certificate["constraints"][0]["bound"] = [1, 1]  # type: ignore[index]
     with pytest.raises(ValueError, match="do not prove this linear VC"):
         check_linear_vc_proof(vc, certificate)
 
