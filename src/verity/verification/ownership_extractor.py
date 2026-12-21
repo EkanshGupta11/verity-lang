@@ -127,14 +127,52 @@ def _contains_move(statements: tuple[Any, ...]) -> bool:
     return False
 
 
+def _local_owner_symbols(statements: tuple[Any, ...]) -> list[int]:
+    locals_found = []
+    for statement in statements:
+        if (
+            isinstance(statement, IRV03Binding)
+            and not isinstance(statement.value, IRV03Borrow)
+        ):
+            locals_found.append(_sid(statement.symbol_id))
+    return sorted(set(locals_found))
+
+
+def _scoped_events(
+    statements: tuple[Any, ...], *, pattern_binders: tuple[Any, ...] = ()
+) -> dict[str, Any]:
+    locals_found = set(_local_owner_symbols(statements))
+    binder_symbols = []
+    for symbol, _binder_type in pattern_binders:
+        symbol_id = _sid(symbol)
+        locals_found.add(symbol_id)
+        binder_symbols.append(symbol_id)
+    body = []
+    body.extend(
+        {"kind": "declare", "symbol": symbol}
+        for symbol in sorted(set(binder_symbols))
+    )
+    body.extend(_structured_events(statements))
+    return {
+        "kind": "scope",
+        "locals": sorted(locals_found),
+        "body": body,
+    }
+
+
 def _structured_events(
     statements: tuple[Any, ...], *, nested: bool = False
 ) -> list[dict[str, Any]]:
+    del nested  # Scopes are represented explicitly by _scoped_events.
     events: list[dict[str, Any]] = []
+    seen_move = False
     for statement in statements:
+        is_control_flow = isinstance(statement, (IRV03If, IRV03While, IRV03Match))
+        if is_control_flow and (seen_move or _contains_move((statement,))):
+            raise UnsupportedOwnershipIR(
+                "control-flow moves require path-sensitive ownership-phi extraction"
+            )
         if isinstance(statement, IRV03Binding):
-            if nested:
-                raise UnsupportedOwnershipIR("branch-local bindings require scope events")
             symbol = _sid(statement.symbol_id)
             if isinstance(statement.value, IRV03Borrow):
                 events.append({
@@ -159,36 +197,31 @@ def _structured_events(
             _expression_events(statement.value, events)
             events.append({"kind": "return"})
         elif isinstance(statement, IRV03If):
-            if _contains_move((statement,)):
-                raise UnsupportedOwnershipIR("control-flow moves require ownership-phi extraction")
             _expression_events(statement.condition, events)
             events.append({
                 "kind": "branch",
-                "then": _structured_events(statement.then_body, nested=True),
-                "else": _structured_events(statement.else_body, nested=True),
+                "then": [_scoped_events(statement.then_body)],
+                "else": [_scoped_events(statement.else_body)],
                 "then_moved": [],
                 "else_moved": [],
                 "merged_moved": [],
             })
         elif isinstance(statement, IRV03While):
-            if _contains_move((statement,)):
-                raise UnsupportedOwnershipIR("loop-carried moves require ownership-state induction")
             _expression_events(statement.condition, events)
             for invariant in statement.invariants:
                 _expression_events(invariant, events)
             events.append({
                 "kind": "loop",
-                "body": _structured_events(statement.body, nested=True),
+                "body": [_scoped_events(statement.body)],
             })
         elif isinstance(statement, IRV03Match):
-            if _contains_move((statement,)):
-                raise UnsupportedOwnershipIR("match-arm moves require ownership-phi extraction")
             _expression_events(statement.subject, events)
             cases = []
             for case in statement.cases:
-                if getattr(case.pattern, "binders", ()):
-                    raise UnsupportedOwnershipIR("match binders require lexical-scope events")
-                cases.append(_structured_events(case.body, nested=True))
+                cases.append(_scoped_events(
+                    case.body,
+                    pattern_binders=tuple(getattr(case.pattern, "binders", ())),
+                ))
             events.append({"kind": "match", "cases": cases})
         elif isinstance(statement, IRV03OwnershipPhi):
             raise UnsupportedOwnershipIR("ownership phi requires path-sensitive move extraction")
@@ -196,7 +229,10 @@ def _structured_events(
             raise UnsupportedOwnershipIR(
                 f"unsupported ownership statement: {type(statement).__name__}"
             )
+        if _contains_move((statement,)):
+            seen_move = True
     return events
+
 
 def extract_function_ownership_trace(
     module: IRV03BodyModule, function_id: int
