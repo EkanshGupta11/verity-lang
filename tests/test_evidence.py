@@ -553,7 +553,13 @@ def test_independent_linear_reconstruction_bounds_branch_path_explosion() -> Non
 
 
 
-def test_evidence_independently_reconstructs_acyclic_pure_int_calls() -> None:
+def test_independent_linear_reconstruction_inlines_acyclic_pure_int_calls() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import (
+        reconstruct_linear_obligations_from_ir,
+    )
+
     source = (
         "module independent_pure_call\n\n"
         "fn plus_one(value: Int) -> Int:\n"
@@ -564,9 +570,32 @@ def test_evidence_independently_reconstructs_acyclic_pure_int_calls() -> None:
         "    ensures result >= 1\n"
         "    return plus_one(value)\n"
     )
-    artifact = _linear_ir_evidence_artifact(source)
-    result = validate_evidence_envelope(json.dumps(artifact))
-
-    assert result.status == "CHECKED", (
-        result.reason, artifact["functions"]
+    module = lower_ast_v03(parse_ast(source))
+    caller = next(
+        item for item in module.declarations.functions
+        if item.name == "increment"
     )
+    obligations = reconstruct_linear_obligations_from_ir(
+        module, caller.function_id.value
+    )
+
+    assert len(obligations) == 1
+    kind, formula = obligations[0]
+    assert kind == "function_contract"
+    assert formula["assumptions"] == [{
+        "op": "ge",
+        "left": {"kind": "var", "name": f"s{module.bodies[1].parameter_symbols[0].value}"},
+        "right": {"kind": "int", "value": 0},
+    }]
+    assert formula["goal"] == {
+        "op": "ge",
+        "left": {
+            "kind": "add",
+            "left": {
+                "kind": "var",
+                "name": f"s{module.bodies[1].parameter_symbols[0].value}",
+            },
+            "right": {"kind": "int", "value": 1},
+        },
+        "right": {"kind": "int", "value": 1},
+    }
