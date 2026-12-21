@@ -413,3 +413,39 @@ def test_linear_vc_generates_certificate_for_closed_true_comparison() -> None:
     assert certificate is not None
     assert check_linear_vc_proof(vc, certificate) is True
 
+def test_linear_vc_proof_json_entrypoint_checks_certificate() -> None:
+    import json
+
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof_json,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    vc = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": {"kind": "int", "value": 0}}],
+        {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}},
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    payload = json.dumps({"vc": vc, "certificate": certificate})
+    assert check_linear_vc_proof_json(payload) is True
+
+
+def test_linear_vc_proof_json_rejects_duplicate_keys() -> None:
+    from verity.verification.proof_checker import check_linear_vc_proof_json
+
+    with pytest.raises(ValueError, match="duplicate JSON"):
+        check_linear_vc_proof_json('{"vc":{},"vc":{},"certificate":{}}')
+
+
+def test_linear_vc_proof_json_enforces_size_and_depth_limits() -> None:
+    from verity.verification.proof_checker import check_linear_vc_proof_json
+
+    with pytest.raises(OverflowError, match="byte limit"):
+        check_linear_vc_proof_json(" " * 32, max_bytes=16)
+    with pytest.raises(OverflowError, match="nesting limit"):
+        check_linear_vc_proof_json('{"vc":{"x":{"y":1}},"certificate":{}}', max_depth=2)
+
