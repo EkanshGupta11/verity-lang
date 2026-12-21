@@ -432,16 +432,23 @@ def generate_farkas_certificate(
                     for name in variables:
                         if name == variable:
                             continue
-                        coefficient = (
+                        coefficient = _check_fraction_size(
                             upper_scale * upper[0].get(name, Fraction(0))
-                            + lower_scale * lower[0].get(name, Fraction(0))
+                            + lower_scale * lower[0].get(name, Fraction(0)),
+                            f"Fourier-Motzkin coefficient {name}",
                         )
                         if coefficient:
                             combined_coefficients[name] = coefficient
-                    combined_bound = upper_scale * upper[1] + lower_scale * lower[1]
+                    combined_bound = _check_fraction_size(
+                        upper_scale * upper[1] + lower_scale * lower[1],
+                        "Fourier-Motzkin bound",
+                    )
                     combined_provenance = [
-                        upper_scale * left + lower_scale * right
-                        for left, right in zip(upper[2], lower[2])
+                        _check_fraction_size(
+                            upper_scale * left + lower_scale * right,
+                            "Fourier-Motzkin provenance multiplier",
+                        )
+                        for left, right in zip(upper[2], lower[2], strict=True)
                     ]
                     next_rows.append(
                         (combined_coefficients, combined_bound, combined_provenance)
@@ -490,18 +497,30 @@ def _linear_form(
         sign = Fraction(1 if kind == "add" else -1)
         coefficients: dict[str, Fraction] = {}
         for name in variables:
-            value = left_coefficients.get(name, Fraction(0)) + (
-                sign * right_coefficients.get(name, Fraction(0))
+            value = _check_fraction_size(
+                left_coefficients.get(name, Fraction(0))
+                + sign * right_coefficients.get(name, Fraction(0)),
+                f"linear expression coefficient {name}",
             )
             if value:
                 coefficients[name] = value
-        return coefficients, left_constant + sign * right_constant
+        constant = _check_fraction_size(
+            left_constant + sign * right_constant,
+            "linear expression constant",
+        )
+        return coefficients, constant
     if kind == "scale" and set(expression) == {"kind", "factor", "value"}:
         factor = Fraction(_integer(expression["factor"], "linear scale factor"))
         coefficients, constant = _linear_form(expression["value"], variables, depth=depth + 1)
         return (
-            {name: factor * value for name, value in coefficients.items() if factor * value},
-            factor * constant,
+            {
+                name: _check_fraction_size(
+                    factor * value, f"scaled linear coefficient {name}"
+                )
+                for name, value in coefficients.items()
+                if factor * value
+            },
+            _check_fraction_size(factor * constant, "scaled linear constant"),
         )
     raise UnsupportedProofFragment(f"unsupported linear expression node: {kind!r}")
 
