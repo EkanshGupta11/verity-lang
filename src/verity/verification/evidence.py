@@ -498,6 +498,35 @@ def validate_evidence_envelope(
                     return EvidenceEnvelopeResult(
                         "REJECTED", reason="boolean proof object does not match its formula"
                     )
+            elif proof.get("kind") == "ownership-trace-v1":
+                trace = function.get("ownership_trace")
+                expected_ownership_formula = (
+                    {
+                        "kind": "ownership_trace",
+                        "ir_sha256": trace.get("ir_sha256"),
+                        "function_id": function_id,
+                        "trace_sha256": trace.get("trace_sha256"),
+                    }
+                    if isinstance(trace, dict) else None
+                )
+                if (
+                    obligation.get("kind") != "ownership_state"
+                    or obligation.get("status") != "VERIFIED"
+                    or expected_ownership_formula is None
+                    or formula != expected_ownership_formula
+                    or set(proof) != {
+                        "kind", "formula_sha256", "ir_sha256",
+                        "function_id", "trace_sha256",
+                    }
+                    or proof.get("formula_sha256") != formula_hash
+                    or proof.get("ir_sha256") != trace.get("ir_sha256")
+                    or proof.get("function_id") != function_id
+                    or proof.get("trace_sha256") != trace.get("trace_sha256")
+                ):
+                    return EvidenceEnvelopeResult(
+                        "REJECTED",
+                        reason="ownership proof object does not match its IR-bound trace",
+                    )
             elif proof.get("kind") == "linear-farkas-v1":
                 if (
                     obligation.get("status") != "VERIFIED"
@@ -670,7 +699,12 @@ def validate_evidence_envelope(
                     {"call_precondition"}
                     if "call_precondition" in obligation_kinds else set()
                 ),
+                *(
+                    {"ownership_state"}
+                    if "ownership_state" in obligation_kinds else set()
+                ),
             }
+            and obligation_kinds.count("ownership_state") in {0, 1}
             and all(
                 isinstance(item, dict)
                 and item.get("status") == "VERIFIED"
