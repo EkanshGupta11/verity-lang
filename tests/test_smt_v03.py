@@ -1129,3 +1129,54 @@ def test_smt_encodes_mutually_recursive_adt_groups() -> None:
     assert sort_a != sort_b
     assert context.operations(AppliedType("A", ()), ConstructorId(1)).accessors
     assert context.operations(AppliedType("B", ()), ConstructorId(3)).accessors
+
+
+
+def test_v03_verifies_structural_recursion_over_recursive_adt_fields() -> None:
+    report = _verify(
+        """module v03_structural_recursion
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+
+fn size(value: List[Int]) -> Int:
+    ensures result >= 0
+    match value:
+        case Nil:
+            return 0
+        case Cons(item, rest):
+            return size(rest)
+"""
+    )
+    assert report.status == "VERIFIED", report.to_data()
+    function = report.functions[0]
+    assert function.status == "VERIFIED"
+    assert any(item.kind == "structural_recursion" and item.status == "VERIFIED" for item in function.obligations)
+
+
+def test_v03_verifies_mutually_recursive_functions_over_mutually_recursive_adts() -> None:
+    report = _verify(
+        """module v03_mutual_structural_recursion
+
+type A = AEnd | AToB(value: B)
+type B = BEnd | BToA(value: A)
+
+fn from_a(value: A) -> Int:
+    ensures result >= 0
+    match value:
+        case AEnd:
+            return 0
+        case AToB(other):
+            return from_b(other)
+
+fn from_b(value: B) -> Int:
+    ensures result >= 0
+    match value:
+        case BEnd:
+            return 0
+        case BToA(other):
+            return from_a(other)
+"""
+    )
+    assert report.status == "VERIFIED", report.to_data()
+    assert {item.function for item in report.functions} == {"from_a", "from_b"}
+    assert all(item.status == "VERIFIED" for item in report.functions)
