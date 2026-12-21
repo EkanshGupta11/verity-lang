@@ -15,7 +15,7 @@ from typing import Any
 from verity.ir_v03_body import deserialize_body_module_v03
 from verity.verification.ir_linear_vc import (
     UnsupportedIRLinearVC,
-    reconstruct_linear_vcs_from_ir,
+    reconstruct_linear_obligations_from_ir,
 )
 from verity.verification.ownership_extractor import (
     UnsupportedOwnershipIR,
@@ -109,17 +109,19 @@ def build_evidence_envelope(
             and not unsupported
         ):
             try:
-                linear_vcs = reconstruct_linear_vcs_from_ir(module, function_id)
+                linear_obligations = reconstruct_linear_obligations_from_ir(
+                    module, function_id
+                )
             except UnsupportedIRLinearVC:
-                linear_vcs = ()
-            if linear_vcs:
+                linear_obligations = ()
+            if linear_obligations:
                 from verity.verification.proof_checker import (
                     UnsupportedProofFragment,
                     generate_linear_vc_certificate,
                 )
 
                 certificates = []
-                for linear_vc in linear_vcs:
+                for _kind, linear_vc in linear_obligations:
                     try:
                         certificates.append(
                             generate_linear_vc_certificate(linear_vc)
@@ -137,13 +139,14 @@ def build_evidence_envelope(
                 ):
                     base_obligation = contract_obligations[0]
                     expanded = []
-                    for linear_vc, certificate in zip(
-                        linear_vcs, certificates, strict=True
+                    for (obligation_kind, linear_vc), certificate in zip(
+                        linear_obligations, certificates, strict=True
                     ):
                         formula_hash = hashlib.sha256(
                             _canonical_json(linear_vc).encode("utf-8")
                         ).hexdigest()
                         proof_obligation = dict(base_obligation)
+                        proof_obligation["kind"] = obligation_kind
                         proof_obligation["formula"] = linear_vc
                         proof_obligation["formula_sha256"] = formula_hash
                         proof_obligation["proof_object"] = {
