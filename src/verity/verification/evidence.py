@@ -113,9 +113,15 @@ def build_evidence_envelope(
             except UnsupportedIRLinearVC:
                 linear_vc = None
             if linear_vc is not None:
-                from verity.verification.proof_checker import generate_linear_vc_certificate
+                from verity.verification.proof_checker import (
+                    UnsupportedProofFragment,
+                    generate_linear_vc_certificate,
+                )
 
-                certificate = generate_linear_vc_certificate(linear_vc)
+                try:
+                    certificate = generate_linear_vc_certificate(linear_vc)
+                except (UnsupportedProofFragment, ValueError, OverflowError):
+                    certificate = None
                 contract_obligations = [
                     item for item in obligations
                     if item.get("kind") == "function_contract"
