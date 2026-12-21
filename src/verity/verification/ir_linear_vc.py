@@ -125,9 +125,7 @@ def _substitute_expression(
 ) -> Any:
     if isinstance(expression, IRV03Variable):
         replacement = substitutions.get(expression.symbol_id.value)
-        return expression if replacement is None else _substitute_expression(
-            replacement, substitutions
-        )
+        return expression if replacement is None else replacement
     if isinstance(expression, IRV03Unary):
         return IRV03Unary(
             expression.operator,
@@ -233,7 +231,10 @@ def reconstruct_linear_vc_from_ir(
 
     if return_value is None:
         raise UnsupportedIRLinearVC("function must end with one return")
-    if not _is_int_type(getattr(return_value, "type", None)):
+    return_type = getattr(
+        return_value, "type", getattr(return_value, "result_type", None)
+    )
+    if not _is_int_type(return_type):
         raise UnsupportedIRLinearVC("return expression must have type Int")
     if result_symbol in _expression_symbols(return_value):
         raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
