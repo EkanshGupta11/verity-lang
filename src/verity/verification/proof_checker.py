@@ -545,11 +545,18 @@ def _comparison_constraint(
         second_constant = left_constant if reverse else right_constant
         coefficients: dict[str, list[int]] = {}
         for name in variables:
-            value = first.get(name, Fraction(0)) - second.get(name, Fraction(0))
+            value = _check_fraction_size(
+                first.get(name, Fraction(0)) - second.get(name, Fraction(0)),
+                f"comparison coefficient {name}",
+            )
             if value:
                 coefficients[name] = [value.numerator, value.denominator]
-        bound = (Fraction(-1) if strict else Fraction(0)) - (
-            first_constant - second_constant
+        constant_difference = _check_fraction_size(
+            first_constant - second_constant, "comparison constant difference"
+        )
+        bound = _check_fraction_size(
+            (Fraction(-1) if strict else Fraction(0)) - constant_difference,
+            "comparison bound",
         )
         return {
             "coefficients": coefficients,
