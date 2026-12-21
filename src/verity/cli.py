@@ -207,9 +207,9 @@ def main() -> int:
                 "profile": "verity-int-bool-v0.1",
                 "supported_ir": ["0.2", "0.3"],
                 "status_values": ["VERIFIED", "FAILED", "UNKNOWN"],
-                "independent_proof_checker": "restricted_linear_and_trivial_profiles",
-                "ownership_trace_checker": "restricted_straight_line_and_scope_safe_control_flow",
-                "python_translation_validation": "limited_straight_line_profile",
+                "independent_proof_checker": "ir_bound_linear_straight_line_with_assertion_branches",
+                "ownership_trace_checker": "scoped_branches_loops_matches_and_nested_branch_phi",
+                "python_translation_validation": "straight_line_bindings_assignments_assertions",
                 "m4_security_engine": "not_implemented",
             },
             "commands": {
