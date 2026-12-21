@@ -164,3 +164,8 @@ def test_independent_checker_rejects_nonstandard_json_constants() -> None:
     )
     with pytest.raises(ValueError, match="non-standard JSON"):
         check_farkas_certificate_json(raw)
+
+def test_independent_checker_requires_text_or_bytes_json_input() -> None:
+    with pytest.raises(TypeError, match="text or bytes"):
+        check_farkas_certificate_json(123)  # type: ignore[arg-type]
+\n
