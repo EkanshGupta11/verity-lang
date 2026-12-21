@@ -245,7 +245,7 @@ def _structured_events(
 def extract_function_ownership_trace(
     module: IRV03BodyModule, function_id: int
 ) -> list[dict[str, Any]]:
-    """Reconstruct a straight-line ownership trace from validated typed IR.
+    """Reconstruct a scoped ownership trace from validated typed IR.
 
     No trace is accepted as input. Unsupported control flow or ownership
     constructs raise UnsupportedOwnershipIR and must remain UNKNOWN.
