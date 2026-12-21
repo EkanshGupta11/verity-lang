@@ -9,7 +9,7 @@ only as a compatibility target; the CLI defaults to v0.3.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 
 from verity.frontend.ast import (
     AssertStatement,
@@ -845,6 +845,20 @@ def lower_ast_v03(
         )
         function_ids[declaration.name] = function_id
 
+    used_external_names: set[str] = set()
+
+    def collect_external_calls(value: object) -> None:
+        if isinstance(value, CallExpression) and "." in value.name:
+            used_external_names.add(value.name)
+        if is_dataclass(value):
+            for item in fields(value):
+                collect_external_calls(getattr(value, item.name))
+        elif isinstance(value, (tuple, list)):
+            for item in value:
+                collect_external_calls(item)
+
+    collect_external_calls(module.declarations)
+
     external_headers: list[IRFunctionHeaderV03] = []
     external_by_source_name: dict[str, IRFunctionHeaderV03] = {}
     external_id = len(headers)
@@ -857,6 +871,9 @@ def lower_ast_v03(
                 f"Python manifest for alias '{alias}' does not match its source import"
             )
         for contract in manifest.functions:
+            source_name = f"{alias}.{contract.name}"
+            if source_name not in used_external_names:
+                continue
             try:
                 parameter_types = tuple(
                     boundary_types[item.type.name]
@@ -899,7 +916,7 @@ def lower_ast_v03(
             )
             external_id += 1
             external_headers.append(header)
-            external_by_source_name[f"{alias}.{contract.name}"] = header
+            external_by_source_name[source_name] = header
 
     all_headers = [*headers, *external_headers]
     functions_by_name = {item.name: item for item in headers}
