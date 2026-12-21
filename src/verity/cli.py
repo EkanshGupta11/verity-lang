@@ -200,7 +200,7 @@ def main() -> int:
             if args.source:
                 source_text = Path(args.file).read_text(encoding="utf-8")
                 source_tree = parse_ast(source_text, filename=args.file)
-                report = analyze_source_security(source_tree, policy)
+                report = analyze_source_security(source_tree, policy, source_text=source_text)
             else:
                 if args.policy:
                     raise ValueError("--policy is supported only with --source")
