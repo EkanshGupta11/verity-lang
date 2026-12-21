@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import pytest
-
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
@@ -9,8 +7,8 @@ from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Binding,
     IRV03BodyModule,
-    IRV03FunctionBody,
     IRV03Compare,
+    IRV03FunctionBody,
     IRV03If,
     IRV03Literal,
     IRV03Move,
@@ -19,7 +17,6 @@ from verity.ir_v03_body import (
 )
 from verity.types import BOOL, INT
 from verity.verification.ownership_extractor import (
-    UnsupportedOwnershipIR,
     extract_and_seal_ownership_trace,
     extract_function_ownership_trace,
 )
