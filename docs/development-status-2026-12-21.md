@@ -2,7 +2,7 @@
 
 > **Update:** M3 has advanced beyond the initial restricted proof prototype.
 > The evidence pipeline now reconstructs and checks a limited linear VC directly
-> from bound typed IR for monomorphic, straight-line Int functions with local bindings and assignments, with one
+> from bound typed IR for monomorphic, straight-line Int functions with local bindings and assignments (assertions remain unsupported), with one
 > comparison postcondition. Ownership traces are reconstructed from typed IR,
 > sealed into evidence, and checked by an independent transition kernel for
 > straight-line operations and a restricted structured-control-flow subset.
