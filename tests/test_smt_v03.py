@@ -3,7 +3,13 @@ from __future__ import annotations
 from verity.frontend.ast import SourceSpan
 from verity.frontend.parser import parse_ast
 from verity.ir import SymbolId
-from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03 import (
+    ConstructorId,
+    FunctionId,
+    IRConstructorHeaderV03,
+    IRFunctionHeaderV03,
+    IRModuleV03,
+)
 from verity.ir_v03_body import (
     IRV03Binding,
     IRV03BodyModule,
@@ -16,8 +22,8 @@ from verity.ir_v03_body import (
     IRV03Variable,
 )
 from verity.ir_v03_lowering import lower_ast_v03
-from verity.types import INT, AppliedType, TypeVariable
-from verity.verification.smt import verify_body_module_v03
+from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
+from verity.verification.smt import _ADTContext, _load_z3, verify_body_module_v03
 
 
 def _verify(source: str):
@@ -1093,3 +1099,33 @@ fn caller(value: Int) -> Int:
         for item in caller.obligations
     )
 
+
+
+
+def test_smt_encodes_mutually_recursive_adt_groups() -> None:
+    span = SourceSpan(1, 1, 1, 2, 0, 1)
+    declarations = IRModuleV03(
+        "mutually_recursive_adts",
+        (
+            TypeConstructorInfo("A", 0, ()),
+            TypeConstructorInfo("B", 0, ()),
+        ),
+        (
+            IRConstructorHeaderV03(ConstructorId(0), "AEnd", "A", (), span),
+            IRConstructorHeaderV03(
+                ConstructorId(1), "AToB", "A", (AppliedType("B", ()),), span
+            ),
+            IRConstructorHeaderV03(ConstructorId(2), "BEnd", "B", (), span),
+            IRConstructorHeaderV03(
+                ConstructorId(3), "BToA", "B", (AppliedType("A", ()),), span
+            ),
+        ),
+        (),
+    )
+    context = _ADTContext(IRV03BodyModule(declarations, ()), _load_z3())
+    sort_a = context.sort_for(AppliedType("A", ()))
+    sort_b = context.sort_for(AppliedType("B", ()))
+
+    assert sort_a != sort_b
+    assert context.operations(AppliedType("A", ()), ConstructorId(1)).accessors
+    assert context.operations(AppliedType("B", ()), ConstructorId(3)).accessors
