@@ -284,6 +284,10 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                                     or normalized == ".." or normalized.startswith("../")):
                                 emit("SEC-PATH-TRAVERSAL", bid, iid, "path escapes directory capability", name,
                                      {"path": path, "normalized": normalized})
+                    if kind in {"html", "url", "shell", "exec", "sql", "path"} and effective_secrets and inst.get("approved_channel") is not True:
+                        emit("SEC-SECRET-SINK", bid, iid,
+                             "secret reaches a sink without an approved release channel", name,
+                             {"categories": sorted(effective_secrets), "sink": kind})
                     if kind == "public" and effective_secrets:
                         emit("SEC-SECRET-LEAK", bid, iid, "secret reaches public sink", name,
                              {"categories": sorted(effective_secrets)})
