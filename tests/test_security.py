@@ -183,3 +183,27 @@ def test_malformed_untrusted_ir_never_crashes_or_passes():
     except SecurityIRError:
         return
     raise AssertionError("malformed entry was accepted")
+
+def test_secret_control_dependency_cannot_leak_to_public_sink():
+    data = {
+        "schema": "verity-security-ir", "schema_version": "1.0", "entry": "entry",
+        "blocks": [
+            {"id": "entry", "instructions": [
+                {"op": "source", "target": "flag", "trust": "trusted",
+                 "origin": "auth_state", "domain": "session", "secret": "session_state"},
+                {"op": "constant", "target": "message"},
+            ], "successors": [
+                {"target": "yes", "condition": "flag"},
+                {"target": "no", "condition": "flag"},
+            ]},
+            {"id": "yes", "instructions": [
+                {"op": "sink", "kind": "public", "inputs": ["message"]}],
+             "successors": []},
+            {"id": "no", "instructions": [
+                {"op": "sink", "kind": "public", "inputs": ["message"]}],
+             "successors": []},
+        ],
+        "trusted_sources": {"auth_state": "session"},
+    }
+    report = analyze_security_ir(data)
+    assert "SEC-SECRET-LEAK" in codes(report)
