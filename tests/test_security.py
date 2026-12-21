@@ -298,3 +298,20 @@ def test_secret_cannot_reach_html_or_sql_sinks_after_sanitization():
     ], parameterized_apis=["db.query"]))
     assert "SEC-SECRET-SINK" in codes(html)
     assert "SEC-SECRET-SINK" in codes(sql)
+
+
+def test_secret_channel_approval_is_policy_bound_not_a_boolean_marker():
+    forged = analyze_security_ir(program([
+        {"op": "source", "target": "token", "secret": "credential"},
+        {"op": "sink", "kind": "network", "inputs": ["token"],
+         "approved_channel": True},
+    ]))
+    assert "SEC-SECRET-EXFILTRATION" in codes(forged)
+
+    approved = analyze_security_ir(program([
+        {"op": "source", "target": "token", "secret": "credential"},
+        {"op": "sink", "kind": "network", "inputs": ["token"],
+         "channel": "trusted_mailer"},
+    ], secret_channels={"trusted_mailer": ["credential"]}))
+    assert approved.status == "ANALYZED"
+    assert not approved.findings
