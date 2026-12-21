@@ -657,3 +657,28 @@ def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() 
 
     with pytest.raises(UnsupportedIRLinearVC, match="no preconditions"):
         reconstruct_linear_obligations_from_ir(module, caller.function_id.value)
+
+
+
+def test_evidence_independently_checks_each_linear_branch_path() -> None:
+    source = (
+        "module independent_linear_branch_evidence\\n\\n"
+        "fn absolute(value: Int) -> Int:\\n"
+        "    ensures result >= 0\\n"
+        "    if value >= 0:\\n"
+        "        return value\\n"
+        "    else:\\n"
+        "        return 0 - value\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", (
+        result.reason, artifact["functions"][0]["obligations"]
+    )
+    contract_proofs = [
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "function_contract"
+        and item.get("proof_object", {}).get("kind") == "linear-farkas-v1"
+    ]
+    assert len(contract_proofs) == 2
