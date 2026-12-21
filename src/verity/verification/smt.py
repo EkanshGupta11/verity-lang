@@ -63,12 +63,12 @@ from verity.types import (
     substitute_type,
 )
 from verity.verification.call_graph_v03 import build_call_graph_v03
-from verity.verification.recursive_v03 import validate_structural_recursion_v03
 from verity.verification.ownership_extractor import (
     UnsupportedOwnershipIR,
     extract_and_seal_ownership_trace,
 )
 from verity.verification.ownership_proof import check_sealed_ownership_trace
+from verity.verification.recursive_v03 import validate_structural_recursion_v03
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
