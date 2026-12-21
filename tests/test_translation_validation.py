@@ -133,3 +133,20 @@ def test_translation_validator_checks_straight_line_bindings_assignments_and_ass
 
     assert result.status == "CHECKED", result.reason
     assert result.checked_functions == ("increment",)
+
+
+
+def test_translation_validator_rejects_tampered_cell_assignment_helper():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "if self.shared or self.mutable:\\n"
+        "            raise RuntimeError('assignment while borrowed')",
+        "if False:\\n"
+        "            raise RuntimeError('assignment while borrowed')",
+        1,
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "read helper" in (result.reason or "")
