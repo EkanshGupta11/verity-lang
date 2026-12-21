@@ -154,6 +154,32 @@ complete. The sequencing requirement is documented in
 - [x] Documented import-time side effects, trust assumptions, and the limits of
   runtime contract checks.
 
+### M5.2 — Source-level imports and typed foreign calls
+
+**Status: frontend/runtime slice implemented (2026-12-22).**
+
+- [x] Parse qualified foreign call targets such as `alias.function(...)`.
+- [x] Resolve every source import alias against exactly one explicit JSON
+  manifest; reject missing, extra, duplicate, and module-mismatched bindings.
+- [x] Type-check declared foreign function existence, positional arity,
+  argument types, return types, and effect behavior.
+- [x] Propagate external effects conservatively; unknown effects are treated as
+  IO, State, and Unsafe and are forbidden in pure contexts.
+- [x] Add `verity analyze --interop-manifest ALIAS=PATH`.
+- [x] Add a Python API for manifest resolution, semantic analysis, and
+  manifest-checked runtime dispatch.
+- [x] Add parser, semantic, resolver, runtime-dispatch, and CLI regression tests.
+- [x] Document the source syntax, manifest binding, and import-time trust
+  boundary in `python-interop-source-v0.2.md`.
+
+**Exit gate for this slice: complete.** Source imports cannot silently resolve
+without explicit contracts, and foreign calls cannot be treated as ordinary
+verified Verity functions.
+
+**Explicit limitation:** M5.2 does not yet lower foreign calls into typed
+executable IR or emit compiled artifacts. That is the next compiler-integration
+gate, not a completed capability.
+
 ### Remaining M5 work
 
 - [x] Source-level module imports with explicit alias-to-manifest binding,
