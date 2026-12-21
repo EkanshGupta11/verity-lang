@@ -1,8 +1,8 @@
-"""Strict, fail-closed reader for the M3 proof-evidence envelope.
+"""Strict, fail-closed reader and narrow independent checker for M3 evidence.
 
-This module validates only the outer JSON envelope. It deliberately returns
-UNKNOWN for every well-formed artifact until an independent proof calculus and
-checker are implemented; it never upgrades solver claims to CHECKED.
+The reader validates the hash-bound envelope and independently checks only the
+trivial-return/Boolean-constant profile. All other well-formed artifacts remain
+UNKNOWN; solver claims are never upgraded to CHECKED.
 """
 from __future__ import annotations
 
