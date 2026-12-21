@@ -155,10 +155,10 @@ def _substitute_expression(
     )
 
 
-def reconstruct_linear_vcs_from_ir(
+def reconstruct_linear_obligations_from_ir(
     module: IRV03BodyModule, function_id: int
-) -> tuple[dict[str, Any], ...]:
-    """Reconstruct one independent VC per postcondition from straight-line Int IR."""
+) -> tuple[tuple[str, dict[str, Any]], ...]:
+    """Reconstruct assertion and postcondition VCs from straight-line Int IR."""
     diagnostics = validate_body_module(module)
     if diagnostics:
         raise UnsupportedIRLinearVC(
@@ -188,6 +188,7 @@ def reconstruct_linear_vcs_from_ir(
     parameter_symbols = {item.value for item in body.parameter_symbols}
     if result_symbol in parameter_symbols:
         raise UnsupportedIRLinearVC("result symbol must be distinct from parameter symbols")
+    variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
 
     substitutions: dict[int, Any] = {}
     assumptions: list[dict[str, Any]] = []
@@ -196,9 +197,11 @@ def reconstruct_linear_vcs_from_ir(
             raise UnsupportedIRLinearVC("preconditions may not depend on the result symbol")
         assumptions.append(_comparison(
             requirement, parameter_symbols,
-            result_symbol=result_symbol, result_value=IRV03Literal(0, VerityType.INT, requirement.span),
+            result_symbol=result_symbol,
+            result_value=IRV03Literal(0, VerityType.INT, requirement.span),
         ))
 
+    obligations: list[tuple[str, dict[str, Any]]] = []
     return_value: Any | None = None
     for statement in body.body:
         if isinstance(statement, IRV03Binding):
@@ -212,9 +215,19 @@ def reconstruct_linear_vcs_from_ir(
             value = _substitute_expression(statement.value, substitutions)
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, IRV03Assert):
-            raise UnsupportedIRLinearVC(
-                "assertion statements require independently reconstructed assertion obligations"
+            condition = _substitute_expression(statement.condition, substitutions)
+            if result_symbol in _expression_symbols(condition):
+                raise UnsupportedIRLinearVC("assertions may not depend on the result symbol")
+            assertion = _comparison(
+                condition, parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=IRV03Literal(0, VerityType.INT, condition.span),
             )
+            obligations.append((
+                "assertion",
+                seal_linear_vc(variables, list(assumptions), assertion),
+            ))
+            assumptions.append(assertion)
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
@@ -236,33 +249,45 @@ def reconstruct_linear_vcs_from_ir(
     if result_symbol in _expression_symbols(return_value):
         raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
 
-    variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
-    return tuple(
-        seal_linear_vc(
-            variables,
-            assumptions,
-            _comparison(
-                ensure,
-                parameter_symbols,
-                result_symbol=result_symbol,
-                result_value=return_value,
+    for ensure in body.ensures:
+        obligations.append((
+            "function_contract",
+            seal_linear_vc(
+                variables,
+                list(assumptions),
+                _comparison(
+                    ensure,
+                    parameter_symbols,
+                    result_symbol=result_symbol,
+                    result_value=return_value,
+                ),
             ),
-        )
-        for ensure in body.ensures
-    )
+        ))
+    return tuple(obligations)
 
+
+def reconstruct_linear_vcs_from_ir(
+    module: IRV03BodyModule, function_id: int
+) -> tuple[dict[str, Any], ...]:
+    """Reconstruct all assertion and postcondition VCs from typed IR."""
+    return tuple(
+        formula
+        for _kind, formula in reconstruct_linear_obligations_from_ir(
+            module, function_id
+        )
+    )
 
 
 def reconstruct_linear_vc_from_ir(
     module: IRV03BodyModule, function_id: int
 ) -> dict[str, Any]:
     """Reconstruct a single-postcondition VC from typed IR."""
-    vcs = reconstruct_linear_vcs_from_ir(module, function_id)
-    if len(vcs) != 1:
+    obligations = reconstruct_linear_obligations_from_ir(module, function_id)
+    if len(obligations) != 1 or obligations[0][0] != "function_contract":
         raise UnsupportedIRLinearVC(
-            "this compatibility helper requires exactly one postcondition"
+            "this compatibility helper requires one postcondition and no assertions"
         )
-    return vcs[0]
+    return obligations[0][1]
 
 
 def _expression_symbols(expression: Any) -> set[int]:
