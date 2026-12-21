@@ -333,7 +333,7 @@ For a restricted monomorphic Int profile with local bindings, assignments, indep
 and reader independently reconstruct the function-contract VC from bound
 typed IR and bind the certificate to that exact formula. Other function-level
 proof profiles remain UNKNOWN. Modular calls in
-contracts/invariants, ownership-state theorems, generic recursive function induction,
+contracts/invariants, ownership-state theorems, multiple recursive parameters, non-ADT well-founded termination measures, and generic recursive SCCs without concrete monomorphic specializations,
 broader recursive proof support, full generated-Python translation validation,
 and the remaining adversarial/tooling gates are outstanding. A limited
 straight-line translation validator for bindings, assignments, and assertions and validate-python command now exist.
