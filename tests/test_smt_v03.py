@@ -1216,7 +1216,7 @@ fn inner(value: Int) -> Bool:
 
 fn outer(value: Int) -> Bool:
     requires inner(value)
-    ensures result == true
+    ensures result == inner(value)
     return true
 
 fn caller(value: Int) -> Int:
