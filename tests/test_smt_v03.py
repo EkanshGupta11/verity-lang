@@ -1034,3 +1034,24 @@ fn caller(value: Int) -> Int:
     caller = next(item for item in report.functions if item.function == "caller")
     assert caller.status == "VERIFIED", caller.to_data()
 
+def test_v03_rejects_nested_calls_inside_callee_specifications() -> None:
+    report = _verify(
+        """module v03_nested_specification_calls
+
+fn inner(value: Int) -> Bool:
+    ensures result == true
+    return true
+
+fn outer(value: Int) -> Bool:
+    ensures result == inner(value)
+    return true
+
+fn caller(value: Int) -> Bool:
+    ensures outer(value)
+    return true
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "UNKNOWN"
+    assert any("nested calls inside a callee specification" in item for item in caller.unsupported)
+
