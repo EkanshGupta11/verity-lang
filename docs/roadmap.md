@@ -135,7 +135,7 @@ complete. The sequencing requirement is documented in
 
 **Priority: Very High**
 
-**Status: runtime/manifest foundation implemented; language integration and full object semantics remain in progress (2026-12-21).**
+**Status: runtime/manifest foundation and source-level import/type-check/runtime-dispatch slice implemented; executable-IR integration and full object semantics remain in progress (2026-12-22).**
 
 ### Implemented foundation
 
@@ -156,10 +156,14 @@ complete. The sequencing requirement is documented in
 
 ### Remaining M5 work
 
-- [ ] Source-level Python import declarations and dependency syntax in
-  `.vpy`, with module resolution and deterministic diagnostics.
-- [ ] Typed foreign-call expressions represented in typed AST and IR, with
-  contract identity preserved through lowering and code generation.
+- [x] Source-level module imports with explicit alias-to-manifest binding,
+  exact module identity checks, and deterministic missing/extra/mismatch errors.
+- [x] Qualified foreign-call targets in the typed AST and semantic checking
+  against declared parameter/return types and effects.
+- [x] Runtime dispatch of `alias.function(...)` through declared manifest
+  contracts, including argument/return boundary checks.
+- [ ] Preserve external-call contract identity in typed executable IR and
+  generated code; the current v0.3 lowerer still rejects imported modules.
 - [ ] External preconditions/assumptions and postconditions/guarantees, with
   explicit effect mapping and verifier treatment.
 - [x] Runtime opaque Python object handles; raw Python objects cannot bypass
@@ -176,13 +180,14 @@ complete. The sequencing requirement is documented in
 - [ ] End-to-end tests proving that foreign calls cannot be mistaken for
   verified Verity implementations.
 
-**Current boundary:** the runtime API in `verity.interop` is usable directly
-from Python. It now includes opaque object handles and normalized external
-call failures. The Verity parser, semantic analyzer, typed IR, and compiler
-still do not represent source-level imports or foreign calls. Runtime checks
-validate values at the boundary; they do not prove Python implementation
+**Current boundary:** source-level imports, qualified calls, manifest-backed
+semantic checking, CLI manifest binding, and runtime dispatch are implemented.
+The typed executable IR v0.3 and compiler do not yet preserve or emit foreign
+calls; modules containing imports remain rejected by the lowerer. Runtime
+checks validate values at the boundary; they do not prove Python implementation
 behavior, purity, or dependency safety. See
-`docs/specification/python-interop-v0.1.md` for the trust and boundary model.
+`docs/specification/python-interop-v0.1.md` and
+`docs/specification/python-interop-source-v0.2.md`.
 
 **Exit gate:** Python dependencies are usable from Verity source through
 explicit typed boundaries, and external code never inherits Verity
