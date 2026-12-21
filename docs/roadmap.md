@@ -162,21 +162,27 @@ complete. The sequencing requirement is documented in
   contract identity preserved through lowering and code generation.
 - [ ] External preconditions/assumptions and postconditions/guarantees, with
   explicit effect mapping and verifier treatment.
-- [ ] Python object handles, attribute/method access, identity, mutability, and
-  lifetime/ownership semantics. `Object` is currently opaque and does not
-  certify object methods or invariants.
+- [x] Runtime opaque Python object handles; raw Python objects cannot bypass
+  the declared boundary and handles retain the external trust label.
+- [ ] Source-level object handles, attribute/method contracts, identity,
+  mutability, lifetime, and ownership semantics. Runtime handles deliberately
+  expose no attribute forwarding and do not certify object invariants.
 - [ ] Reproducible dependency metadata/lockfiles and distribution-to-import
   mapping (including packages whose distribution and import names differ).
-- [ ] Exception translation, callbacks, async calls, and resource-bearing FFI
-  ownership rules, each behind explicit contracts.
+- [x] Normalize ordinary external Python exceptions into an interop boundary
+  error without treating the implementation as verified.
+- [ ] Typed exception translation, callbacks, async calls, and resource-bearing
+  FFI ownership rules, each behind explicit contracts.
 - [ ] End-to-end tests proving that foreign calls cannot be mistaken for
   verified Verity implementations.
 
 **Current boundary:** the runtime API in `verity.interop` is usable directly
-from Python, but the Verity parser, semantic analyzer, typed IR, and compiler
-do not yet represent source-level imports or foreign calls. Runtime checks
+from Python. It now includes opaque object handles and normalized external
+call failures. The Verity parser, semantic analyzer, typed IR, and compiler
+still do not represent source-level imports or foreign calls. Runtime checks
 validate values at the boundary; they do not prove Python implementation
-behavior, purity, or dependency safety.
+behavior, purity, or dependency safety. See
+`docs/specification/python-interop-v0.1.md` for the trust and boundary model.
 
 **Exit gate:** Python dependencies are usable from Verity source through
 explicit typed boundaries, and external code never inherits Verity
