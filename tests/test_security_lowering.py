@@ -121,7 +121,8 @@ def test_source_lowering_tracks_secret_control_flow_after_branch():
 fn decide(flag: Secret[Bool, SessionState]) -> Secret[Bool, SessionState]:
     if flag:
         let local = true
-    public_sink(flag)
+    let local = true
+    public_sink(local)
     return flag
 """
     report = analyze_source_security(parse_ast(source))
@@ -140,6 +141,6 @@ fn lifecycle(value: Untrusted[String]) -> Untrusted[String]:
     return value
 """
     report = analyze_source_security(parse_ast(source))
-    assert report.status == "UNKNOWN"
-    assert any("resource is not definitely open" in item.message
-               for item in report.findings) or report.findings
+    assert report.status == "FAILED"
+    assert any(item.code in {"SEC-RESOURCE-USE-AFTER-CLOSE", "SEC-RESOURCE-CLOSE", "SEC-RESOURCE-LEAK"}
+               for item in report.findings)
