@@ -12,8 +12,8 @@ import json
 from typing import Any
 
 from verity.frontend.ast import (
-    AssignmentStatement,
     AssertStatement,
+    AssignmentStatement,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
@@ -232,9 +232,7 @@ def _lower_function(
         current = start
         for statement in statements:
             active = current
-            if isinstance(statement, LetStatement):
-                lower_value(statement.name, statement.value, statement.span)
-            elif isinstance(statement, AssignmentStatement):
+            if isinstance(statement, (LetStatement, AssignmentStatement)):
                 lower_value(statement.name, statement.value, statement.span)
             elif isinstance(statement, ExpressionStatement):
                 expression = statement.expression
