@@ -212,7 +212,7 @@ class _Emitter:
             arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
             if header.external_alias is not None:
                 return (
-                    f"__verity_externals[{header.external_alias!r}].call("
+                    f"__verity_external_bindings[{header.external_alias!r}].call("
                     f"{header.external_name!r}{', ' if arguments else ''}{arguments})"
                 )
             target = self.function_names.get(node.function_id)
@@ -418,6 +418,99 @@ class _Emitter:
             raise CodegenV03Error(
                 f"cannot generate Python from invalid typed IR v0.3: {diagnostics[0].code}: {diagnostics[0].message}"
             )
+        external_headers = [
+            item for item in self.module.declarations.functions
+            if item.external_alias is not None
+        ]
+        if external_headers:
+            self.emit("from types import MappingProxyType as __verity_mapping_proxy")
+            self.emit(
+                "from verity.interop import PythonModule as __VerityPythonModule"
+            )
+            self.emit(
+                "if not isinstance(globals().get('__verity_externals'), dict):"
+            )
+            self.emit(
+                "    raise RuntimeError('generated module requires __verity_externals dict')"
+            )
+            self.emit(
+                "__verity_external_bindings = "
+                "__verity_mapping_proxy(dict(__verity_externals))"
+            )
+            for header in external_headers:
+                effect_names = {
+                    frozenset(): "pure",
+                    frozenset({"IO"}): "io",
+                    frozenset({"State"}): "state",
+                    frozenset({"IO", "State", "Unsafe"}): "unknown",
+                }
+                effect_name = effect_names.get(header.effects)
+                if effect_name is None:
+                    raise CodegenV03Error(
+                        "external function has an unsupported effect mapping"
+                    )
+                expected_parameters = tuple(
+                    (getattr(item, "name", ""), 0)
+                    for item in header.parameter_types
+                )
+                expected_result = (getattr(header.result_type, "name", ""), 0)
+                self.emit(
+                    f"__verity_binding = "
+                    f"__verity_external_bindings.get({header.external_alias!r})"
+                )
+                self.emit(
+                    "if not isinstance(__verity_binding, __VerityPythonModule):"
+                )
+                self.emit(
+                    "    raise TypeError('external binding must be a Verity PythonModule')"
+                )
+                self.emit(
+                    f"if (__verity_binding.manifest.module != {header.external_module!r} "
+                    f"or __verity_binding.manifest.trust != {header.external_trust!r}):"
+                )
+                self.emit(
+                    "    raise RuntimeError('external module identity/trust mismatch')"
+                )
+                self.emit(
+                    f"__verity_callable = "
+                    f"__verity_binding.functions.get({header.external_name!r})"
+                )
+                self.emit("if __verity_callable is None:")
+                self.emit(
+                    "    raise RuntimeError('external function is not declared by runtime manifest')"
+                )
+                self.emit(
+                    "if tuple((item.type.name, len(item.type.arguments)) "
+                    "__forbidden__):"
+                ) if False else None
+                self.emit(
+                    "if tuple((item.type.name, len(item.type.arguments)) "
+                    "for item in __verity_callable.contract.parameters) "
+                    f"!= {expected_parameters!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external parameter contract mismatch')"
+                )
+                self.emit(
+                    "if (__verity_callable.contract.returns.name, "
+                    "len(__verity_callable.contract.returns.arguments)) "
+                    f"!= {expected_result!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external return contract mismatch')"
+                )
+                self.emit(
+                    f"if __verity_callable.contract.effect != {effect_name!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external effect contract mismatch')"
+                )
+                self.emit(
+                    f"if __verity_callable.trust != {header.external_trust!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external function trust mismatch')"
+                )
         self.emit("from dataclasses import dataclass as __verity_dataclass")
         self.emit("")
         self.emit("class _VerityBorrowHandle:")
