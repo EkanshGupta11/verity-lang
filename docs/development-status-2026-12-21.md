@@ -2,7 +2,7 @@
 
 > **Update:** M3 has advanced beyond the initial restricted proof prototype.
 > The evidence pipeline now reconstructs and checks a limited linear VC directly
-> from bound typed IR for monomorphic, single-return Int functions with one
+> from bound typed IR for monomorphic, straight-line Int functions with local bindings and assignments, with one
 > comparison postcondition. Ownership traces are reconstructed from typed IR,
 > sealed into evidence, and checked by an independent transition kernel for
 > straight-line operations and a restricted structured-control-flow subset.
@@ -55,7 +55,7 @@ Implemented:
   formula subset.
 
 The evidence reader independently reconstructs the function-contract VC from
-bound typed IR for a restricted single-return Int profile and checks that the
+bound typed IR for a restricted straight-line Int profile with local bindings and assignments and checks that the
 Farkas certificate proves that exact reconstructed condition. This supports
 function-level CHECKED only when the complete obligation set is within that
 profile. Other functions remain UNKNOWN. The format and limitations are
