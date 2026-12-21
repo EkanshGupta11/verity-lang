@@ -383,7 +383,7 @@ fn calculate() -> Int:
     assert namespace["calculate"]() == 42
 
 
-def test_lowering_rejects_foreign_boundary_types_not_supported_by_typed_ir(
+def test_unused_manifest_functions_do_not_expand_typed_ir_boundary(
     tmp_path, monkeypatch
 ) -> None:
     from verity.frontend.parser import parse_ast
@@ -418,5 +418,8 @@ fn calculate(value: Int) -> Int:
     environment = PythonImportEnvironment.resolve(
         root, {"ext": manifest_path}, check_dependencies=False
     )
-    with pytest.raises(IRV03LoweringError, match="currently supported"):
-        environment.lower(root)
+    lowered = environment.lower(root)
+    assert not any(
+        item.external_alias is not None
+        for item in lowered.declarations.functions
+    )
