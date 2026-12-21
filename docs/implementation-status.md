@@ -336,7 +336,7 @@ proof profiles remain UNKNOWN. Modular calls in
 contracts/invariants, ownership-state theorems, generic recursive function induction,
 broader recursive proof support, full generated-Python translation validation,
 and the remaining adversarial/tooling gates are outstanding. A limited
-single-return translation validator and validate-python command now exist.
+straight-line translation validator for bindings, assignments, and assertions and validate-python command now exist.
 M3 is therefore not complete.
 
 
