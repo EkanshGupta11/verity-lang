@@ -1,9 +1,10 @@
 """Fail-closed security analysis over the explicit Verity Security IR v1."""
 from __future__ import annotations
-from collections import deque
-from dataclasses import dataclass, field
+
 import json
 import posixpath
+from collections import deque
+from dataclasses import dataclass, field
 from typing import Any
 
 SCHEMA = "verity-security-ir"
