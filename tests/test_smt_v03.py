@@ -1203,3 +1203,27 @@ fn bad(value: List[Int]) -> Int:
         "pattern-bound recursive field" in reason
         for reason in report.functions[0].unsupported
     )
+
+
+
+def test_v03_composes_nested_verified_calls_inside_callee_preconditions() -> None:
+    report = _verify(
+        """module v03_nested_specification_preconditions
+
+fn inner(value: Int) -> Bool:
+    ensures result == true
+    return true
+
+fn outer(value: Int) -> Bool:
+    requires inner(value)
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires outer(value)
+    ensures result >= 0
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED", caller.to_data()
