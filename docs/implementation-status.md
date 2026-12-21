@@ -350,9 +350,10 @@ contracts/invariants, ownership-state theorems, multiple recursive parameters, n
 broader recursive proof support, full generated-Python translation validation,
 and the remaining adversarial/tooling gates are outstanding. The independent
 Python translation validator now checks a bounded profile containing bindings,
-assignments, assertions, conditionals, terminal returns, and invariant loops;
-it independently constructs the expected Python AST and rejects modified loop
-invariant checks. Calls, ADT matches, ownership operations, effectful functions,
+assignments, assertions, conditionals, invariant loops, terminal returns, and
+pure direct calls to other independently validated functions. It independently
+constructs the expected Python AST and rejects modified loop-invariant checks
+and altered call targets. ADT matches, ownership operations, effectful calls,
 and broader control-flow/exception semantics remain outside this profile. The
 `validate-python` command exposes this bounded check. M3 is therefore not complete.
 
