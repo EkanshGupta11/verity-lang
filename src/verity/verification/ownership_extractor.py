@@ -1,8 +1,7 @@
 """Fail-closed ownership trace extraction from validated typed IR v0.3.
 
-This first extractor deliberately supports only straight-line ownership flow.
-Control-flow joins are left UNKNOWN until the extractor can bind branch/loop
-scope and ownership-phi semantics without trusting caller-supplied traces.
+The extractor reconstructs scoped ownership events and ownership-phi joins
+from typed IR. Unsupported transitions remain UNKNOWN.
 """
 from __future__ import annotations
 
@@ -88,48 +87,6 @@ def _expression_events(expression: Any, events: list[dict[str, Any]]) -> None:
 
 
 
-def _contains_move_expression(expression: Any) -> bool:
-    if isinstance(expression, IRV03Move):
-        return True
-    if isinstance(expression, IRV03Unary):
-        return _contains_move_expression(expression.operand)
-    if isinstance(expression, (IRV03Binary, IRV03Compare)):
-        return _contains_move_expression(expression.left) or _contains_move_expression(expression.right)
-    if isinstance(expression, (IRV03Call, IRV03Constructor)):
-        return any(_contains_move_expression(item) for item in expression.arguments)
-    if isinstance(expression, IRV03RefinementCheck):
-        return (
-            _contains_move_expression(expression.value)
-            or _contains_move_expression(expression.predicate)
-        )
-    return False
-
-
-def _contains_move(statements: tuple[Any, ...]) -> bool:
-    for statement in statements:
-        expressions = []
-        if isinstance(statement, (IRV03Binding, IRV03Assign, IRV03Return)):
-            expressions.append(statement.value)
-        elif isinstance(statement, IRV03Assert):
-            expressions.append(statement.condition)
-        elif isinstance(statement, IRV03If):
-            expressions.append(statement.condition)
-            if _contains_move(statement.then_body) or _contains_move(statement.else_body):
-                return True
-        elif isinstance(statement, IRV03While):
-            expressions.append(statement.condition)
-            expressions.extend(statement.invariants)
-            if _contains_move(statement.body):
-                return True
-        elif isinstance(statement, IRV03Match):
-            expressions.append(statement.subject)
-            if any(_contains_move(case.body) for case in statement.cases):
-                return True
-        if any(_contains_move_expression(item) for item in expressions):
-            return True
-    return False
-
-
 def _local_owner_symbols(statements: tuple[Any, ...]) -> list[int]:
     locals_found = []
     for statement in statements:
@@ -145,7 +102,7 @@ def _scoped_events(
     statements: tuple[Any, ...],
     *,
     pattern_binders: tuple[Any, ...] = (),
-    has_move_anywhere: bool = False,
+    prefix_events: tuple[dict[str, Any], ...] = (),
 ) -> dict[str, Any]:
     locals_found = set(_local_owner_symbols(statements))
     binder_symbols = []
@@ -153,15 +110,17 @@ def _scoped_events(
         symbol_id = _sid(symbol)
         locals_found.add(symbol_id)
         binder_symbols.append(symbol_id)
-    body = []
-    body.extend(
+    declarations = [
         {"kind": "declare", "symbol": symbol}
         for symbol in sorted(set(binder_symbols))
-    )
-    body.extend(_structured_events(
-        statements, allow_branch_moves=False,
-        has_move_anywhere=has_move_anywhere,
-    ))
+    ]
+    body = [
+        *declarations,
+        *_structured_events(
+            statements,
+            prefix_events=tuple([*prefix_events, *declarations]),
+        ),
+    ]
     return {
         "kind": "scope",
         "locals": sorted(locals_found),
@@ -173,8 +132,6 @@ def _structured_events(
     statements: tuple[Any, ...],
     *,
     prefix_events: tuple[dict[str, Any], ...] = (),
-    allow_branch_moves: bool = False,
-    has_move_anywhere: bool = False,
 ) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
     index = 0
@@ -205,18 +162,14 @@ def _structured_events(
             _expression_events(statement.value, events)
             events.append({"kind": "return"})
         elif isinstance(statement, IRV03If):
-            if not allow_branch_moves and has_move_anywhere:
-                raise UnsupportedOwnershipIR(
-                    "nested branch moves require full lexical-state induction"
-                )
             _expression_events(statement.condition, events)
+            current_prefix = tuple([*prefix_events, *events])
             then_scope = _scoped_events(
-                statement.then_body, has_move_anywhere=has_move_anywhere
+                statement.then_body, prefix_events=current_prefix
             )
             else_scope = _scoped_events(
-                statement.else_body, has_move_anywhere=has_move_anywhere
+                statement.else_body, prefix_events=current_prefix
             )
-            current_prefix = [*prefix_events, *events]
             then_moved = list(ownership_trace_moved_symbols(
                 [*current_prefix, then_scope]
             ))
@@ -262,17 +215,19 @@ def _structured_events(
             events.append({
                 "kind": "loop",
                 "body": [_scoped_events(
-                    statement.body, has_move_anywhere=has_move_anywhere
+                    statement.body,
+                    prefix_events=tuple([*prefix_events, *events]),
                 )],
             })
         elif isinstance(statement, IRV03Match):
             _expression_events(statement.subject, events)
+            current_prefix = tuple([*prefix_events, *events])
             cases = []
             for case in statement.cases:
                 cases.append([_scoped_events(
                     case.body,
                     pattern_binders=tuple(getattr(case.pattern, "binders", ())),
-                    has_move_anywhere=has_move_anywhere,
+                    prefix_events=current_prefix,
                 )])
             events.append({"kind": "match", "cases": cases})
         elif isinstance(statement, IRV03OwnershipPhi):
@@ -307,12 +262,9 @@ def extract_function_ownership_trace(
     events: list[dict[str, Any]] = []
     for parameter in body.parameter_symbols:
         events.append({"kind": "declare", "symbol": _sid(parameter)})
-    has_move_anywhere = _contains_move(body.body)
     events.extend(_structured_events(
         body.body,
         prefix_events=tuple(events),
-        allow_branch_moves=True,
-        has_move_anywhere=has_move_anywhere,
     ))
     return events
 
