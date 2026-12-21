@@ -301,7 +301,9 @@ def test_capabilities_command_emits_stable_machine_readable_profile(
     assert payload["commands"]["project"] == "not_implemented"
     assert payload["python_interop"]["source_import_resolution"] == "manifest_bound"
     assert payload["python_interop"]["typed_foreign_call_analysis"] == "implemented"
-    assert payload["python_interop"]["typed_ir_codegen"] == "not_implemented"
+    assert payload["python_interop"]["typed_ir_codegen"] == "implemented_scalar_ffi_profile"
+    assert payload["python_interop"]["compile_cli_manifest_binding"] == "implemented"
+    assert payload["python_interop"]["external_call_verification"] == "always_unknown"
     assert payload["python_interop"]["external_python_code_verified"] is False
 
 
