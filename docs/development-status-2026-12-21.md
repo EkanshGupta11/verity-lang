@@ -73,21 +73,24 @@ Still unsupported:
 Implemented prototype:
 - a standalone transition kernel for live/moved owners and shared/exclusive
   borrows;
-- a fail-closed typed-IR extractor for straight-line parameters, reads, moves,
-  local declarations, assignments, borrow/release operations, assertions, and
-  returns; extracted traces are sealed against the canonical IR module hash;
+- a fail-closed typed-IR extractor for straight-line ownership operations and
+  a restricted structured-control-flow subset (branches, loops, and matches
+  without local binders or path-dependent moves); extracted traces are sealed
+  against the canonical IR module hash;
 - move, assignment/reinitialization, borrow, release, and return checks;
 - branch move-state joins with checked ownership-phi summaries;
 - loop back-edge borrow-state restoration;
 - canonical hash sealing bound to an IR digest and function identity.
 
 Still incomplete:
-- structured extraction for branches, loops, matches, lexical scopes, and
-  ownership-phi records;
-- evidence-envelope integration and independent trace-to-IR validation;
-  the current straight-line extractor is not yet promoted to function-level
-  CHECKED evidence;
-- composition of ownership-state predicates with WP and SMT obligations.
+- lexical-scope events for branch/loop locals, match binders, and path-sensitive
+  ownership-phi reconstruction for branch-dependent moves;
+- WP/SMT composition of ownership-state predicates with value-state formulas;
+- broader independent trace-to-IR coverage beyond the restricted extractor.
+  The verifier now emits a separate ownership-state obligation only when the
+  independent kernel accepts the reconstructed trace; unsupported cases remain
+  UNKNOWN. Evidence envelopes re-extract and compare any non-null ownership
+  trace against the bound typed IR.
 
 The kernel validates abstract traces, not whole functions. The existing
 IR ownership dataflow validator remains the active source-level ownership
@@ -98,6 +101,8 @@ check; no function-level ownership theorem is claimed yet.
 Implemented in this session:
 - `verity capabilities` JSON/text command with a versioned, machine-readable
   capability profile;
+- `verity validate-python` command, which reports CHECKED/REJECTED/UNKNOWN for
+  the independently validated single-return Python translation subset;
 - regression test confirming unsupported targets and verification facilities
   are explicitly marked as not implemented.
 
@@ -118,8 +123,9 @@ Design requirements are documented in
 
 No new Python import FFI, tensor runtime, accelerator backend, native extension
 ABI, or security-specific Python interop has been implemented in this session.
-Generated Python and external Python packages remain outside Verity's formal
-verification claims.
+Generated Python remains UNVERIFIED generally. The new translation validator
+checks only a deliberately narrow single-return profile; contracts, calls,
+ADTs, ownership operations, and structured control flow return UNKNOWN.
 
 ## 6. Native hosted compiler and ABI/FFI
 
@@ -159,18 +165,24 @@ The implementation is proceeding in the requested order:
    subset of calls in contracts/invariants are implemented and tested.
    Unresolved specification calls and recursive call components remain
    conservative UNKNOWN cases.
-3. **Ownership-state proof semantics:** the independent transition kernel and
-   a fail-closed straight-line typed-IR trace extractor are implemented.
-   Extracted traces bind to canonical module hashes. Structured control-flow
-   extraction, evidence-envelope integration, and WP/SMT composition remain
+3. **Ownership-state proof semantics:** the independent transition kernel,
+   IR-derived trace extraction, sealed evidence records, and a separate
+   verifier ownership obligation are implemented for straight-line operations
+   and a restricted branch/loop/match subset. Lexical scopes, match binders,
+   ownership-phi reconstruction, and WP/SMT state-predicate composition remain
    open.
-4. **Recursive functions and mutually recursive ADTs:** not implemented;
-   direct recursive ADT fields are supported, but mutual recursion and
-   recursive function induction remain UNKNOWN.
-5. **Generated-Python translation validation:** not implemented.
-6. **Adversarial soundness testing and agent-facing tooling:** focused
-   adversarial regressions and the capability-report command exist; the
-   comprehensive soundness suite and full agent workflow remain incomplete.
+4. **Recursive functions and mutually recursive ADTs:** a restricted
+   structural-induction profile is implemented for monomorphic functions
+   recursing through fields in one finite recursive ADT family, including
+   mutually recursive ADTs/functions. Generic recursion and arbitrary
+   termination measures remain unsupported.
+5. **Generated-Python translation validation:** an independent AST validator
+   and CLI command exist for pure single-return functions with a restricted
+   expression grammar. Broader functions and runtime constructs remain UNKNOWN.
+6. **Adversarial soundness testing and agent-facing tooling:** focused tamper
+   rejection, non-structural-recursion rejection, capability discovery, and
+   validate-python are implemented. The comprehensive soundness suite and
+   full project-agent workflow remain incomplete.
 7. **M3 acceptance reassessment:** not performed; M3 remains open.
 
 ## CI and quality gate
