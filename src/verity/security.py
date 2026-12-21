@@ -222,12 +222,20 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                         emit("SEC-TAINTED-HTML", bid, iid, "untrusted data reaches HTML sink unescaped", name)
                     if kind == "url" and v.taints and "url_component" not in v.sanitized:
                         emit("SEC-TAINTED-URL", bid, iid, "untrusted data reaches URL sink unencoded", name)
-                    if kind == "sql" and v.taints and inst.get("parameterized") is not True:
-                        emit("SEC-SQL-INJECTION", bid, iid, "tainted SQL input requires parameter binding", name)
-                    if kind == "path" and v.taints:
+                    if kind == "sql" and v.taints:
+                        apis = data.get("parameterized_apis", [])
+                        api = inst.get("api")
+                        if not isinstance(apis, list) or api not in apis:
+                            emit("SEC-SQL-INJECTION", bid, iid,
+                                 "tainted SQL input requires a policy-registered parameterized API", name)
+                    if kind == "path":
                         path, cap = inst.get("literal_path"), inst.get("directory_capability")
+                        validator = inst.get("required_validator")
+                        if not isinstance(validator, str) or validator not in v.validated:
+                            emit("SEC-PATH-UNVALIDATED", bid, iid,
+                                 "path must carry evidence from the required containment validator", name)
                         if not isinstance(path, str) or not isinstance(cap, str):
-                            emit("SEC-PATH-UNBOUNDED", bid, iid, "tainted path lacks canonical containment proof", name)
+                            emit("SEC-PATH-UNBOUNDED", bid, iid, "path lacks canonical containment metadata", name)
                         else:
                             action = inst.get("required_action", "read")
                             if action not in state.capabilities.get(cap, frozenset()):
