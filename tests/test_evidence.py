@@ -614,13 +614,13 @@ def test_evidence_composes_value_proof_with_ir_bound_ownership_trace() -> None:
 
 def test_evidence_rejects_tampered_ownership_proof_object() -> None:
     source = (
-        "module tampered_ownership_evidence\\n\\n"
-        "fn preserve(value: Int) -> Int:\\n"
-        "    requires value >= 0\\n"
-        "    ensures result >= 0\\n"
-        "    let borrowed = borrow(value)\\n"
-        "    release(borrowed)\\n"
-        "    return value\\n"
+        "module tampered_ownership_evidence\n\n"
+        "fn preserve(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    let borrowed = borrow(value)\n"
+        "    release(borrowed)\n"
+        "    return value\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     ownership = next(
