@@ -417,7 +417,7 @@ def validate_evidence_envelope(
             return EvidenceEnvelopeResult("REJECTED", reason="ownership_trace must be an object or null")
 
         function_linear_vc_reconstructed = False
-        function_expected_linear_vcs = None
+        function_expected_linear_obligations = None
         function_matched_linear_vcs: set[int] = set()
         function_checked = (
             function["solver_status"] == "VERIFIED"
@@ -492,30 +492,31 @@ def validate_evidence_envelope(
                         obligation.get("kind") == "function_contract"
                         and value["module"]["ir"].get("schema_version") == "0.3-body"
                     ):
-                        if function_expected_linear_vcs is None:
+                        if function_expected_linear_obligations is None:
                             try:
                                 bound_module = deserialize_body_module_v03(
                                     _canonical_json(value["module"]["ir"])
                                 )
-                                function_expected_linear_vcs = (
-                                    reconstruct_linear_vcs_from_ir(
+                                function_expected_linear_obligations = (
+                                    reconstruct_linear_obligations_from_ir(
                                         bound_module, function_id
                                     )
                                 )
                             except UnsupportedIRLinearVC:
-                                function_expected_linear_vcs = ()
+                                function_expected_linear_obligations = ()
                             except (TypeError, ValueError, KeyError, OverflowError) as exc:
                                 return EvidenceEnvelopeResult(
                                     "REJECTED",
                                     reason=f"cannot reconstruct linear VC from bound IR: {exc}",
                                 )
-                        if function_expected_linear_vcs:
+                        if function_expected_linear_obligations:
                             matches = [
                                 index
-                                for index, expected_vc in enumerate(
-                                    function_expected_linear_vcs
+                                for index, (expected_kind, expected_vc) in enumerate(
+                                    function_expected_linear_obligations
                                 )
                                 if formula == expected_vc
+                                and obligation.get("kind") == expected_kind
                                 and index not in function_matched_linear_vcs
                             ]
                             if not matches:
@@ -532,10 +533,10 @@ def validate_evidence_envelope(
             else:
                 function_checked = False
                 unsupported_proof_fragment = True
-        if function_expected_linear_vcs:
+        if function_expected_linear_obligations:
             function_linear_vc_reconstructed = (
                 function_matched_linear_vcs
-                == set(range(len(function_expected_linear_vcs)))
+                == set(range(len(function_expected_linear_obligations)))
             )
             if not function_linear_vc_reconstructed:
                 function_checked = False
@@ -605,9 +606,19 @@ def validate_evidence_envelope(
             function_linear_vc_reconstructed
             and obligation_kinds.count("precondition_definedness") == 1
             and obligation_kinds.count("function_contract")
-            == len(function_expected_linear_vcs or ())
+            == sum(
+                kind == "function_contract"
+                for kind, _formula in (function_expected_linear_obligations or ())
+            )
+            and obligation_kinds.count("assertion")
+            == sum(
+                kind == "assertion"
+                for kind, _formula in (function_expected_linear_obligations or ())
+            )
             and set(obligation_kinds)
-            == {"precondition_definedness", "function_contract"}
+            == {"precondition_definedness", "function_contract", *(
+                {"assertion"} if "assertion" in obligation_kinds else set()
+            )}
             and all(
                 isinstance(item, dict)
                 and item.get("status") == "VERIFIED"
