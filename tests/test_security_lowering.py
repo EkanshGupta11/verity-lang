@@ -144,3 +144,35 @@ fn lifecycle(value: Untrusted[String]) -> Untrusted[String]:
     assert report.status == "FAILED"
     assert any(item.code in {"SEC-RESOURCE-USE-AFTER-CLOSE", "SEC-RESOURCE-CLOSE", "SEC-RESOURCE-LEAK"}
                for item in report.findings)
+
+
+def test_verified_interprocedural_sanitizer_wrapper_summary():
+    source = """module source_security
+
+fn escape(raw: Untrusted[String]) -> Sanitized[String, HtmlText]:
+    return html_escape(raw)
+
+fn render(raw: Untrusted[String]) -> Untrusted[String]:
+    let safe = escape(raw)
+    html_sink(safe)
+    return raw
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "ANALYZED", report.unsupported
+    assert not report.findings
+
+
+def test_unknown_interprocedural_call_does_not_receive_a_security_summary():
+    source = """module source_security
+
+fn wrapper(raw: Untrusted[String]) -> String:
+    return raw
+
+fn render(raw: Untrusted[String]) -> Untrusted[String]:
+    let safe = wrapper(raw)
+    html_sink(safe)
+    return raw
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "UNKNOWN"
+    assert any("no verified security summary" in item for item in report.unsupported)
