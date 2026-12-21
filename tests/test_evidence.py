@@ -669,7 +669,7 @@ def test_evidence_independently_checks_each_linear_branch_path() -> None:
         "        assert value >= 0\n"
         "    else:\n"
         "        assert value < 0\n"
-        "    return value if value >= 0 else 0 - value\n"
+        "    return 0\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
