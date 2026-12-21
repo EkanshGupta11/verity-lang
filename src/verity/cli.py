@@ -481,6 +481,12 @@ def main() -> int:
                     print(f"verity: code generation failed: {exc}", file=sys.stderr)
                     return 1
             else:
+                if args.interop_manifest:
+                    print(
+                        "verity: Python interop manifests require typed IR v0.3",
+                        file=sys.stderr,
+                    )
+                    return 1
                 try:
                     module = lower_ast(tree, filename=args.file)
                     if args.command == "ir":
