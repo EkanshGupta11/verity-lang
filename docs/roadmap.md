@@ -135,15 +135,52 @@ complete. The sequencing requirement is documented in
 
 **Priority: Very High**
 
-- [ ] Python module imports and dependency declarations.
-- [ ] Calls to Python functions through typed foreign-function interfaces.
-- [ ] External function contracts with explicit assumptions and guarantees.
-- [ ] Python object interoperability with runtime boundary checks.
-- [ ] Dependency specifications and reproducible external interface metadata.
-- [ ] Distinguish verified Verity code, trusted Python interfaces, and unverified external dependencies.
-- [ ] Prevent arbitrary Python code from being represented as verified.
+**Status: runtime/manifest foundation implemented; language integration and full object semantics remain in progress (2026-12-21).**
 
-**Exit gate:** Python dependencies are usable through explicit typed boundaries, and external code never inherits Verity verification status without justified contracts and assumptions.
+### Implemented foundation
+
+- [x] Versioned, strict JSON interop manifests with unknown-field rejection.
+- [x] Dotted Python module loading through an explicit manifest; imports execute
+  Python import-time code and are therefore an explicit trust boundary.
+- [x] Declared external function surface; undeclared symbols are not exposed.
+- [x] Runtime argument and return checks for primitive types and nested
+  `List`, homogeneous `Tuple`, `Dict`, and `Optional` values.
+- [x] Positional/keyword argument binding checks, including missing, duplicate,
+  and excess arguments.
+- [x] Explicit `trusted_interface` versus `unverified_dependency` labels;
+  neither label upgrades external code to verified.
+- [x] Explicit dependency distribution/module metadata and constrained version
+  checks (`==`, `>=`, `~=`).
+- [x] Documented import-time side effects, trust assumptions, and the limits of
+  runtime contract checks.
+
+### Remaining M5 work
+
+- [ ] Source-level Python import declarations and dependency syntax in
+  `.vpy`, with module resolution and deterministic diagnostics.
+- [ ] Typed foreign-call expressions represented in typed AST and IR, with
+  contract identity preserved through lowering and code generation.
+- [ ] External preconditions/assumptions and postconditions/guarantees, with
+  explicit effect mapping and verifier treatment.
+- [ ] Python object handles, attribute/method access, identity, mutability, and
+  lifetime/ownership semantics. `Object` is currently opaque and does not
+  certify object methods or invariants.
+- [ ] Reproducible dependency metadata/lockfiles and distribution-to-import
+  mapping (including packages whose distribution and import names differ).
+- [ ] Exception translation, callbacks, async calls, and resource-bearing FFI
+  ownership rules, each behind explicit contracts.
+- [ ] End-to-end tests proving that foreign calls cannot be mistaken for
+  verified Verity implementations.
+
+**Current boundary:** the runtime API in `verity.interop` is usable directly
+from Python, but the Verity parser, semantic analyzer, typed IR, and compiler
+do not yet represent source-level imports or foreign calls. Runtime checks
+validate values at the boundary; they do not prove Python implementation
+behavior, purity, or dependency safety.
+
+**Exit gate:** Python dependencies are usable from Verity source through
+explicit typed boundaries, and external code never inherits Verity
+verification status without justified contracts and assumptions.
 
 ## M6 — Compiler and execution system
 
