@@ -176,32 +176,39 @@ readiness or a formal soundness proof.
   proof order. SymbolId-based contract instantiation and WP composition are
   implemented for verified callees in executable expressions. Generic
   functions are specialized at concrete monomorphic call sites, including
-  transitive generic-to-generic call chains. Recursive function proofs remain
-  unsupported and return UNKNOWN. Calls inside function requires/ensures
-  clauses and loop invariants are supported when the verified callee has one
-  unambiguous equality determining its result. Already-verified nested
-  specification calls can compose through normalized contracts; unresolved
-  nested calls, effectful calls, and calls without a result-determining
-  equality remain UNKNOWN.
+  transitive generic-to-generic call chains. Structural induction supports
+  monomorphic and generic recursive function templates over one finite
+  recursive ADT family when concrete specializations exist; each recursive
+  call must preserve type parameters and pass a pattern-bound recursive field.
+  Calls inside function requires/ensures clauses and loop invariants are
+  supported when the verified callee has one unambiguous equality determining
+  its result. Nested calls in callee preconditions and postconditions compose
+  recursively under the same restrictions; unresolved calls, effectful calls,
+  and calls without a result-determining equality remain UNKNOWN.
 - SMT datatype encoding and match WP rules cover finite ADTs, generic ADT
   instances, built-in Option/Result, and directly recursive ADT fields.
-  Mutually recursive ADT groups and unsupported field theories remain
+  Mutually recursive ADT groups are supported; unsupported field theories remain
   `UNKNOWN`.
 - Ownership dataflow validation remains the existing static ownership
   check; verification reports expose an `ownership_state` result when
   move/borrow/release/ownership-join operations are present.
-- A separate ownership transition kernel now checks finite traces for live vs
+- A separate ownership transition kernel checks finite traces for live vs
   moved owners, shared/exclusive borrow conflicts, release validity, branch
-  move-phi joins, loop back-edge borrow restoration, and return-time borrow
-  leaks. Traces can be hash-sealed to an IR digest and function identity.
-  However, the IR-to-trace extractor and evidence-envelope integration are
-  not implemented yet; this kernel is not currently function-level ownership
-  proof evidence.
+  move-phi joins, loop back-edge borrow restoration, lexical scope exits,
+  match-arm move joins, and return-time borrow leaks. A fail-closed extractor
+  reconstructs supported traces from typed IR, including nested branch
+  ownership-phi records; traces are hash-sealed to an IR digest and function
+  identity, and evidence readers re-extract and compare them. Full WP/SMT
+  ownership-state composition and exceptional/early-return borrow lifetimes
+  remain incomplete.
 - `verity verify --evidence <path>` exports a hash-bound evidence envelope.
   The reader independently validates IR, function signature/body/contract
-  hashes and a tiny Boolean-constant proof profile. Only trivial functions
-  with no contracts/effects and a single well-typed Int/Bool literal return
-  can receive function-level independent `CHECKED`.
+  hashes, trivial Boolean-constant proofs, and a restricted IR-bound linear
+  proof profile. Monomorphic Int functions with straight-line local bindings,
+  assignments, independently proved assertions, assertion-only inequality
+  branches, and supported comparison contracts can receive function-level
+  `CHECKED` when every path/postcondition certificate is independently
+  reconstructed and validated. Unsupported profiles remain `UNKNOWN`.
 - An independent exact-rational Farkas checker validates linear inequality
   infeasibility certificates using exact fractions, strict schemas, and
   resource bounds. A bounded Fourier-Motzkin generator tracks non-negative
@@ -209,15 +216,20 @@ readiness or a formal soundness proof.
   certificates.
 - A canonical integer-linear VC profile represents Int variables, literals,
   addition, subtraction, integer-constant scaling, comparison assumptions,
-  and one comparison goal. The checker independently reconstructs the
-  assumptions plus negated-goal inequalities and requires exact certificate
-  matching. Strict JSON entrypoints reject duplicate keys, invalid UTF-8,
-  non-standard numeric constants, and oversized/deep inputs.
+  and one comparison goal per obligation. The IR-bound reconstructor symbolically
+  substitutes straight-line local bindings/assignments, creates separate
+  assertion and postcondition VCs, and splits assertion-only inequality
+  branches into path-specific obligations. The checker independently
+  reconstructs each obligation and requires exact certificate matching.
+  Strict JSON entrypoints reject duplicate keys, invalid UTF-8, non-standard
+  numeric constants, and oversized/deep inputs.
 - The restricted v0.3 Z3 path emits Farkas proof objects when a VC can be
-  represented and discharged by this linear profile. The evidence reader
-  validates those proof objects but leaves the overall function result
-  `UNKNOWN`, because the VC is not yet independently reconstructed from the
-  bound IR. Solver `VERIFIED` is not upgraded to function-level `CHECKED`.
+  represented and discharged by this linear profile. The evidence producer
+  emits one independently reconstructed proof record per assertion and
+  postcondition/path. The evidence reader reconstructs the expected records
+  again from bound typed IR, checks every certificate, and promotes only
+  functions whose complete obligation set is covered. Solver `VERIFIED`
+  alone is never upgraded to function-level `CHECKED`.
 
 ### Developer tooling and tests
 
