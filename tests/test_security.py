@@ -283,3 +283,18 @@ def test_non_json_security_ir_values_are_rejected():
     except SecurityIRError:
         return
     raise AssertionError("non-JSON IR value was accepted")
+
+
+def test_secret_cannot_reach_html_or_sql_sinks_after_sanitization():
+    html = analyze_security_ir(program([
+        {"op": "source", "target": "secret", "secret": "credential"},
+        {"op": "sanitize", "target": "escaped", "inputs": ["secret"],
+         "sanitizer": "verity.html_escape", "context": "html_text"},
+        {"op": "sink", "kind": "html", "inputs": ["escaped"]},
+    ]))
+    sql = analyze_security_ir(program([
+        {"op": "source", "target": "secret", "secret": "credential"},
+        {"op": "sink", "kind": "sql", "inputs": ["secret"], "api": "db.query"},
+    ], parameterized_apis=["db.query"]))
+    assert "SEC-SECRET-SINK" in codes(html)
+    assert "SEC-SECRET-SINK" in codes(sql)
