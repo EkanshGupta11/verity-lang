@@ -180,6 +180,43 @@ verified Verity functions.
 executable IR or emit compiled artifacts. That is the next compiler-integration
 gate, not a completed capability.
 
+### M5.3 — Typed IR and compiler integration
+
+**Status: implemented for scalar `Int`, `Bool`, and `String` FFI contracts
+(2026-12-22).**
+
+- [x] Preserve each referenced foreign function as an identity-bearing
+  external function header in typed IR v0.3, including alias, module, symbol,
+  signature, effects, and trust label.
+- [x] Represent source foreign calls as identity-based typed IR calls targeting
+  those external headers; validate argument/result types and effect inclusion.
+- [x] Serialize and deserialize external interface metadata with typed IR.
+- [x] Generate guarded calls through the explicit
+  `__verity_externals[alias].call(...)` runtime binding; do not emit arbitrary
+  Python imports or attribute access.
+- [x] Include referenced external contracts and their trust/UNVERIFIED status
+  in generated artifact manifests.
+- [x] Connect `PythonImportEnvironment` to IR lowering, code generation, and
+  an execution helper that supplies the explicit runtime bindings.
+- [x] Support `--interop-manifest ALIAS=PATH` for `verity ir` and
+  `verity compile` using typed IR v0.3.
+- [x] Fail closed for boundary types not expressible in the current typed IR
+  source-call profile; unused manifest declarations do not block compilation.
+- [x] Force verification status to `UNKNOWN` whenever a referenced external
+  Python function is present, including interfaces declared `pure`.
+- [x] Add end-to-end tests for IR identity/round-trip, generated runtime
+  dispatch, artifact trust metadata, CLI compilation, and proof-boundary
+  rejection.
+
+**Exit gate for the supported scalar slice: implemented.** Contract identity
+and trust survive lowering, serialization, and code generation. External
+implementations remain outside the proof boundary.
+
+**Explicit limitation:** generated Python requires the caller to inject the
+`__verity_externals` mapping. This is not a self-contained dependency loader
+or sandbox. FFI source types are currently limited to `Int`, `Bool`, and
+`String`; broader object, collection, and resource semantics remain M5 work.
+
 ### Remaining M5 work
 
 - [x] Source-level module imports with explicit alias-to-manifest binding,
@@ -188,8 +225,8 @@ gate, not a completed capability.
   against declared parameter/return types and effects.
 - [x] Runtime dispatch of `alias.function(...)` through declared manifest
   contracts, including argument/return boundary checks.
-- [ ] Preserve external-call contract identity in typed executable IR and
-  generated code; the current v0.3 lowerer still rejects imported modules.
+- [x] Preserve external-call contract identity in typed executable IR and
+  generated code for scalar `Int`, `Bool`, and `String` contracts.
 - [ ] External preconditions/assumptions and postconditions/guarantees, with
   explicit effect mapping and verifier treatment.
 - [x] Runtime opaque Python object handles; raw Python objects cannot bypass
@@ -203,15 +240,16 @@ gate, not a completed capability.
   error without treating the implementation as verified.
 - [ ] Typed exception translation, callbacks, async calls, and resource-bearing
   FFI ownership rules, each behind explicit contracts.
-- [ ] End-to-end tests proving that foreign calls cannot be mistaken for
-  verified Verity implementations.
+- [x] End-to-end tests proving that foreign calls cannot be mistaken for
+  verified Verity implementations; the verifier returns `UNKNOWN` when
+  referenced external implementations are present.
 
-**Current boundary:** source-level imports, qualified calls, manifest-backed
-semantic checking, CLI manifest binding, and runtime dispatch are implemented.
-The typed executable IR v0.3 and compiler do not yet preserve or emit foreign
-calls; modules containing imports remain rejected by the lowerer. Runtime
-checks validate values at the boundary; they do not prove Python implementation
-behavior, purity, or dependency safety. See
+**Current boundary:** source-level imports, manifest-backed semantic checking,
+typed IR identity, scalar foreign-call code generation, and explicit runtime
+dispatch are implemented. The compiler preserves external trust metadata and
+does not verify external implementations. Runtime checks validate values at
+the boundary; they do not prove Python implementation behavior, purity, or
+dependency safety. See
 `docs/specification/python-interop-v0.1.md` and
 `docs/specification/python-interop-source-v0.2.md`.
 
