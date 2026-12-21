@@ -393,3 +393,23 @@ def test_linear_vc_rejects_undeclared_and_nonlinear_expressions() -> None:
     with pytest.raises(ValueError, match="unsupported linear expression"):
         linear_vc_constraints(nonlinear)
 
+def test_linear_vc_generates_certificate_for_closed_true_comparison() -> None:
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    vc = seal_linear_vc(
+        [],
+        [],
+        {
+            "op": "lt",
+            "left": {"kind": "int", "value": 1},
+            "right": {"kind": "int", "value": 2},
+        },
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    assert check_linear_vc_proof(vc, certificate) is True
+
