@@ -1,0 +1,121 @@
+from verity.security import SecurityIRError, analyze_security_ir
+
+
+def program(instructions, **extra):
+    return {"schema": "verity-security-ir", "schema_version": "1.0", "entry": "entry",
+            "blocks": [{"id": "entry", "instructions": instructions, "successors": []}], **extra}
+
+
+def codes(report):
+    return {finding.code for finding in report.findings}
+
+
+def test_taint_propagates_through_assignments_to_html_sink():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "raw", "origin": "http"},
+        {"op": "assign", "target": "copy", "inputs": ["raw"]},
+        {"op": "sink", "kind": "html", "inputs": ["copy"]},
+    ]))
+    assert report.status == "FAILED"
+    assert "SEC-TAINTED-HTML" in codes(report)
+
+
+def test_sanitizer_is_sink_context_specific():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "raw"},
+        {"op": "sanitize", "target": "escaped", "inputs": ["raw"],
+         "sanitizer": "verity.html_escape", "context": "html_text"},
+        {"op": "sink", "kind": "html", "inputs": ["escaped"]},
+        {"op": "sink", "kind": "sql", "inputs": ["escaped"], "parameterized": False},
+    ]))
+    assert codes(report) == {"SEC-SQL-INJECTION"}
+
+
+def test_validator_requires_exact_policy_binding():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "raw"},
+        {"op": "validate", "target": "checked", "inputs": ["raw"],
+         "validator": "path_check", "predicate": "beneath_root"},
+        {"op": "sink", "kind": "public", "inputs": ["checked"]},
+    ], trusted_validators={"path_check": "beneath_root"}))
+    assert report.status == "ANALYZED"
+    assert not report.findings
+
+
+def test_untrusted_validator_cannot_upgrade_trust():
+    report = analyze_security_ir(program([
+        {"op": "source", "target": "raw"},
+        {"op": "validate", "target": "checked", "inputs": ["raw"],
+         "validator": "fake", "predicate": "safe"},
+    ]))
+    assert "SEC-VALIDATOR-UNTRUSTED" in codes(report)
+
+
+def test_secret_leak_and_policy_gated_declassification():
+    denied = analyze_security_ir(program([
+        {"op": "source", "target": "secret", "secret": "credential"},
+        {"op": "sink", "kind": "public", "inputs": ["secret"]},
+    ]))
+    assert "SEC-SECRET-LEAK" in codes(denied)
+    allowed = analyze_security_ir(program([
+        {"op": "source", "target": "aggregate", "secret": "aggregate"},
+        {"op": "declassify", "target": "released", "inputs": ["aggregate"],
+         "category": "aggregate", "reason": "approved aggregate release"},
+        {"op": "sink", "kind": "public", "inputs": ["released"]},
+    ], declassifications=["aggregate"]))
+    assert allowed.status == "ANALYZED"
+
+
+def test_raw_sql_and_unsafe_path_are_rejected():
+    sql = analyze_security_ir(program([
+        {"op": "source", "target": "user_input"},
+        {"op": "sink", "kind": "sql", "inputs": ["user_input"], "parameterized": False},
+    ]))
+    path = analyze_security_ir(program([
+        {"op": "source", "target": "filename"},
+        {"op": "sink", "kind": "path", "inputs": ["filename"],
+         "directory_capability": "uploads", "literal_path": "../../etc/passwd"},
+    ]))
+    assert "SEC-SQL-INJECTION" in codes(sql)
+    assert "SEC-PATH-TRAVERSAL" in codes(path)
+
+
+def test_resource_use_after_close_and_leak():
+    use_after_close = analyze_security_ir(program([
+        {"op": "resource_open", "target": "fd"},
+        {"op": "resource_close", "handle": "fd"},
+        {"op": "resource_use", "handle": "fd"},
+    ]))
+    leak = analyze_security_ir(program([{"op": "resource_open", "target": "socket"}]))
+    assert "SEC-RESOURCE-USE-AFTER-CLOSE" in codes(use_after_close)
+    assert "SEC-RESOURCE-LEAK" in codes(leak)
+
+
+def test_capability_authorization_requires_grant_on_every_path():
+    data = {"schema": "verity-security-ir", "schema_version": "1.0", "entry": "entry",
+            "blocks": [
+                {"id": "entry", "instructions": [], "successors": ["grant", "skip"]},
+                {"id": "grant", "instructions": [
+                    {"op": "capability_grant", "capability": "fs", "actions": ["write"]}],
+                 "successors": ["join"]},
+                {"id": "skip", "instructions": [], "successors": ["join"]},
+                {"id": "join", "instructions": [
+                    {"op": "authorize", "capability": "fs", "action": "write"}],
+                 "successors": []},
+            ]}
+    report = analyze_security_ir(data)
+    assert "SEC-AUTHORIZATION-DENIED" in codes(report)
+
+
+def test_unknown_operations_never_yield_clean_report():
+    report = analyze_security_ir(program([{"op": "dynamic_eval", "target": "x"}]))
+    assert report.status == "UNKNOWN"
+    assert report.unsupported
+
+
+def test_invalid_schema_is_rejected():
+    try:
+        analyze_security_ir({})
+    except SecurityIRError:
+        return
+    raise AssertionError("invalid schema was accepted")
