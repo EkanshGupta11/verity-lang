@@ -210,3 +210,132 @@ def check_farkas_certificate_json(
         raise ValueError(f"invalid certificate JSON: {exc}") from exc
     return check_farkas_certificate(certificate)
 
+def _validate_linear_obligation(obligation: Any) -> None:
+    if not isinstance(obligation, dict) or set(obligation) != {
+        "schema", "schema_version", "condition_sha256", "variables", "constraints"
+    }:
+        raise ValueError("malformed linear obligation fields")
+    if obligation["schema"] != "verity-linear-obligation":
+        raise ValueError("unsupported linear obligation schema")
+    if type(obligation["schema_version"]) is not int or obligation["schema_version"] != 1:
+        raise ValueError("unsupported linear obligation schema version")
+    digest = obligation["condition_sha256"]
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+    ):
+        raise ValueError("condition_sha256 must be a lowercase SHA-256 digest")
+    variables = obligation["variables"]
+    constraints = obligation["constraints"]
+    if not isinstance(variables, list) or len(variables) > _MAX_VARIABLES:
+        raise ValueError("invalid or excessive obligation variable list")
+    if any(not isinstance(name, str) or not name for name in variables):
+        raise ValueError("obligation variable names must be non-empty strings")
+    if len(set(variables)) != len(variables):
+        raise ValueError("duplicate obligation variable name")
+    if not isinstance(constraints, list) or not constraints:
+        raise ValueError("obligation constraints must be a non-empty list")
+    if len(constraints) > _MAX_CONSTRAINTS:
+        raise OverflowError("too many obligation constraints")
+    for index, constraint in enumerate(constraints):
+        if not isinstance(constraint, dict) or set(constraint) != {"coefficients", "bound"}:
+            raise ValueError(f"malformed obligation constraint {index}")
+        coefficients = constraint["coefficients"]
+        if not isinstance(coefficients, dict) or not set(coefficients).issubset(variables):
+            raise ValueError(f"invalid obligation coefficient map {index}")
+        _fraction(constraint["bound"], f"obligation constraint {index} bound")
+        for name, value in coefficients.items():
+            _fraction(value, f"obligation constraint {index} coefficient {name}")
+
+
+def canonical_linear_obligation(obligation: Any) -> str:
+    """Canonicalize the versioned linear arithmetic obligation payload."""
+    import json
+
+    _validate_linear_obligation(obligation)
+    return json.dumps(
+        obligation, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+
+
+def seal_farkas_obligation(
+    obligation: Any, certificate: Any
+) -> dict[str, Any]:
+    """Bind a Farkas proof to one canonical linear obligation.
+
+    The condition digest is supplied by the verification-condition producer.
+    The independent checker validates its shape and exact binding, but does not
+    trust it as proof that the producer translated source/IR correctly.
+    """
+    import hashlib
+
+    _validate_linear_obligation(obligation)
+    if certificate.get("variables") != obligation["variables"]:
+        raise ValueError("certificate variables do not match obligation")
+    if certificate.get("constraints") != obligation["constraints"]:
+        raise ValueError("certificate constraints do not match obligation")
+    check_farkas_certificate(certificate)
+    obligation_json = canonical_linear_obligation(obligation)
+    certificate_json = canonical_farkas_certificate(certificate)
+    return {
+        "schema": "verity-bound-farkas-proof",
+        "schema_version": 1,
+        "obligation": obligation,
+        "obligation_sha256": hashlib.sha256(
+            obligation_json.encode("utf-8")
+        ).hexdigest(),
+        "certificate": certificate,
+        "certificate_sha256": hashlib.sha256(
+            certificate_json.encode("utf-8")
+        ).hexdigest(),
+    }
+
+
+def check_bound_farkas_obligation(
+    record: Any, *, expected_condition_sha256: str
+) -> bool:
+    """Independently check an arithmetic proof bound to an expected VC digest."""
+    import hashlib
+    import json
+
+    if not isinstance(record, dict) or set(record) != {
+        "schema", "schema_version", "obligation", "obligation_sha256",
+        "certificate", "certificate_sha256",
+    }:
+        raise ValueError("malformed bound Farkas proof fields")
+    if record["schema"] != "verity-bound-farkas-proof" or type(
+        record["schema_version"]
+    ) is not int or record["schema_version"] != 1:
+        raise ValueError("unsupported bound Farkas proof schema")
+    if (
+        not isinstance(expected_condition_sha256, str)
+        or len(expected_condition_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in expected_condition_sha256)
+    ):
+        raise ValueError("expected condition digest must be lowercase SHA-256")
+    obligation = record["obligation"]
+    _validate_linear_obligation(obligation)
+    if obligation["condition_sha256"] != expected_condition_sha256:
+        raise ValueError("linear obligation is bound to a different condition")
+    obligation_json = canonical_linear_obligation(obligation)
+    obligation_digest = hashlib.sha256(obligation_json.encode("utf-8")).hexdigest()
+    if record["obligation_sha256"] != obligation_digest:
+        raise ValueError("linear obligation digest mismatch")
+
+    certificate = record["certificate"]
+    if not isinstance(certificate, dict):
+        raise ValueError("malformed bound Farkas certificate")
+    certificate_json = json.dumps(
+        certificate, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    )
+    certificate_digest = hashlib.sha256(certificate_json.encode("utf-8")).hexdigest()
+    if record["certificate_sha256"] != certificate_digest:
+        raise ValueError("bound Farkas certificate digest mismatch")
+    if certificate.get("variables") != obligation["variables"]:
+        raise ValueError("certificate variables do not match obligation")
+    if certificate.get("constraints") != obligation["constraints"]:
+        raise ValueError("certificate constraints do not match obligation")
+    return check_farkas_certificate(certificate)
+
