@@ -24,8 +24,8 @@ from verity.verification.smt import (
     verify_body_module_v03,
     verify_module,
 )
-from verity.verification.translation_validation import validate_generated_python_v03
 from verity.security import SecurityIRError, analyze_security_ir
+from verity.verification.translation_validation import validate_generated_python_v03
 
 
 def build_parser() -> argparse.ArgumentParser:
