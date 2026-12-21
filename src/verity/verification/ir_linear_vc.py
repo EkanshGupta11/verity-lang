@@ -564,6 +564,8 @@ def _expression_symbols(expression: Any) -> set[int]:
         return _expression_symbols(expression.left) | _expression_symbols(expression.right)
     if isinstance(expression, IRV03Compare):
         return _expression_symbols(expression.left) | _expression_symbols(expression.right)
+    if isinstance(expression, IRV03Call):
+        return set().union(*(_expression_symbols(item) for item in expression.arguments))
     if isinstance(expression, IRV03Literal):
         return set()
     return set()
