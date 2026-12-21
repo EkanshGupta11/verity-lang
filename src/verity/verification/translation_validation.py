@@ -1,0 +1,239 @@
+"""Independent, fail-closed validation for a small generated-Python profile.
+
+The validator does not trust the backend's manifest or source map. It parses
+Python independently and compares supported IR functions with a separately
+constructed Python AST. Unsupported IR remains UNKNOWN.
+"""
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from typing import Any
+
+from verity.ir_v03_body import (
+    IRV03Binary,
+    IRV03BodyModule,
+    IRV03Compare,
+    IRV03Literal,
+    IRV03Return,
+    IRV03Unary,
+    IRV03Variable,
+    validate_body_module,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TranslationValidationResult:
+    status: str
+    checked_functions: tuple[str, ...] = ()
+    unsupported: tuple[str, ...] = ()
+    reason: str | None = None
+
+
+class _UnsupportedTranslation(Exception):
+    pass
+
+
+def _function_name(name: str) -> str:
+    import keyword
+    import re
+
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+        raise _UnsupportedTranslation("non-identifier function names are not in this profile")
+    if keyword.iskeyword(name) or name.startswith("__verity_"):
+        raise _UnsupportedTranslation("mangled function names are not in this profile")
+    return name
+
+
+def _expression_source(expression: Any, names: dict[object, str]) -> str:
+    if isinstance(expression, IRV03Literal):
+        if type(expression.value) not in {int, bool, str}:
+            raise _UnsupportedTranslation("unsupported literal")
+        return repr(expression.value)
+    if isinstance(expression, IRV03Variable):
+        try:
+            return f"{names[expression.symbol_id]}.get()"
+        except KeyError as exc:
+            raise _UnsupportedTranslation("expression references an unbound symbol") from exc
+    if isinstance(expression, IRV03Unary):
+        if expression.operator not in {"not", "-", "+"}:
+            raise _UnsupportedTranslation("unsupported unary operator")
+        token = "not " if expression.operator == "not" else expression.operator
+        return f"({token}{_expression_source(expression.operand, names)})"
+    if isinstance(expression, IRV03Binary):
+        if expression.operator not in {"+", "-", "*", "//", "%"}:
+            raise _UnsupportedTranslation("unsupported binary operator")
+        return (
+            f"({_expression_source(expression.left, names)} {expression.operator} "
+            f"{_expression_source(expression.right, names)})"
+        )
+    if isinstance(expression, IRV03Compare):
+        if expression.operator not in {"==", "!=", "<", "<=", ">", ">="}:
+            raise _UnsupportedTranslation("unsupported comparison operator")
+        return (
+            f"({_expression_source(expression.left, names)} {expression.operator} "
+            f"{_expression_source(expression.right, names)})"
+        )
+    raise _UnsupportedTranslation(f"unsupported expression {type(expression).__name__}")
+
+
+def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
+    if header.effects or body.requires or body.ensures:
+        raise _UnsupportedTranslation("contracts and effects are outside this translation profile")
+    if len(body.body) != 1 or not isinstance(body.body[0], IRV03Return):
+        raise _UnsupportedTranslation("only a single-return function body is supported")
+    name = _function_name(header.name)
+    symbols = {
+        symbol: f"__verity_symbol_{symbol.value}"
+        for symbol in body.parameter_symbols
+    }
+    args = [f"__verity_arg_{index}" for index, _ in enumerate(body.parameter_symbols)]
+    assignments = [
+        f"    {symbols[symbol]} = _VerityCell({argument})"
+        for symbol, argument in zip(body.parameter_symbols, args)
+    ]
+    value = _expression_source(body.body[0].value, symbols)
+    source = (
+        f"def {name}({', '.join(args)}):\n"
+        + ("\n".join(assignments) + "\n" if assignments else "")
+        + f"    return {value}\n"
+    )
+    return ast.parse(source).body[0]
+
+
+def _validate_cell_get(module: ast.Module) -> bool:
+    cell = next(
+        (item for item in module.body if isinstance(item, ast.ClassDef) and item.name == "_VerityCell"),
+        None,
+    )
+    if cell is None or any(not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in cell.body):
+        return False
+    getter = next(
+        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "get"),
+        None,
+    )
+    if getter is None:
+        return False
+    expected = ast.parse(
+        "def get(self):\n"
+        "    if not self.live:\n"
+        "        raise RuntimeError('use after move')\n"
+        "    if self.mutable:\n"
+        "        raise RuntimeError('owner accessed while mutably borrowed')\n"
+        "    return self.value\n"
+    ).body[0]
+    return ast.dump(getter, include_attributes=False) == ast.dump(expected, include_attributes=False)
+
+
+def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> bool:
+    names: list[str] = []
+    for item in module.body:
+        if isinstance(item, ast.ImportFrom):
+            if (
+                item.module != "dataclasses"
+                or item.level != 0
+                or [(alias.name, alias.asname) for alias in item.names]
+                != [("dataclass", "__verity_dataclass")]
+            ):
+                return False
+            names.append("__dataclasses_import__")
+        elif isinstance(item, ast.ClassDef):
+            names.append(item.name)
+            if item.name == "_VerityBorrowHandle":
+                if any(not isinstance(child, ast.FunctionDef) for child in item.body):
+                    return False
+            elif item.name == "_VerityCell":
+                if any(not isinstance(child, ast.FunctionDef) for child in item.body):
+                    return False
+            elif item.name == "_VerityADT":
+                if (
+                    len(item.decorator_list) != 1
+                    or not isinstance(item.decorator_list[0], ast.Call)
+                    or not isinstance(item.decorator_list[0].func, ast.Name)
+                    or item.decorator_list[0].func.id != "__verity_dataclass"
+                    or any(not isinstance(child, ast.AnnAssign) for child in item.body)
+                ):
+                    return False
+            else:
+                return False
+        elif isinstance(item, ast.FunctionDef):
+            names.append(item.name)
+            if item.name != "_verity_refine" and item.name not in expected_functions:
+                return False
+            if item.decorator_list:
+                return False
+        else:
+            # No module-level assignments, expressions, control flow, or calls.
+            return False
+    required = {
+        "__dataclasses_import__",
+        "_VerityBorrowHandle",
+        "_VerityCell",
+        "_verity_refine",
+        "_VerityADT",
+        *expected_functions,
+    }
+    return len(names) == len(required) and set(names) == required
+
+
+def validate_generated_python_v03(
+    module: IRV03BodyModule,
+    generated_python: str,
+    *,
+    max_bytes: int = 2_000_000,
+) -> TranslationValidationResult:
+    """Validate a bounded generated-Python subset against independently built AST."""
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+    if not isinstance(generated_python, str):
+        return TranslationValidationResult("REJECTED", reason="generated Python must be text")
+    if len(generated_python.encode("utf-8", errors="replace")) > max_bytes:
+        return TranslationValidationResult("UNKNOWN", reason="generated Python exceeds byte limit")
+    diagnostics = validate_body_module(module)
+    if diagnostics:
+        return TranslationValidationResult("REJECTED", reason=diagnostics[0].message)
+    try:
+        parsed = ast.parse(generated_python, mode="exec")
+    except (SyntaxError, ValueError, TypeError) as exc:
+        return TranslationValidationResult("REJECTED", reason=f"generated Python does not parse: {exc}")
+
+    expected: dict[str, ast.FunctionDef] = {}
+    unsupported: list[str] = []
+    bodies = {item.function_id: item for item in module.bodies}
+    for header in module.declarations.functions:
+        body = bodies[header.function_id]
+        try:
+            expected[header.name] = _expected_function(module, body, header)
+        except _UnsupportedTranslation as exc:
+            unsupported.append(f"{header.name}: {exc}")
+    if unsupported:
+        return TranslationValidationResult(
+            "UNKNOWN", unsupported=tuple(unsupported),
+            reason="one or more functions are outside the independently validated translation profile",
+        )
+
+    if not _validate_module_shell(parsed, set(expected)):
+        return TranslationValidationResult(
+            "REJECTED", reason="generated module contains unexpected or modified runtime structure"
+        )
+    actual_functions = {
+        item.name: item for item in parsed.body if isinstance(item, ast.FunctionDef)
+        and item.name in expected
+    }
+    if set(actual_functions) != set(expected):
+        return TranslationValidationResult("REJECTED", reason="generated function set differs from typed IR")
+    for name, expected_node in expected.items():
+        if ast.dump(actual_functions[name], include_attributes=False) != ast.dump(
+            expected_node, include_attributes=False
+        ):
+            return TranslationValidationResult(
+                "REJECTED", reason=f"generated function {name!r} does not match its typed IR translation"
+            )
+    if not _validate_cell_get(parsed):
+        return TranslationValidationResult(
+            "REJECTED", reason="generated ownership cell read helper does not preserve checked read semantics"
+        )
+    return TranslationValidationResult(
+        "CHECKED", checked_functions=tuple(sorted(expected)),
+        reason="all functions match the independently validated single-return Python profile",
+    )
