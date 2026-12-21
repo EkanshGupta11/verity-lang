@@ -193,6 +193,7 @@ BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "PersonalData": TypeConstructorInfo("PersonalData", 0),
     "SessionState": TypeConstructorInfo("SessionState", 0),
     "FilesystemPath": TypeConstructorInfo("FilesystemPath", 0),
+    "ValidatedInput": TypeConstructorInfo("ValidatedInput", 0),
 }
 
 _BUILTIN_VARIANT_SIGNATURES: dict[str, FunctionType] = {
