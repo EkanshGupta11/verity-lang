@@ -142,7 +142,7 @@ def test_path_sink_requires_matching_directory_capability():
         {"op": "sink", "kind": "path", "inputs": ["name"],
          "directory_capability": "uploads", "literal_path": "avatar.png",
          "required_action": "write"},
-    ]))
+    ], capability_grants={"uploads": ["read"]}))
     assert "SEC-PATH-CAPABILITY" in codes(report)
 
 def test_path_sink_requires_trusted_containment_validator():
@@ -154,7 +154,8 @@ def test_path_sink_requires_trusted_containment_validator():
         {"op": "sink", "kind": "path", "inputs": ["checked"],
          "directory_capability": "uploads", "required_validator": "beneath_uploads",
          "literal_path": "avatar.png"},
-    ], trusted_validators={"beneath_uploads": "beneath:uploads"}))
+    ], trusted_validators={"beneath_uploads": "beneath:uploads"},
+       capability_grants={"uploads": ["read"]}))
     assert report.status == "ANALYZED"
     assert not report.findings
 
