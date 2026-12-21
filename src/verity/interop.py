@@ -264,7 +264,6 @@ def load_python_module(manifest: InteropManifest, *, check_dependencies: bool = 
                 installed = importlib.metadata.version(dependency.distribution)
             except importlib.metadata.PackageNotFoundError as exc:
                 raise InteropError(f"dependency {dependency.distribution!r} is not installed") from exc
-            operator, required = dependency.version[:2], dependency.version[2:]
             from packaging.specifiers import SpecifierSet
             if installed not in SpecifierSet(dependency.version):
                 raise InteropError(
