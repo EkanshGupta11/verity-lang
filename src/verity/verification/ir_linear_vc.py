@@ -203,15 +203,24 @@ def _expand_pure_calls(
         if len(headers) != 1 or len(bodies) != 1:
             raise UnsupportedIRLinearVC("pure call must resolve to one typed-IR function")
         header, body = headers[0], bodies[0]
+        expanded_arguments = tuple(
+            _expand_pure_calls(
+                item, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            )
+            for item in expression.arguments
+        )
         argument_types = [
             getattr(item, "type", getattr(item, "result_type", None))
-            for item in expression.arguments
+            for item in expanded_arguments
         ]
         if (
             header.type_parameters
             or header.effects
             or expression.effects
-            or len(expression.arguments) != len(header.parameter_types)
+            or len(expanded_arguments) != len(header.parameter_types)
             or not all(_is_int_type(item) for item in (*header.parameter_types, header.result_type))
             or not all(_is_int_type(item) for item in argument_types)
         ):
@@ -295,7 +304,7 @@ def _expand_pure_calls(
             raise UnsupportedIRLinearVC("pure call callee must have one straight-line return")
         substitutions = {
             symbol.value: argument
-            for symbol, argument in zip(body.parameter_symbols, expression.arguments)
+            for symbol, argument in zip(body.parameter_symbols, expanded_arguments)
         }
         returned = _substitute_expression(body.body[0].value, substitutions)
         return _expand_pure_calls(
@@ -553,20 +562,29 @@ def reconstruct_linear_obligations_from_ir(
             ))
 
     obligations: list[tuple[str, dict[str, Any]]] = []
+    call_obligations: list[tuple[str, dict[str, Any]]] = []
     paths = [initial_assumptions]
     return_value: Any | None = None
     for statement in body.body:
         if isinstance(statement, IRV03Binding):
             if not _is_int_type(statement.type):
                 raise UnsupportedIRLinearVC("only Int local bindings are supported")
-            value = _expand_pure_calls(statement.value, module)
-            value = _substitute_expression(value, substitutions)
+            value = _substitute_expression(statement.value, substitutions)
+            value = _expand_pure_calls(
+                value, module, call_obligations=call_obligations,
+                assumption_paths=paths, allowed_symbols=parameter_symbols,
+                result_symbol=result_symbol,
+            )
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, IRV03Assign):
             if statement.symbol_id.value not in substitutions:
                 raise UnsupportedIRLinearVC("assignment target must be a previously bound local")
-            value = _expand_pure_calls(statement.value, module)
-            value = _substitute_expression(value, substitutions)
+            value = _substitute_expression(statement.value, substitutions)
+            value = _expand_pure_calls(
+                value, module, call_obligations=call_obligations,
+                assumption_paths=paths, allowed_symbols=parameter_symbols,
+                result_symbol=result_symbol,
+            )
             substitutions[statement.symbol_id.value] = value
         elif isinstance(statement, (IRV03Assert, IRV03If)):
             expanded_statement = _expand_statement_calls(statement, module)
@@ -582,8 +600,12 @@ def reconstruct_linear_obligations_from_ir(
         elif isinstance(statement, IRV03Return):
             if return_value is not None:
                 raise UnsupportedIRLinearVC("multiple returns are outside the linear VC profile")
-            return_value = _expand_pure_calls(statement.value, module)
-            return_value = _substitute_expression(return_value, substitutions)
+            return_value = _substitute_expression(statement.value, substitutions)
+            return_value = _expand_pure_calls(
+                return_value, module, call_obligations=call_obligations,
+                assumption_paths=paths, allowed_symbols=parameter_symbols,
+                result_symbol=result_symbol,
+            )
         else:
             raise UnsupportedIRLinearVC(
                 f"control flow is outside the straight-line linear VC profile: {type(statement).__name__}"
@@ -604,7 +626,11 @@ def reconstruct_linear_obligations_from_ir(
     for path in paths:
         for ensure in body.ensures:
             for conjunct in _comparison_conjuncts(ensure):
-                conjunct = _expand_pure_calls(conjunct, module)
+                conjunct = _expand_pure_calls(
+                    conjunct, module, call_obligations=call_obligations,
+                    assumption_paths=paths, allowed_symbols=parameter_symbols,
+                    result_symbol=result_symbol,
+                )
                 obligations.append((
                     "function_contract",
                     seal_linear_vc(
@@ -622,7 +648,7 @@ def reconstruct_linear_obligations_from_ir(
                     raise UnsupportedIRLinearVC(
                         "linear VC obligation count exceeds the configured limit"
                     )
-    return tuple(obligations)
+    return tuple((*call_obligations, *obligations))
 
 
 def reconstruct_linear_vcs_from_ir(
