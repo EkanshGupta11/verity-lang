@@ -128,6 +128,44 @@ def _comparison(
     }
 
 
+def _comparison_goal_variants(expression: Any) -> tuple[Any, ...]:
+    """Turn equality goals into two conjunctive inequalities for Farkas proofs."""
+    if isinstance(expression, IRV03Compare) and expression.operator == "==":
+        return (
+            IRV03Compare("<=", expression.left, expression.right, expression.span),
+            IRV03Compare(">=", expression.left, expression.right, expression.span),
+        )
+    return (expression,)
+
+
+def _seal_comparison_goal(
+    kind: str,
+    variables: list[str],
+    assumptions: list[dict[str, Any]],
+    expression: Any,
+    *,
+    allowed_symbols: set[int],
+    result_symbol: int,
+    result_value: Any,
+) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (
+            kind,
+            seal_linear_vc(
+                variables,
+                list(assumptions),
+                _comparison(
+                    variant,
+                    allowed_symbols,
+                    result_symbol=result_symbol,
+                    result_value=result_value,
+                ),
+            ),
+        )
+        for variant in _comparison_goal_variants(expression)
+    ]
+
+
 def _substitute_expression(
     expression: Any, substitutions: dict[int, Any]
 ) -> Any:
@@ -258,26 +296,24 @@ def _expand_pure_calls(
                         allowed_symbols=allowed_symbols,
                         result_symbol=result_symbol,
                     )
-                    goal = _comparison(
-                        instantiated, allowed_symbols,
-                        result_symbol=result_symbol,
-                        result_value=IRV03Literal(
-                            0, VerityType.INT, conjunct.span
-                        ),
-                    )
                     for path in assumption_paths:
-                        call_obligations.append((
-                            "call_precondition",
-                            seal_linear_vc(
+                        call_obligations.extend(
+                            _seal_comparison_goal(
+                                "call_precondition",
                                 [
                                     f"s{item}" for item in sorted(
                                         (*allowed_symbols, result_symbol)
                                     )
                                 ],
-                                list(path),
-                                goal,
-                            ),
-                        ))
+                                path,
+                                instantiated,
+                                allowed_symbols=allowed_symbols,
+                                result_symbol=result_symbol,
+                                result_value=IRV03Literal(
+                                    0, VerityType.INT, conjunct.span
+                                ),
+                            )
+                        )
                         if len(call_obligations) > _MAX_LINEAR_OBLIGATIONS:
                             raise UnsupportedIRLinearVC(
                                 "linear call-precondition obligation count exceeds the configured limit"
@@ -433,15 +469,19 @@ def _branch_assertion_paths(
                         raise UnsupportedIRLinearVC(
                             "assertions may not depend on the result symbol"
                         )
-                    goal = _comparison(
-                        conjunct, parameter_symbols,
-                        result_symbol=result_symbol,
-                        result_value=IRV03Literal(0, VerityType.INT, conjunct.span),
+                    obligations.extend(
+                        _seal_comparison_goal(
+                            "assertion",
+                            variables,
+                            current_path,
+                            conjunct,
+                            allowed_symbols=parameter_symbols,
+                            result_symbol=result_symbol,
+                            result_value=IRV03Literal(
+                                0, VerityType.INT, conjunct.span
+                            ),
+                        )
                     )
-                    obligations.append((
-                        "assertion",
-                        seal_linear_vc(variables, list(current_path), goal),
-                    ))
                     if len(obligations) > _MAX_LINEAR_OBLIGATIONS:
                         raise UnsupportedIRLinearVC(
                             "linear VC obligation count exceeds the configured limit"
@@ -631,19 +671,17 @@ def reconstruct_linear_obligations_from_ir(
                     assumption_paths=paths, allowed_symbols=parameter_symbols,
                     result_symbol=result_symbol,
                 )
-                obligations.append((
-                    "function_contract",
-                    seal_linear_vc(
+                obligations.extend(
+                    _seal_comparison_goal(
+                        "function_contract",
                         variables,
-                        list(path),
-                        _comparison(
-                            conjunct,
-                            parameter_symbols,
-                            result_symbol=result_symbol,
-                            result_value=return_value,
-                        ),
-                    ),
-                ))
+                        path,
+                        conjunct,
+                        allowed_symbols=parameter_symbols,
+                        result_symbol=result_symbol,
+                        result_value=return_value,
+                    )
+                )
                 if len(obligations) > _MAX_LINEAR_OBLIGATIONS:
                     raise UnsupportedIRLinearVC(
                         "linear VC obligation count exceeds the configured limit"
