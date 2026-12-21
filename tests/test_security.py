@@ -207,3 +207,21 @@ def test_secret_control_dependency_cannot_leak_to_public_sink():
     }
     report = analyze_security_ir(data)
     assert "SEC-SECRET-LEAK" in codes(report)
+
+def test_sanitizer_does_not_erase_implicit_control_taint():
+    data = {
+        "schema": "verity-security-ir", "schema_version": "1.0", "entry": "entry",
+        "blocks": [
+            {"id": "entry", "instructions": [
+                {"op": "source", "target": "flag"},
+                {"op": "source", "target": "message"},
+                {"op": "sanitize", "target": "escaped", "inputs": ["message"],
+                 "sanitizer": "verity.html_escape", "context": "html_text"},
+            ], "successors": [{"target": "render", "condition": "flag"}]},
+            {"id": "render", "instructions": [
+                {"op": "sink", "kind": "html", "inputs": ["escaped"]}],
+             "successors": []},
+        ],
+    }
+    report = analyze_security_ir(data)
+    assert "SEC-TAINTED-HTML" in codes(report)
