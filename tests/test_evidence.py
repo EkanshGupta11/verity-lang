@@ -562,8 +562,7 @@ def test_evidence_independently_reconstructs_acyclic_pure_int_calls() -> None:
         "fn increment(value: Int) -> Int:\n"
         "    requires value >= 0\n"
         "    ensures result >= 1\n"
-        "    let adjusted: Int = plus_one(value)\n"
-        "    return adjusted\n"
+        "    return plus_one(value)\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     result = validate_evidence_envelope(json.dumps(artifact))
