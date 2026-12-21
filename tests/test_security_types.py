@@ -1,9 +1,9 @@
 from verity.security_types import (
-    SecurityTypeError,
     declassify_type,
     require_capability,
     sanitize_type,
     security_assignable,
+    SecurityTypeError,
     validate_trust_type,
 )
 from verity.types import AppliedType, PrimitiveType
