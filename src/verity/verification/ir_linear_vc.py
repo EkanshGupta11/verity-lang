@@ -695,7 +695,7 @@ def reconstruct_linear_obligations_from_ir(
                     raise UnsupportedIRLinearVC(
                         "linear VC obligation count exceeds the configured limit"
                     )
-    return tuple((*call_obligations, *obligations))
+    return (*call_obligations, *obligations)
 
 
 def reconstruct_linear_vcs_from_ir(
