@@ -14,6 +14,7 @@ from verity.ir_v03_body import (
     IRV03If,
     IRV03Literal,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03Return,
     IRV03Variable,
 )
@@ -81,7 +82,7 @@ def test_extractor_reconstructs_branch_events_without_scope_or_move_changes():
         IRV03If(
             IRV03Literal(True, BOOL, SPAN),
             (IRV03Assert(IRV03Compare(">", IRV03Variable(SymbolId(10), INT, SPAN), IRV03Literal(0, INT, SPAN), SPAN), SPAN),),
-            (IRV03Assert(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),),
+            (IRV03Assert(IRV03Compare(">", IRV03Variable(SymbolId(10), INT, SPAN), IRV03Literal(0, INT, SPAN), SPAN), SPAN),),
             SPAN,
         ),
         IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
@@ -109,6 +110,13 @@ def test_extractor_keeps_control_flow_moves_unknown():
                 IRV03Move(SymbolId(10), INT, SPAN), SPAN,
             ),),
             (),
+            SPAN,
+        ),
+        IRV03OwnershipPhi(
+            IRV03Literal(True, BOOL, SPAN),
+            (SymbolId(10),),
+            (),
+            (SymbolId(10),),
             SPAN,
         ),
         IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
