@@ -388,8 +388,6 @@ def test_unused_manifest_functions_do_not_expand_typed_ir_boundary(
 ) -> None:
     from verity.frontend.parser import parse_ast
     from verity.interop_source import PythonImportEnvironment
-    from verity.ir_v03_lowering import IRV03LoweringError
-
     python_module = types.ModuleType("typed_ir_float_fixture")
     python_module.identity = lambda value: value
     monkeypatch.setitem(sys.modules, "typed_ir_float_fixture", python_module)
