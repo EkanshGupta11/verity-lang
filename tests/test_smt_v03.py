@@ -1180,3 +1180,26 @@ fn from_b(value: B) -> Int:
     assert report.status == "VERIFIED", (report.to_data(), [item.unsupported for item in report.functions])
     assert {item.function for item in report.functions} == {"from_a", "from_b"}
     assert all(item.status == "VERIFIED" for item in report.functions)
+
+
+
+def test_v03_rejects_recursive_call_that_reuses_original_adt_parameter() -> None:
+    report = _verify(
+        """module v03_non_structural_recursion
+
+type List[T] = Nil | Cons(head: T, tail: List[T])
+
+fn bad(value: List[Int]) -> Int:
+    ensures result >= 0
+    match value:
+        case Nil:
+            return 0
+        case Cons(item, rest):
+            return bad(value)
+"""
+    )
+    assert report.status == "UNKNOWN"
+    assert any(
+        "pattern-bound recursive field" in reason
+        for reason in report.functions[0].unsupported
+    )
