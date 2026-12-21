@@ -12,7 +12,7 @@ Use the Python API or CLI:
 
     verity security-audit program.security.json
 
-Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis and declassifications. Blocks contain id, instructions, and successors. Instructions use explicit op names and optional stable ids.
+Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_sources, trusted_validators, parameterized_apis and declassifications. Blocks contain id, instructions, and successors. Successors may be block IDs or edges with target and condition fields. A condition edge propagates the condition's taint and secret labels as implicit-flow dependencies; the current join is conservative and can overtaint after merges. Instructions use explicit op names and optional stable ids.
 
 ## Implemented areas
 
@@ -37,7 +37,7 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 - SQL parameterization is an explicit IR marker; future frontend lowering must emit it only for a real parameter-binding API.
 - Path checks reject dynamic tainted path composition unless a future directory-capability refinement proves containment. String-prefix checks are not accepted as canonical containment proofs.
 - Resource semantics cover explicit CFG lifecycle events. Exceptions, callbacks, concurrency, aliasing, destructors and implicit host resources remain unsupported and must be lowered conservatively.
-- Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.
+- Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.\n- Interprocedural summaries, exceptions, callbacks and arbitrary aliasing are not yet lowered into Security IR.\n- The security labels are IR-level semantics; first-class source syntax and static generic wrappers such as Untrusted[T], Secret[T,C] and Capability[R] are not yet integrated into the frontend type checker.
 - Security reports describe only the supplied IR. They do not certify generated Python, external packages, runtime configuration or the operating system.
 
 ## Adversarial coverage
