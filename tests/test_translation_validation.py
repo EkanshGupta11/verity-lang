@@ -12,6 +12,7 @@ from verity.ir_v03_body import (
     IRV03BodyModule,
     IRV03Compare,
     IRV03FunctionBody,
+    IRV03If,
     IRV03Literal,
     IRV03Return,
     IRV03Variable,
@@ -150,3 +151,75 @@ def test_translation_validator_rejects_tampered_cell_assignment_helper():
 
     assert result.status == "REJECTED"
     assert "read helper" in (result.reason or "")
+
+
+
+def test_translation_validator_checks_nested_conditional_control_flow():
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "identity_after_check", (), (INT,), INT, frozenset(), SPAN
+    )
+    condition = IRV03Compare(
+        ">=", IRV03Variable(SymbolId(0), INT, SPAN),
+        IRV03Literal(0, INT, SPAN), SPAN,
+    )
+    then_assertion = IRV03Assert(condition, SPAN)
+    else_assertion = IRV03Assert(
+        IRV03Compare(
+            "<", IRV03Variable(SymbolId(0), INT, SPAN),
+            IRV03Literal(0, INT, SPAN), SPAN,
+        ),
+        SPAN,
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03If(condition, (then_assertion,), (else_assertion,), SPAN),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("translation_branches", (), (), (header,)),
+        (body,),
+    )
+    generated = generate_python_v03(module)
+    result = validate_generated_python_v03(module, generated.code)
+
+    assert result.status == "CHECKED", result.reason
+
+
+def test_translation_validator_rejects_tampered_conditional_branch():
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "identity_after_check", (), (INT,), INT, frozenset(), SPAN
+    )
+    condition = IRV03Compare(
+        ">=", IRV03Variable(SymbolId(0), INT, SPAN),
+        IRV03Literal(0, INT, SPAN), SPAN,
+    )
+    body = IRV03FunctionBody(
+        FunctionId(0),
+        (SymbolId(0),),
+        (
+            IRV03If(
+                condition,
+                (IRV03Assert(condition, SPAN),),
+                (),
+                SPAN,
+            ),
+            IRV03Return(IRV03Variable(SymbolId(0), INT, SPAN), SPAN),
+        ),
+    )
+    module = IRV03BodyModule(
+        IRModuleV03("translation_branch_tamper", (), (), (header,)),
+        (body,),
+    )
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "if __verity_symbol_0.get() >= 0:",
+        "if True:",
+        1,
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "does not match" in (result.reason or "")
