@@ -411,3 +411,20 @@ def test_evidence_reconstructs_linear_vc_through_mutable_assignment() -> None:
     result = validate_evidence_envelope(json.dumps(artifact))
 
     assert result.status == "CHECKED", result.reason
+
+
+
+def test_evidence_reconstructs_linear_vc_with_assertion_assumptions() -> None:
+    source = (
+        "module independent_linear_assert\\n\\n"
+        "fn bounded(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 1\\n"
+        "    let adjusted: Int = value + 1\\n"
+        "    assert adjusted >= 1\\n"
+        "    return adjusted\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
