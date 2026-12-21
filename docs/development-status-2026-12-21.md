@@ -158,39 +158,48 @@ boundaries. No security guarantee should be inferred from this design.
 
 The implementation is proceeding in the requested order:
 
-1. **Independent proof checker and arithmetic certificates:** restricted
-   integer-linear VC reconstruction, exact Farkas checking, certificate
-   generation, solver emission, and evidence-reader checking are implemented.
-   General arithmetic and independent WP-from-IR reconstruction beyond this
-   single-return profile remain open.
-2. **Sound modular verification:** executable calls and a result-determined
-   subset of calls in contracts/invariants are implemented and tested.
-   Unresolved specification calls and recursive components outside the
-   structural-induction profile remain conservative UNKNOWN cases.
+1. **Independent proof checker and arithmetic certificates:** exact Farkas
+   checking, bounded certificate generation, and independent bound-IR
+   reconstruction are implemented for a restricted Int profile: straight-line
+   bindings/assignments, independently proved assertions, assertion-only
+   inequality branches, and one certificate per path/postcondition. Calls,
+   general mutable control flow, ADTs, effects, and broader arithmetic remain
+   open.
+2. **Sound modular verification:** executable calls, restricted
+   result-determined specification calls, and recursively composed nested
+   calls in callee preconditions/postconditions are implemented. General
+   specification-call result forms and broader effect/generic call profiles
+   remain conservative UNKNOWN cases.
 3. **Ownership-state proof semantics:** the independent transition kernel,
-   IR-derived trace extraction, sealed evidence records, and a separate
-   verifier ownership obligation are implemented for straight-line operations
-   and a restricted branch/loop/match subset with lexical scopes, match
-   binders, and top-level branch ownership-phi reconstruction. Nested
-   path-dependent moves and WP/SMT state-predicate composition remain open.
-4. **Recursive functions and mutually recursive ADTs:** a restricted
-   structural-induction profile is implemented for monomorphic functions
-   recursing through fields in one finite recursive ADT family, including
-   mutually recursive ADTs/functions. Generic recursion and arbitrary
-   termination measures remain unsupported.
-5. **Generated-Python translation validation:** an independent AST validator
-   and CLI command exist for pure single-return functions with a restricted
-   expression grammar. Broader functions and runtime constructs remain UNKNOWN.
-6. **Adversarial soundness testing and agent-facing tooling:** focused tamper
-   rejection, non-structural-recursion rejection, capability discovery, and
-   validate-python are implemented. The comprehensive soundness suite and
-   full project-agent workflow remain incomplete.
+   IR-derived trace extraction, sealed evidence records, and separate verifier
+   ownership obligation cover straight-line operations, lexical scopes,
+   branches, loops, matches, match-arm moves, and nested branch ownership-phi
+   reconstruction. Full WP/SMT ownership-state composition and exceptional/
+   early-return borrow lifetimes remain open.
+4. **Recursive functions and mutually recursive ADTs:** structural induction
+   supports monomorphic and generic recursive function templates over one
+   finite recursive ADT family when a concrete monomorphic specialization
+   exists. Recursive calls must preserve type parameters and pass a
+   pattern-bound recursive field. Multiple recursive parameters and
+   non-ADT well-founded measures remain unsupported.
+5. **Generated-Python translation validation:** the independent AST validator
+   and `verity validate-python` support pure straight-line functions with
+   local bindings, assignments, assertions, and checked runtime-cell
+   initialization/read/set semantics. Contracts, calls, ADTs, effects,
+   ownership operations, and general control flow remain UNKNOWN.
+6. **Adversarial soundness testing and agent-facing tooling:** focused
+   certificate/evidence/ownership/translation tamper rejection, non-structural
+   recursion rejection, generic recursion tests, stable capability JSON, and
+   `validate-python --format json` are implemented. Property-based/fuzz
+   testing, systematic boundary mutation, broader machine-readable diagnostics,
+   and project-level agent workflows remain incomplete.
 7. **M3 acceptance reassessment:** performed and recorded in
-   `docs/verification/m3-acceptance-reassessment.md`. M3 remains open because
-   stages 1–6 still have explicit blocking gaps.
+   `docs/verification/m3-acceptance-reassessment.md`. This is an interim
+   reassessment; M3 remains open because stages 1–6 still have explicit
+   blocking gaps.
 
 ## CI and quality gate
 
-The latest confirmed green CI commit passes 588 tests on Python 3.11, 3.12,
+The latest confirmed green CI commit passes 601 tests on Python 3.11, 3.12,
 and 3.13, including Ruff checks. The current HEAD must retain a green run before
 the next development checkpoint is declared validated.
