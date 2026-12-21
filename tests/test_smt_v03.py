@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from verity.frontend.ast import SourceSpan
 from verity.frontend.parser import parse_ast
 from verity.ir import SymbolId
@@ -29,6 +31,7 @@ from verity.ir_v03_body import (
 from verity.ir_v03_lowering import lower_ast_v03
 from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
 from verity.verification.smt import _ADTContext, _load_z3, verify_body_module_v03
+from verity.verification.recursive_v03 import validate_structural_recursion_v03
 
 
 def _verify(source: str):
@@ -1343,3 +1346,49 @@ def test_v03_verifies_generic_structural_recursion_after_concrete_specialization
     length_report = next(item for item in report.functions if item.function == "length")
     assert length_report.status == "VERIFIED", length_report.to_data()
     assert any(item.kind == "structural_recursion" for item in length_report.obligations)
+
+
+
+def _recursive_list_module_for_termination_test():
+    return lower_ast_v03(parse_ast(
+        """module recursive_termination_exhaustiveness
+
+type List = Nil | Cons(head: Int, tail: List)
+
+fn total(items: List) -> Int:
+    match items:
+        case Nil:
+            return 0
+        case Cons(head, tail):
+            return total(tail)
+"""
+    ))
+
+
+def test_structural_recursion_rejects_unhandled_statement_nodes() -> None:
+    module = _recursive_list_module_for_termination_test()
+    body = module.bodies[0]
+    malformed_body = replace(body, body=(object(),))
+    malformed_module = replace(module, bodies=(malformed_body,))
+
+    reasons = validate_structural_recursion_v03(
+        malformed_module, (body.function_id,)
+    )
+
+    assert any("unsupported statement" in reason for reason in reasons)
+
+
+def test_structural_recursion_rejects_unhandled_expression_nodes() -> None:
+    module = _recursive_list_module_for_termination_test()
+    body = module.bodies[0]
+    malformed_body = replace(
+        body,
+        body=(IRV03Return(object(), body.body[0].span),),
+    )
+    malformed_module = replace(module, bodies=(malformed_body,))
+
+    reasons = validate_structural_recursion_v03(
+        malformed_module, (body.function_id,)
+    )
+
+    assert any("unsupported expression" in reason for reason in reasons)
