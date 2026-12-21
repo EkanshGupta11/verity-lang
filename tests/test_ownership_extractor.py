@@ -74,10 +74,42 @@ def test_extractor_tracks_move_and_binds_sealed_trace_to_ir():
     )
 
 
-def test_extractor_fails_closed_for_control_flow():
+def test_extractor_reconstructs_branch_events_without_scope_or_move_changes():
     module = _module((
-        IRV03If(IRV03Literal(True, BOOL, SPAN), (), (), SPAN),
+        IRV03If(
+            IRV03Literal(True, BOOL, SPAN),
+            (IRV03Assert(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),),
+            (IRV03Assert(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),),
+            SPAN,
+        ),
         IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
     ))
-    with pytest.raises(UnsupportedOwnershipIR, match="scope/join"):
+    trace = extract_function_ownership_trace(module, 4)
+    assert trace[1] == {
+        "kind": "branch",
+        "then": [{"kind": "read", "symbol": 10}],
+        "else": [{"kind": "read", "symbol": 10}],
+        "then_moved": [],
+        "else_moved": [],
+        "merged_moved": [],
+    }
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert check_ownership_trace(trace)
+
+
+def test_extractor_keeps_control_flow_moves_unknown():
+    module = _module((
+        IRV03If(
+            IRV03Literal(True, BOOL, SPAN),
+            (IRV03Binding(
+                SymbolId(11), INT, False,
+                IRV03Move(SymbolId(10), INT, SPAN), SPAN,
+            ),),
+            (),
+            SPAN,
+        ),
+        IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+    ))
+    with pytest.raises(UnsupportedOwnershipIR, match="structured control-flow moves"):
         extract_function_ownership_trace(module, 4)
