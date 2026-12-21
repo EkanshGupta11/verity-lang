@@ -102,7 +102,8 @@ def test_capability_authorization_requires_grant_on_every_path():
                 {"id": "join", "instructions": [
                     {"op": "authorize", "capability": "fs", "action": "write"}],
                  "successors": []},
-            ]}
+            ],
+            "capability_grants": {"fs": ["write"]}}
     report = analyze_security_ir(data)
     assert "SEC-AUTHORIZATION-DENIED" in codes(report)
 
