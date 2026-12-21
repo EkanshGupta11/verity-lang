@@ -25,6 +25,7 @@ from verity.ir_v03_body import (
     IRV03Literal,
     IRV03Match,
     IRV03Move,
+    IRV03OwnershipPhi,
     IRV03RefinementCheck,
     IRV03Release,
     IRV03Return,
@@ -83,6 +84,120 @@ def _expression_events(expression: Any, events: list[dict[str, Any]]) -> None:
         )
 
 
+
+def _contains_move_expression(expression: Any) -> bool:
+    if isinstance(expression, IRV03Move):
+        return True
+    if isinstance(expression, IRV03Unary):
+        return _contains_move_expression(expression.operand)
+    if isinstance(expression, (IRV03Binary, IRV03Compare)):
+        return _contains_move_expression(expression.left) or _contains_move_expression(expression.right)
+    if isinstance(expression, (IRV03Call, IRV03Constructor)):
+        return any(_contains_move_expression(item) for item in expression.arguments)
+    if isinstance(expression, IRV03RefinementCheck):
+        return (
+            _contains_move_expression(expression.value)
+            or _contains_move_expression(expression.predicate)
+        )
+    return False
+
+
+def _contains_move(statements: tuple[Any, ...]) -> bool:
+    for statement in statements:
+        expressions = []
+        if isinstance(statement, (IRV03Binding, IRV03Assign, IRV03Return)):
+            expressions.append(statement.value)
+        elif isinstance(statement, IRV03Assert):
+            expressions.append(statement.condition)
+        elif isinstance(statement, IRV03If):
+            expressions.append(statement.condition)
+            if _contains_move(statement.then_body) or _contains_move(statement.else_body):
+                return True
+        elif isinstance(statement, IRV03While):
+            expressions.append(statement.condition)
+            expressions.extend(statement.invariants)
+            if _contains_move(statement.body):
+                return True
+        elif isinstance(statement, IRV03Match):
+            expressions.append(statement.subject)
+            if any(_contains_move(case.body) for case in statement.cases):
+                return True
+        if any(_contains_move_expression(item) for item in expressions):
+            return True
+    return False
+
+
+def _structured_events(
+    statements: tuple[Any, ...], *, nested: bool = False
+) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    for statement in statements:
+        if isinstance(statement, IRV03Binding):
+            if nested:
+                raise UnsupportedOwnershipIR("branch-local bindings require scope events")
+            symbol = _sid(statement.symbol_id)
+            if isinstance(statement.value, IRV03Borrow):
+                events.append({
+                    "kind": "borrow",
+                    "handle": symbol,
+                    "owner": _sid(statement.value.owner_symbol),
+                    "mutable": statement.value.mutable,
+                })
+            else:
+                _expression_events(statement.value, events)
+                events.append({"kind": "declare", "symbol": symbol})
+        elif isinstance(statement, IRV03Assign):
+            if isinstance(statement.value, IRV03Borrow):
+                raise UnsupportedOwnershipIR("assigning a borrow handle is unsupported")
+            _expression_events(statement.value, events)
+            events.append({"kind": "assign", "symbol": _sid(statement.symbol_id)})
+        elif isinstance(statement, IRV03Assert):
+            _expression_events(statement.condition, events)
+        elif isinstance(statement, IRV03Release):
+            events.append({"kind": "release", "handle": _sid(statement.borrow_symbol)})
+        elif isinstance(statement, IRV03Return):
+            _expression_events(statement.value, events)
+            events.append({"kind": "return"})
+        elif isinstance(statement, IRV03If):
+            if _contains_move((statement,)):
+                raise UnsupportedOwnershipIR("control-flow moves require ownership-phi extraction")
+            _expression_events(statement.condition, events)
+            events.append({
+                "kind": "branch",
+                "then": _structured_events(statement.then_body, nested=True),
+                "else": _structured_events(statement.else_body, nested=True),
+                "then_moved": [],
+                "else_moved": [],
+                "merged_moved": [],
+            })
+        elif isinstance(statement, IRV03While):
+            if _contains_move((statement,)):
+                raise UnsupportedOwnershipIR("loop-carried moves require ownership-state induction")
+            _expression_events(statement.condition, events)
+            for invariant in statement.invariants:
+                _expression_events(invariant, events)
+            events.append({
+                "kind": "loop",
+                "body": _structured_events(statement.body, nested=True),
+            })
+        elif isinstance(statement, IRV03Match):
+            if _contains_move((statement,)):
+                raise UnsupportedOwnershipIR("match-arm moves require ownership-phi extraction")
+            _expression_events(statement.subject, events)
+            cases = []
+            for case in statement.cases:
+                if getattr(case.pattern, "binders", ()):
+                    raise UnsupportedOwnershipIR("match binders require lexical-scope events")
+                cases.append(_structured_events(case.body, nested=True))
+            events.append({"kind": "match", "cases": cases})
+        elif isinstance(statement, IRV03OwnershipPhi):
+            raise UnsupportedOwnershipIR("ownership phi requires path-sensitive move extraction")
+        else:
+            raise UnsupportedOwnershipIR(
+                f"unsupported ownership statement: {type(statement).__name__}"
+            )
+    return events
+
 def extract_function_ownership_trace(
     module: IRV03BodyModule, function_id: int
 ) -> list[dict[str, Any]]:
@@ -103,48 +218,13 @@ def extract_function_ownership_trace(
     events: list[dict[str, Any]] = []
     for parameter in body.parameter_symbols:
         events.append({"kind": "declare", "symbol": _sid(parameter)})
-
-    terminated = False
-    for statement in body.body:
-        if terminated:
-            raise ValueError("validated IR unexpectedly contains statements after return")
-        if isinstance(statement, IRV03Binding):
-            symbol = _sid(statement.symbol_id)
-            if isinstance(statement.value, IRV03Borrow):
-                events.append({
-                    "kind": "borrow",
-                    "handle": symbol,
-                    "owner": _sid(statement.value.owner_symbol),
-                    "mutable": statement.value.mutable,
-                })
-            else:
-                _expression_events(statement.value, events)
-                events.append({"kind": "declare", "symbol": symbol})
-        elif isinstance(statement, IRV03Assign):
-            symbol = _sid(statement.symbol_id)
-            if isinstance(statement.value, IRV03Borrow):
-                raise UnsupportedOwnershipIR("assigning a borrow handle is unsupported")
-            _expression_events(statement.value, events)
-            events.append({"kind": "assign", "symbol": symbol})
-        elif isinstance(statement, IRV03Assert):
-            _expression_events(statement.condition, events)
-        elif isinstance(statement, IRV03Release):
-            events.append({"kind": "release", "handle": _sid(statement.borrow_symbol)})
-        elif isinstance(statement, IRV03Return):
-            _expression_events(statement.value, events)
-            events.append({"kind": "return"})
-            terminated = True
-        elif isinstance(statement, (IRV03If, IRV03While, IRV03Match)):
-            raise UnsupportedOwnershipIR(
-                f"{type(statement).__name__} requires independently checked scope/join extraction"
-            )
-        else:
-            # OwnershipPhi without the corresponding structured branch is
-            # never a valid standalone transition.
-            raise UnsupportedOwnershipIR(
-                f"unsupported ownership statement: {type(statement).__name__}"
-            )
-    return events
+    if _contains_move(body.body):
+        # The current branch/loop kernel can check phi summaries, but the
+        # extractor does not yet reconstruct path-sensitive move sets from IR.
+        # Keep all such bodies UNKNOWN rather than trusting supplied phi data.
+        if any(isinstance(item, (IRV03If, IRV03While, IRV03Match)) for item in body.body):
+            raise UnsupportedOwnershipIR("structured control-flow moves are not yet independently extracted")
+    return _structured_events(body.body)
 
 
 def extract_and_seal_ownership_trace(
