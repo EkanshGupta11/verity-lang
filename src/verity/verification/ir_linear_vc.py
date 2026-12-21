@@ -162,12 +162,20 @@ def _substitute_expression(
 
 
 def _comparison_conjuncts(expression: Any) -> tuple[Any, ...]:
-    if isinstance(expression, IRV03Binary) and expression.operator == "and":
-        return (
-            *_comparison_conjuncts(expression.left),
-            *_comparison_conjuncts(expression.right),
-        )
-    return (expression,)
+    pending = [expression]
+    conjuncts = []
+    while pending:
+        current = pending.pop()
+        if isinstance(current, IRV03Binary) and current.operator == "and":
+            pending.append(current.right)
+            pending.append(current.left)
+        else:
+            conjuncts.append(current)
+        if len(pending) + len(conjuncts) > _MAX_LINEAR_OBLIGATIONS:
+            raise UnsupportedIRLinearVC(
+                "linear VC conjunction count exceeds the configured limit"
+            )
+    return tuple(conjuncts)
 
 
 def _branch_assertion_paths(
@@ -304,6 +312,8 @@ def reconstruct_linear_obligations_from_ir(
         raise UnsupportedIRLinearVC("at least one postcondition is required")
     if len(body.body) > _MAX_LINEAR_STATEMENTS:
         raise UnsupportedIRLinearVC("linear VC statement count exceeds the configured limit")
+    if len(body.requires) + len(body.ensures) > _MAX_LINEAR_OBLIGATIONS:
+        raise UnsupportedIRLinearVC("linear VC contract clause count exceeds the configured limit")
     if body.result_symbol is None:
         raise UnsupportedIRLinearVC("function result symbol is required for postcondition reconstruction")
 
