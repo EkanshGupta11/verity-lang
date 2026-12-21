@@ -446,7 +446,7 @@ def analyze_source_security(
     }
     unknown_roots = set(policy) - allowed_policy_roots
     if unknown_roots:
-        raise ValueError("unknown security policy root(s): " + ", ".join(sorted(unknown_roots)))
+        raise ValueError("unknown security policy root(s): " + ", ".join(sorted(map(str, unknown_roots))))
     semantic = analyze_ast(root)  # type: ignore[arg-type]
     semantic_findings: list[Finding] = []
     semantic_unsupported: list[str] = []
