@@ -36,7 +36,6 @@ from verity.frontend.ast import (
 from verity.frontend.semantic import analyze_ast
 from verity.security import Finding, SecurityIRError, SecurityReport, analyze_security_ir
 
-
 SINKS = {
     "html_sink": "html", "sink_html": "html",
     "url_sink": "url", "sink_url": "url",
