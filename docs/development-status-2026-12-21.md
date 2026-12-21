@@ -7,7 +7,7 @@
 > dataflow validation. M3 now has an independent exact Farkas checker, a
 > bounded Fourier-Motzkin certificate generator, a canonical integer-linear
 > VC profile, solver emission for a supported v0.3 subset, and evidence-reader
-> validation of those proof objects. CI passes 549 tests on Python 3.11, 3.12,
+> validation of those proof objects. CI passes 552 tests on Python 3.11, 3.12,
 > and 3.13. M3 remains **in progress**: general calls in contracts/invariants
 > beyond the result-determined subset, SMT ownership-state theorems, recursive
 > functions/mutually recursive ADTs,
