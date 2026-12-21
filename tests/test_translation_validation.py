@@ -70,7 +70,7 @@ def test_translation_validator_rejects_tampered_runtime_read_helper():
     assert "read helper" in (result.reason or "")
 
 
-def test_translation_validator_fails_closed_on_unsupported_contracts():
+def test_translation_validator_fails_closed_on_effectful_functions():
     module = _module()
     body = module.bodies[0]
     module = IRV03BodyModule(
