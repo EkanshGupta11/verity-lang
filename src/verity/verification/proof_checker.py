@@ -453,7 +453,7 @@ def _linear_form(
         raise ValueError("malformed linear expression")
     kind = expression["kind"]
     if not isinstance(kind, str):
-        raise ValueError("linear expression kind must be a string")
+        raise TypeError("linear expression kind must be a string")
     if kind == "int" and set(expression) == {"kind", "value"}:
         value = _integer(expression["value"], "integer expression literal")
         return {}, Fraction(value)
