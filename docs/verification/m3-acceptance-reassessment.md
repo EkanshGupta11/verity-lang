@@ -13,7 +13,7 @@ unsupported cases, adversarial regression tests, and green CI.
 
 | Stage | Implemented evidence | Remaining acceptance gap | Status |
 |---|---|---|---|
-| 1. Independent proof checker | Exact Farkas checker, bounded Fourier–Motzkin certificate generation, canonical linear VC format, solver proof emission, evidence-side certificate checking | Independently reconstruct the verification condition from hash-bound typed IR and contracts; check that the proof object proves that reconstructed condition. Broaden supported arithmetic and prove resource-bound behavior. | **PARTIAL — BLOCKING** |
+| 1. Independent proof checker | Exact Farkas checker, bounded Fourier–Motzkin certificate generation, canonical linear VC format, and independent bound-IR reconstruction and checking for a restricted single-return Int function-contract profile | Broaden independent WP reconstruction beyond the single-return Int profile to calls, control flow, ADTs, and effects; expand arithmetic coverage and resource-bound tests. | **PARTIAL — BLOCKING** |
 | 2. Modular verification | Executable pure/effectful scalar call composition; restricted result-determined calls in contracts/invariants; verified nested specification-call subset | General compositional specification calls, richer result definitions, sound behavior for all supported effects and generic call shapes; preserve UNKNOWN outside the proven subset. | **PARTIAL — BLOCKING** |
 | 3. Ownership-state semantics | Independent transition kernel; IR-derived extractor; hash-bound evidence traces; verifier ownership obligation; branch/loop/match lexical scopes; branch ownership-phi reconstruction for the supported profile | Integrate ownership state into WP/SMT state predicates; complete all borrow/move/assignment/control-flow cases; validate every trace transition independently, including exceptional/early-return paths. | **PARTIAL — BLOCKING** |
 | 4. Recursive functions and mutually recursive ADTs | Z3 mutually recursive ADT groups; structural induction for monomorphic recursive function SCCs over one finite recursive ADT family; recursive calls must pass pattern-bound recursive fields | Generic recursive functions, more than one recursive parameter, explicit well-founded measures for non-ADT recursion, richer nested/mutual recursion patterns, and adversarial termination tests. | **PARTIAL — BLOCKING** |
@@ -25,9 +25,10 @@ unsupported cases, adversarial regression tests, and green CI.
 
 M3 may be closed only when all of the following are true:
 
-1. The independent checker reconstructs each accepted VC from bound typed IR,
-   function contracts, and call summaries; it does not trust solver-provided
-   formulas as the source of truth.
+1. For every advertised proof profile, the independent checker reconstructs the
+   VC from bound typed IR, function contracts, and call summaries; it does not
+   trust solver-provided formulas as the source of truth. The current linear
+   single-return profile is the first accepted subset.
 2. Modular calls are compositional for every advertised supported call shape.
    Unsupported calls and effects remain UNKNOWN.
 3. Ownership proof events are reconstructed from typed IR and ownership-state
@@ -49,15 +50,14 @@ M3 may be closed only when all of the following are true:
 
 The next work must continue at Stage 1, not skip ahead:
 
-1. Implement independent WP/VC reconstruction from the bound IR for a clearly
-   specified straight-line arithmetic fragment.
-2. Bind linear proof objects to those independently reconstructed VCs and add
-   mismatch/tamper tests.
-3. Expand modular specification-call composition while preserving fail-closed
+1. Expand independent WP/VC reconstruction beyond the now-implemented
+   single-return Int arithmetic profile.
+2. Expand modular specification-call composition while preserving fail-closed
    behavior.
-4. Finish ownership-state/WP integration and close the remaining extraction
-   cases.
-5. Expand recursive verification and generated-Python validation profiles.
+3. Finish ownership-state/WP integration and close nested control-flow cases.
+4. Expand recursive verification to generic recursion and explicit
+   well-founded measures where sound.
+5. Expand generated-Python translation validation beyond single-return code.
 6. Complete adversarial testing and agent-facing diagnostics.
 7. Repeat this acceptance audit. Only then may M3 be closed and M4 begin.
 
