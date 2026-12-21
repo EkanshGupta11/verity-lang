@@ -193,7 +193,7 @@ def check_farkas_certificate_json(
             raise OverflowError("certificate JSON exceeds byte limit")
         source = raw
     else:
-        raise ValueError("certificate JSON must be text or bytes")
+        raise TypeError("certificate JSON must be text or bytes")
     try:
         certificate = json.loads(
             source,
