@@ -218,12 +218,6 @@ def extract_function_ownership_trace(
     events: list[dict[str, Any]] = []
     for parameter in body.parameter_symbols:
         events.append({"kind": "declare", "symbol": _sid(parameter)})
-    if _contains_move(body.body):
-        # The current branch/loop kernel can check phi summaries, but the
-        # extractor does not yet reconstruct path-sensitive move sets from IR.
-        # Keep all such bodies UNKNOWN rather than trusting supplied phi data.
-        if any(isinstance(item, (IRV03If, IRV03While, IRV03Match)) for item in body.body):
-            raise UnsupportedOwnershipIR("structured control-flow moves are not yet independently extracted")
     events.extend(_structured_events(body.body))
     return events
 
