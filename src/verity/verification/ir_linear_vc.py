@@ -280,7 +280,7 @@ def _expand_pure_calls(
             parameter_substitutions = {
                 symbol.value: argument
                 for symbol, argument in zip(
-                    body.parameter_symbols, expression.arguments, strict=True
+                    body.parameter_symbols, expanded_arguments, strict=True
                 )
             }
             for requirement in body.requires:
@@ -687,6 +687,13 @@ def reconstruct_linear_obligations_from_ir(
     for path in paths:
         for ensure in body.ensures:
             for conjunct in _comparison_conjuncts(ensure):
+                # Contract calls may use the caller's result as an argument.
+                # Substitute the actual returned expression before deriving
+                # any callee-precondition VC; treating result as the dummy zero
+                # used by the comparison encoder would be unsound.
+                conjunct = _substitute_expression(
+                    conjunct, {result_symbol: return_value}
+                )
                 conjunct = _expand_pure_calls(
                     conjunct, module, call_obligations=call_obligations,
                     assumption_paths=paths, allowed_symbols=parameter_symbols,
