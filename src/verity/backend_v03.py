@@ -517,9 +517,12 @@ class _Emitter:
                     "function": item.external_name,
                     "trust": item.external_trust,
                     "parameter_types": [
-                        str(value) for value in item.parameter_types
+                        getattr(value, "name", str(value))
+                        for value in item.parameter_types
                     ],
-                    "result_type": str(item.result_type),
+                    "result_type": getattr(
+                        item.result_type, "name", str(item.result_type)
+                    ),
                     "effects": sorted(item.effects),
                     "verification_status": "UNVERIFIED",
                 }
