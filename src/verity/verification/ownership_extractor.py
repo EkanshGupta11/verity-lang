@@ -118,7 +118,7 @@ def _scoped_events(
         *declarations,
         *_structured_events(
             statements,
-            prefix_events=tuple([*prefix_events, *declarations]),
+            prefix_events=(*prefix_events, *declarations),
         ),
     ]
     return {
@@ -163,7 +163,7 @@ def _structured_events(
             events.append({"kind": "return"})
         elif isinstance(statement, IRV03If):
             _expression_events(statement.condition, events)
-            current_prefix = tuple([*prefix_events, *events])
+            current_prefix = (*prefix_events, *events)
             then_scope = _scoped_events(
                 statement.then_body, prefix_events=current_prefix
             )
@@ -216,12 +216,12 @@ def _structured_events(
                 "kind": "loop",
                 "body": [_scoped_events(
                     statement.body,
-                    prefix_events=tuple([*prefix_events, *events]),
+                    prefix_events=(*prefix_events, *events),
                 )],
             })
         elif isinstance(statement, IRV03Match):
             _expression_events(statement.subject, events)
-            current_prefix = tuple([*prefix_events, *events])
+            current_prefix = (*prefix_events, *events)
             cases = []
             for case in statement.cases:
                 cases.append([_scoped_events(
