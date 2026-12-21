@@ -13,15 +13,15 @@ import re
 from typing import Any
 
 from verity.ir_v03_body import deserialize_body_module_v03
+from verity.verification.ir_linear_vc import (
+    UnsupportedIRLinearVC,
+    reconstruct_linear_vc_from_ir,
+)
 from verity.verification.ownership_extractor import (
     UnsupportedOwnershipIR,
     extract_and_seal_ownership_trace,
 )
 from verity.verification.ownership_proof import check_sealed_ownership_trace
-from verity.verification.ir_linear_vc import (
-    UnsupportedIRLinearVC,
-    reconstruct_linear_vc_from_ir,
-)
 
 _REQUIRED_KEYS = {
     "schema",
