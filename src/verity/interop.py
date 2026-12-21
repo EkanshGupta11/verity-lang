@@ -211,7 +211,7 @@ class InteropManifest:
         return cls("1.0", module, trust, parsed_deps, parsed_functions)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class PythonObjectHandle:
     """Opaque reference to a Python object crossing a declared FFI boundary.
 
@@ -242,7 +242,11 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
 
 def _wrap(value: object, spec: TypeSpec, trust: str) -> object:
     if spec.name == "Object":
-        return value if isinstance(value, PythonObjectHandle) else PythonObjectHandle(value, trust)
+        if isinstance(value, PythonObjectHandle):
+            return value
+        if value is None:
+            raise InteropError("Python Object return cannot be None; declare Optional[Object]")
+        return PythonObjectHandle(value, trust)
     if spec.name == "Optional":
         return None if value is None else _wrap(value, spec.arguments[0], trust)
     if spec.name == "List":
