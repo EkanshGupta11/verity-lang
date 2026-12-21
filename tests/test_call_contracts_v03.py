@@ -114,3 +114,18 @@ def test_rejects_contract_expression_outside_supported_fragment() -> None:
 
     with pytest.raises(ValueError, match="unsupported expression"):
         instantiate_pure_call_contract_v03(changed_module, call)
+
+
+def test_rejects_call_argument_type_mismatch() -> None:
+    module, _ = _module()
+    call = IRV03Call(
+        FunctionId(10),
+        (),
+        (IRV03Literal(True, PrimitiveType("Bool"), SPAN),),
+        INT,
+        frozenset(),
+        SPAN,
+    )
+
+    with pytest.raises(ValueError, match="argument 0"):
+        instantiate_pure_call_contract_v03(module, call)
