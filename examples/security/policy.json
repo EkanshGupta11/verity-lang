@@ -3,5 +3,6 @@
   "trusted_validators": {},
   "parameterized_apis": [],
   "declassifications": [],
-  "capability_grants": {}
+  "capability_grants": {},
+  "secret_channels": {}
 }
