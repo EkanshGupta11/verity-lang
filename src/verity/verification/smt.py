@@ -693,7 +693,7 @@ def _linear_vc_from_formula(formula, symbols: dict[SymbolId, _Symbol]):
         generate_linear_vc_certificate,
         seal_linear_vc,
     )
-    from verity.types import PrimitiveType
+    from verity.types import PrimitiveType, RefinementType
 
     def as_comparison(item):
         if isinstance(item, (Predicate, V03Predicate)):
