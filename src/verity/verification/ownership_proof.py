@@ -206,6 +206,7 @@ def _check_state(
             current = first
             for item in states[1:]:
                 current.moved |= item.moved
+                current.seen_borrow_handles |= item.seen_borrow_handles
 
         elif kind == "return":
             if set(event) != {"kind"}:
@@ -266,6 +267,13 @@ def check_sealed_ownership_trace(
         raise ValueError("malformed sealed ownership trace fields")
     if record["schema"] != "verity-ownership-trace" or type(record["schema_version"]) is not int or record["schema_version"] != 1:
         raise ValueError("unsupported ownership trace schema")
+    if (
+        not isinstance(expected_ir_sha256, str)
+        or len(expected_ir_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in expected_ir_sha256)
+    ):
+        raise ValueError("expected IR digest must be lowercase SHA-256")
+    expected_function_id = _symbol_id(expected_function_id, "expected function identity")
     if record["ir_sha256"] != expected_ir_sha256:
         raise ValueError("ownership trace is bound to a different IR module")
     if record["function_id"] != expected_function_id:
