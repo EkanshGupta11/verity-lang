@@ -31,6 +31,11 @@ class UnsupportedIRLinearVC(ValueError):
     """The typed IR function is outside the independently reconstructed profile."""
 
 
+_MAX_LINEAR_PATHS = 128
+_MAX_LINEAR_OBLIGATIONS = 512
+_MAX_LINEAR_STATEMENTS = 1_024
+
+
 def _is_int_type(value: TypeExpr) -> bool:
     return value is VerityType.INT or (
         isinstance(value, PrimitiveType) and value.name == "Int"
@@ -182,6 +187,8 @@ def _branch_assertion_paths(
         ">=": "<",
     }
     current_paths = paths
+    if len(current_paths) > _MAX_LINEAR_PATHS:
+        raise UnsupportedIRLinearVC("linear VC path expansion exceeds the configured limit")
     for statement in statements:
         if isinstance(statement, IRV03Assert):
             condition = _substitute_expression(statement.condition, substitutions)
@@ -204,6 +211,10 @@ def _branch_assertion_paths(
                         "assertion",
                         seal_linear_vc(variables, list(current_path), goal),
                     ))
+                    if len(obligations) > _MAX_LINEAR_OBLIGATIONS:
+                        raise UnsupportedIRLinearVC(
+                            "linear VC obligation count exceeds the configured limit"
+                        )
                     current_path.append(goal)
                 next_paths.append(current_path)
             current_paths = next_paths
@@ -253,6 +264,10 @@ def _branch_assertion_paths(
                 )
                 next_paths.extend(then_paths)
                 next_paths.extend(else_paths)
+                if len(next_paths) > _MAX_LINEAR_PATHS:
+                    raise UnsupportedIRLinearVC(
+                        "linear VC path expansion exceeds the configured limit"
+                    )
             current_paths = next_paths
         else:
             raise UnsupportedIRLinearVC(
@@ -287,6 +302,8 @@ def reconstruct_linear_obligations_from_ir(
         raise UnsupportedIRLinearVC("all parameters and the result must have type Int")
     if not body.ensures:
         raise UnsupportedIRLinearVC("at least one postcondition is required")
+    if len(body.body) > _MAX_LINEAR_STATEMENTS:
+        raise UnsupportedIRLinearVC("linear VC statement count exceeds the configured limit")
     if body.result_symbol is None:
         raise UnsupportedIRLinearVC("function result symbol is required for postcondition reconstruction")
 
@@ -369,6 +386,10 @@ def reconstruct_linear_obligations_from_ir(
                         ),
                     ),
                 ))
+                if len(obligations) > _MAX_LINEAR_OBLIGATIONS:
+                    raise UnsupportedIRLinearVC(
+                        "linear VC obligation count exceeds the configured limit"
+                    )
     return tuple(obligations)
 
 
