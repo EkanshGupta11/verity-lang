@@ -1,7 +1,7 @@
 """Independent reconstruction of restricted linear obligations from typed IR v0.3.
 
-This module handles monomorphic straight-line Int functions with local
-bindings, assignments, assertions, and comparison postconditions. It does not
+This module handles monomorphic Int functions with straight-line local bindings and assignments,
+assertions, and assertion-only inequality branches, plus comparison postconditions. It does not
 call the WP generator or consume a solver-produced formula.
 """
 from __future__ import annotations
