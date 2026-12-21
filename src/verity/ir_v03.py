@@ -54,6 +54,10 @@ class IRFunctionHeaderV03:
     result_type: TypeExpr
     effects: frozenset[str]
     span: SourceSpan
+    external_module: str | None = None
+    external_alias: str | None = None
+    external_name: str | None = None
+    external_trust: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +134,27 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
             diagnostics.append(IRV03Diagnostic("V3006", "duplicate function type parameter", function.span))
         if any(effect not in KNOWN_EFFECTS for effect in function.effects):
             diagnostics.append(IRV03Diagnostic("V3007", "unknown function effect", function.span))
+        external_fields = (
+            function.external_module,
+            function.external_alias,
+            function.external_name,
+            function.external_trust,
+        )
+        if any(item is not None for item in external_fields):
+            if not all(isinstance(item, str) and item for item in external_fields):
+                diagnostics.append(IRV03Diagnostic(
+                    "V3011", "external function metadata must be complete", function.span
+                ))
+            elif function.external_trust not in {
+                "trusted_interface", "unverified_dependency"
+            }:
+                diagnostics.append(IRV03Diagnostic(
+                    "V3012", "external function has an invalid trust label", function.span
+                ))
+            elif function.type_parameters:
+                diagnostics.append(IRV03Diagnostic(
+                    "V3013", "external function declarations cannot be generic", function.span
+                ))
         variables = frozenset(function.type_parameters)
         try:
             for item in (*function.parameter_types, function.result_type):
@@ -215,6 +240,10 @@ def module_v03_to_data(module: IRModuleV03) -> dict[str, object]:
                 "result_type": type_to_data(item.result_type),
                 "effects": sorted(item.effects),
                 "span": _span_to_data(item.span),
+                "external_module": item.external_module,
+                "external_alias": item.external_alias,
+                "external_name": item.external_name,
+                "external_trust": item.external_trust,
             }
             for item in module.functions
         ],
@@ -283,10 +312,14 @@ def module_v03_from_data(value: object) -> IRModuleV03:
 
     functions: list[IRFunctionHeaderV03] = []
     for item in value["functions"]:
-        if not isinstance(item, dict) or set(item) != {
+        legacy_keys = {
             "id", "name", "type_parameters", "parameter_types", "result_type",
             "effects", "span",
-        }:
+        }
+        external_keys = legacy_keys | {
+            "external_module", "external_alias", "external_name", "external_trust",
+        }
+        if not isinstance(item, dict) or set(item) not in (legacy_keys, external_keys):
             raise ValueError("malformed IR v0.3 function header")
         if (
             type(item["id"]) is not int
@@ -306,6 +339,10 @@ def module_v03_from_data(value: object) -> IRModuleV03:
             type_from_data(item["result_type"]),
             frozenset(item["effects"]),
             _span_from_data(item["span"]),
+            item.get("external_module"),
+            item.get("external_alias"),
+            item.get("external_name"),
+            item.get("external_trust"),
         ))
 
     module = IRModuleV03(
