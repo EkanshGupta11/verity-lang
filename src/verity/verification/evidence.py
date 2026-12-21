@@ -15,7 +15,7 @@ from typing import Any
 from verity.ir_v03_body import deserialize_body_module_v03
 from verity.verification.ir_linear_vc import (
     UnsupportedIRLinearVC,
-    reconstruct_linear_vc_from_ir,
+    reconstruct_linear_vcs_from_ir,
 )
 from verity.verification.ownership_extractor import (
     UnsupportedOwnershipIR,
@@ -109,35 +109,56 @@ def build_evidence_envelope(
             and not unsupported
         ):
             try:
-                linear_vc = reconstruct_linear_vc_from_ir(module, function_id)
+                linear_vcs = reconstruct_linear_vcs_from_ir(module, function_id)
             except UnsupportedIRLinearVC:
-                linear_vc = None
-            if linear_vc is not None:
+                linear_vcs = ()
+            if linear_vcs:
                 from verity.verification.proof_checker import (
                     UnsupportedProofFragment,
                     generate_linear_vc_certificate,
                 )
 
-                try:
-                    certificate = generate_linear_vc_certificate(linear_vc)
-                except (UnsupportedProofFragment, ValueError, OverflowError):
-                    certificate = None
+                certificates = []
+                for linear_vc in linear_vcs:
+                    try:
+                        certificates.append(
+                            generate_linear_vc_certificate(linear_vc)
+                        )
+                    except (UnsupportedProofFragment, ValueError, OverflowError):
+                        certificates.append(None)
                 contract_obligations = [
                     item for item in obligations
                     if item.get("kind") == "function_contract"
                     and item.get("status") == "VERIFIED"
                 ]
-                if certificate is not None and len(contract_obligations) == 1:
-                    formula_hash = hashlib.sha256(
-                        _canonical_json(linear_vc).encode("utf-8")
-                    ).hexdigest()
-                    contract_obligations[0]["formula"] = linear_vc
-                    contract_obligations[0]["formula_sha256"] = formula_hash
-                    contract_obligations[0]["proof_object"] = {
-                        "kind": "linear-farkas-v1",
-                        "formula_sha256": formula_hash,
-                        "certificate": certificate,
-                    }
+                if (
+                    len(contract_obligations) == 1
+                    and all(item is not None for item in certificates)
+                ):
+                    base_obligation = contract_obligations[0]
+                    expanded = []
+                    for linear_vc, certificate in zip(
+                        linear_vcs, certificates, strict=True
+                    ):
+                        formula_hash = hashlib.sha256(
+                            _canonical_json(linear_vc).encode("utf-8")
+                        ).hexdigest()
+                        proof_obligation = dict(base_obligation)
+                        proof_obligation["formula"] = linear_vc
+                        proof_obligation["formula_sha256"] = formula_hash
+                        proof_obligation["proof_object"] = {
+                            "kind": "linear-farkas-v1",
+                            "formula_sha256": formula_hash,
+                            "certificate": certificate,
+                        }
+                        expanded.append(proof_obligation)
+                    obligations = [
+                        proof_obligation
+                        for item in obligations
+                        for proof_obligation in (
+                            expanded if item is base_obligation else [item]
+                        )
+                    ]
         functions.append(
             {
                 "function_id": function_id,
