@@ -72,7 +72,7 @@ def test_translation_validator_rejects_tampered_runtime_read_helper():
 
 def test_translation_validator_fails_closed_on_effectful_functions():
     header = IRFunctionHeaderV03(
-        FunctionId(0), "identity", (), (INT,), INT, frozenset({"io"}), SPAN
+        FunctionId(0), "identity", (), (INT,), INT, frozenset({"IO"}), SPAN
     )
     body = IRV03FunctionBody(
         FunctionId(0),
@@ -83,7 +83,7 @@ def test_translation_validator_fails_closed_on_effectful_functions():
         IRModuleV03("translation_effects", (), (), (header,)),
         (body,),
     )
-    generated = generate_python_v03(_module())
+    generated = generate_python_v03(module)
     result = validate_generated_python_v03(module, generated.code)
 
     assert result.status == "UNKNOWN"
