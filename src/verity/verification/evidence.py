@@ -61,7 +61,6 @@ def build_evidence_envelope(
         if isinstance(item, dict) and type(item.get("function_id")) is int
     }
     functions: list[dict[str, Any]] = []
-    module_sha256 = hashlib.sha256(serialized_ir.encode("utf-8")).hexdigest()
     for header in declaration_data["functions"]:
         from verity.verification.ownership_extractor import (
             UnsupportedOwnershipIR, extract_and_seal_ownership_trace,
