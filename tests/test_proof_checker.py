@@ -449,3 +449,52 @@ def test_linear_vc_proof_json_enforces_size_and_depth_limits() -> None:
     with pytest.raises(OverflowError, match="nesting limit"):
         check_linear_vc_proof_json('{"vc":{"x":{"y":1}},"certificate":{}}', max_depth=2)
 
+
+def test_bound_farkas_proof_json_entrypoint_checks_condition_binding() -> None:
+    import json
+
+    from verity.verification.proof_checker import (
+        check_bound_farkas_obligation_json,
+        seal_farkas_obligation,
+    )
+
+    record = seal_farkas_obligation(_linear_obligation(), _contradiction_certificate())
+    assert check_bound_farkas_obligation_json(
+        json.dumps(record),
+        expected_condition_sha256="a" * 64,
+    ) is True
+
+
+def test_bound_farkas_proof_json_rejects_duplicate_keys() -> None:
+    from verity.verification.proof_checker import check_bound_farkas_obligation_json
+
+    raw = '{"schema":"verity-bound-farkas-proof","schema":"verity-bound-farkas-proof"}'
+    with pytest.raises(ValueError, match="duplicate JSON"):
+        check_bound_farkas_obligation_json(
+            raw, expected_condition_sha256="a" * 64
+        )
+
+
+def test_bound_farkas_proof_json_enforces_size_and_depth_limits() -> None:
+    from verity.verification.proof_checker import check_bound_farkas_obligation_json
+
+    with pytest.raises(OverflowError, match="byte limit"):
+        check_bound_farkas_obligation_json(
+            " " * 32, expected_condition_sha256="a" * 64, max_bytes=16
+        )
+    with pytest.raises(OverflowError, match="nesting limit"):
+        check_bound_farkas_obligation_json(
+            '{"outer":{"inner":{"deep":1}}}',
+            expected_condition_sha256="a" * 64,
+            max_depth=2,
+        )
+
+
+def test_bound_farkas_proof_json_rejects_invalid_utf8() -> None:
+    from verity.verification.proof_checker import check_bound_farkas_obligation_json
+
+    with pytest.raises(ValueError, match="UTF-8"):
+        check_bound_farkas_obligation_json(
+            b"\xff", expected_condition_sha256="a" * 64
+        )
+
