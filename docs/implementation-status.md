@@ -179,8 +179,9 @@ readiness or a formal soundness proof.
   transitive generic-to-generic call chains. Recursive function proofs remain
   unsupported and return UNKNOWN. Calls inside function requires/ensures
   clauses and loop invariants are supported when the verified callee has one
-  unambiguous equality determining its result; effectful calls, nested calls
-  inside a callee specification, and calls without a result-determining
+  unambiguous equality determining its result. Already-verified nested
+  specification calls can compose through normalized contracts; unresolved
+  nested calls, effectful calls, and calls without a result-determining
   equality remain UNKNOWN.
 - SMT datatype encoding and match WP rules cover finite ADTs, generic ADT
   instances, built-in Option/Result, and directly recursive ADT fields.
