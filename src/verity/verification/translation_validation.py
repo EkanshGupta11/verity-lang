@@ -504,7 +504,7 @@ def validate_generated_python_v03(
             )
     if not _validate_cell_get(parsed):
         return TranslationValidationResult(
-            "REJECTED", reason="generated ownership cell read/move/borrow/release/assignment helper does not preserve checked semantics"
+            "REJECTED", reason="generated ownership cell read helper and move/borrow/release/assignment helpers do not preserve checked semantics"
         )
     if not _validate_borrow_handle(parsed):
         return TranslationValidationResult(
