@@ -550,3 +550,24 @@ def test_independent_linear_reconstruction_bounds_branch_path_explosion() -> Non
 
     with pytest.raises(UnsupportedIRLinearVC, match="path expansion"):
         reconstruct_linear_obligations_from_ir(module, 0)
+
+
+
+def test_evidence_independently_reconstructs_acyclic_pure_int_calls() -> None:
+    source = (
+        "module independent_pure_call\n\n"
+        "fn plus_one(value: Int) -> Int:\n"
+        "    ensures result == value + 1\n"
+        "    return value + 1\n\n"
+        "fn increment(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 1\n"
+        "    let adjusted: Int = plus_one(value)\n"
+        "    return adjusted\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", (
+        result.reason, artifact["functions"]
+    )
