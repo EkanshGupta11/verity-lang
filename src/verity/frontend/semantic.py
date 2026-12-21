@@ -616,8 +616,8 @@ class _Analyzer:
                 self._typed_expression(argument)
             return None
         def boundary_type_name(spec: object) -> str:
-            name = getattr(spec, "name")
-            arguments = getattr(spec, "arguments")
+            name = spec.name
+            arguments = spec.arguments
             if not arguments:
                 return name
             return name + "[" + ", ".join(
