@@ -368,10 +368,7 @@ def main() -> int:
                     if evidence_path.resolve() == Path(args.file).resolve():
                         raise ValueError("evidence output must not overwrite the source file")
                     evidence_path.write_text(
-                        evidence_text + "
-", encoding="utf-8", newline="
-"
-                    )
+                        evidence_text + "\n", encoding="utf-8", newline="\n"
                 except (OSError, TypeError, ValueError) as exc:
                     print(f"verity: evidence export failed: {exc}", file=sys.stderr)
                     return 2
