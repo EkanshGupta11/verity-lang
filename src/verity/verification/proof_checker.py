@@ -696,3 +696,52 @@ def check_linear_vc_proof_json(
         raise ValueError("linear proof JSON must contain exactly vc and certificate")
     return check_linear_vc_proof(record["vc"], record["certificate"])
 
+def check_bound_farkas_obligation_json(
+    raw: str | bytes,
+    *,
+    expected_condition_sha256: str,
+    max_bytes: int = 262_144,
+    max_depth: int = 32,
+) -> bool:
+    """Strictly parse and check a condition-bound arithmetic proof record."""
+    import json
+
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+    if type(max_depth) is not int or max_depth <= 0:
+        raise ValueError("max_depth must be a positive integer")
+    if isinstance(raw, bytes):
+        if len(raw) > max_bytes:
+            raise OverflowError("bound proof JSON exceeds byte limit")
+        try:
+            source = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("bound proof JSON must be UTF-8") from exc
+    elif isinstance(raw, str):
+        try:
+            encoded = raw.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("bound proof JSON must be UTF-8") from exc
+        if len(encoded) > max_bytes:
+            raise OverflowError("bound proof JSON exceeds byte limit")
+        source = raw
+    else:
+        raise TypeError("bound proof JSON must be text or bytes")
+    try:
+        record = json.loads(
+            source,
+            object_pairs_hook=_json_object_without_duplicates,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"non-standard JSON constant: {value}")
+            ),
+        )
+        if _json_depth(record) > max_depth:
+            raise OverflowError("bound proof JSON exceeds nesting limit")
+    except RecursionError as exc:
+        raise OverflowError("bound proof JSON exceeds nesting limit") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid bound proof JSON: {exc}") from exc
+    return check_bound_farkas_obligation(
+        record, expected_condition_sha256=expected_condition_sha256
+    )
+
