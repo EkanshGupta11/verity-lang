@@ -1,0 +1,45 @@
+# M4 Security Verification Engine
+
+Status: implemented restricted Security IR v1 analysis profile. This is a dedicated security engine, not a claim that arbitrary Verity or Python source is secure. The current source-to-Security-IR lowering boundary is explicit: source programs are not yet automatically translated into this IR. Unsupported operations produce UNKNOWN; a clean supported report is ANALYZED, not a universal security proof.
+
+## Interface
+
+Use the Python API or CLI:
+
+    from verity.security import analyze_security_ir
+    report = analyze_security_ir(security_ir_dict)
+    print(report.to_json())
+
+    verity security-audit program.security.json
+
+Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blocks, and optional policy roots trusted_validators and declassifications. Blocks contain id, instructions, and successors. Instructions use explicit op names and optional stable ids.
+
+## Implemented areas
+
+| Area | Semantics in this profile |
+|---|---|
+| Taint | Untrusted source labels propagate through assignments, transformations and CFG joins. |
+| Trust boundaries | External sources default to untrusted. A validator can establish a named predicate only when that exact validator/predicate pair is bound in the trusted policy root. |
+| Information flow | Secret labels propagate; public and unapproved network sinks reject secret flow. Explicit declassification requires policy approval and a non-empty reason. |
+| Sanitizers | A closed built-in registry recognizes HTML text escaping, URL component encoding and shell argument handling. Guarantees are context-specific. |
+| Sinks | HTML, URL, shell, SQL, path, exec, public and network sinks are modeled. |
+| Path safety | Tainted paths require a directory capability and a non-absolute, non-traversing canonical path in this initial profile. Dynamic path containment is not guessed. |
+| SQL safety | Tainted SQL values require the parameterized-query interface marker. Raw interpolation is rejected. |
+| Resources | Explicit open/use/close operations detect use-after-close, double close, uncertain lifecycle states and exit leaks. |
+| Secrets | Secret categories are tracked separately from ordinary taint; public leakage and unapproved network egress are detected. |
+| Permissions | Explicit capabilities carry action sets. Authorization requires the action on every incoming CFG path (intersection at joins). |
+
+## Soundness boundaries
+
+- The engine consumes Security IR, not arbitrary Python AST or .vpy text. Frontend lowering and proof binding remain separate integration work.
+- Validator and declassification policy roots are trusted inputs and must be version-controlled and reviewed by the application owner.
+- Sanitizer primitives are a closed built-in registry. User wrappers, unrecognized encoders and FFI calls do not inherit sanitizer status.
+- SQL parameterization is an explicit IR marker; future frontend lowering must emit it only for a real parameter-binding API.
+- Path checks reject dynamic tainted path composition unless a future directory-capability refinement proves containment. String-prefix checks are not accepted as canonical containment proofs.
+- Resource semantics cover explicit CFG lifecycle events. Exceptions, callbacks, concurrency, aliasing, destructors and implicit host resources remain unsupported and must be lowered conservatively.
+- Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.
+- Security reports describe only the supplied IR. They do not certify generated Python, external packages, runtime configuration or the operating system.
+
+## Adversarial coverage
+
+Regression tests exercise taint propagation, context-mismatched sanitization, forged validators, secret leakage, unauthorized declassification, raw SQL, path traversal, resource misuse/leaks, missing capability grants, branch-join authorization and unknown-operation fail-closed behavior.
