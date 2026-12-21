@@ -186,6 +186,13 @@ BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "Sanitized": TypeConstructorInfo("Sanitized", 2, ("T", "Context")),
     "Secret": TypeConstructorInfo("Secret", 2, ("T", "Category")),
     "Capability": TypeConstructorInfo("Capability", 1, ("Resource",)),
+    "HtmlText": TypeConstructorInfo("HtmlText", 0),
+    "UrlComponent": TypeConstructorInfo("UrlComponent", 0),
+    "ShellArgument": TypeConstructorInfo("ShellArgument", 0),
+    "Credential": TypeConstructorInfo("Credential", 0),
+    "PersonalData": TypeConstructorInfo("PersonalData", 0),
+    "SessionState": TypeConstructorInfo("SessionState", 0),
+    "FilesystemPath": TypeConstructorInfo("FilesystemPath", 0),
 }
 
 _BUILTIN_VARIANT_SIGNATURES: dict[str, FunctionType] = {
