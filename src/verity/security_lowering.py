@@ -442,7 +442,7 @@ def analyze_source_security(
         raise ValueError("security policy must be a JSON object")
     allowed_policy_roots = {
         "trusted_sources", "trusted_validators", "parameterized_apis",
-        "declassifications", "capability_grants",
+        "declassifications", "capability_grants", "secret_channels",
     }
     unknown_roots = set(policy) - allowed_policy_roots
     if unknown_roots:
