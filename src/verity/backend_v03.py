@@ -477,7 +477,8 @@ class _Emitter:
                 )
                 self.emit("if __verity_callable is None:")
                 self.emit(
-                    "    raise RuntimeError('external function is not declared by runtime manifest')"
+                    "    raise RuntimeError("
+                    "'external function is not declared by runtime manifest')"
                 )
                 self.emit(
                     "if tuple((item.type.name, len(item.type.arguments)) "
