@@ -929,3 +929,108 @@ fn nonnegative(value: Int) -> Int:
     assert obligation.proof_object is not None
     assert obligation.proof_object["kind"] == "linear-farkas-v1"
 
+def test_v03_composes_verified_calls_inside_function_requires() -> None:
+    report = _verify(
+        """module v03_call_in_requires
+
+fn is_nonnegative(value: Int) -> Bool:
+    requires value >= 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires is_nonnegative(value)
+    ensures result >= 0
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED", caller.to_data()
+
+
+def test_v03_composes_verified_calls_inside_function_ensures() -> None:
+    report = _verify(
+        """module v03_call_in_ensures
+
+fn is_nonnegative(value: Int) -> Bool:
+    requires value >= 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires value >= 0
+    ensures is_nonnegative(value)
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED", caller.to_data()
+
+
+def test_v03_checks_callee_preconditions_inside_function_ensures() -> None:
+    report = _verify(
+        """module v03_call_ensures_precondition
+
+fn is_positive(value: Int) -> Bool:
+    requires value > 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires value >= 0
+    ensures is_positive(value)
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "FAILED"
+    assert any(
+        item.kind == "function_contract" and item.status == "FAILED"
+        for item in caller.obligations
+    )
+
+
+def test_v03_composes_verified_calls_inside_stable_loop_invariants() -> None:
+    report = _verify(
+        """module v03_call_in_loop_invariant
+
+fn is_nonnegative(value: Int) -> Bool:
+    requires value >= 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires value >= 0
+    var count: Int = value
+    while count > 0:
+        invariant is_nonnegative(value)
+        count = count - 1
+    return count
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED", caller.to_data()
+
+
+def test_v03_keeps_loop_invariant_calls_with_mutated_arguments_unknown() -> None:
+    report = _verify(
+        """module v03_mutating_call_invariant
+
+fn is_nonnegative(value: Int) -> Bool:
+    requires value >= 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires value >= 0
+    var count: Int = value
+    while count > 0:
+        invariant is_nonnegative(count)
+        count = count - 1
+    return count
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "UNKNOWN"
+    assert any("unchanged by the loop body" in item for item in caller.unsupported)
+
