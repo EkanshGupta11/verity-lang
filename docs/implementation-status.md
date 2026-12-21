@@ -348,9 +348,13 @@ typed IR and bind the certificate to that exact formula. Other function-level
 proof profiles remain UNKNOWN. Modular calls in
 contracts/invariants, ownership-state theorems, multiple recursive parameters, non-ADT well-founded termination measures, and generic recursive SCCs without concrete monomorphic specializations,
 broader recursive proof support, full generated-Python translation validation,
-and the remaining adversarial/tooling gates are outstanding. A limited
-straight-line translation validator for bindings, assignments, and assertions and validate-python command now exist.
-M3 is therefore not complete.
+and the remaining adversarial/tooling gates are outstanding. The independent
+Python translation validator now checks a bounded profile containing bindings,
+assignments, assertions, conditionals, terminal returns, and invariant loops;
+it independently constructs the expected Python AST and rejects modified loop
+invariant checks. Calls, ADT matches, ownership operations, effectful functions,
+and broader control-flow/exception semantics remain outside this profile. The
+`validate-python` command exposes this bounded check. M3 is therefore not complete.
 
 
 ## Longer-term language direction
