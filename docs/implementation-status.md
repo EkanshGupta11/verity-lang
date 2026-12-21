@@ -171,14 +171,18 @@ readiness or a formal soundness proof.
   invariant-based loops. The default `verity verify` path now consumes v0.3;
   `--ir-version 0.2` retains the legacy proof profile. Unsupported theories
   and constructs remain `UNKNOWN`.
-- Deterministic call-graph extraction, SCC recursion detection, callee-before-
-  caller proof order, SymbolId-based call-contract instantiation, and WP
-  composition for verified pure callees. Generic functions are specialized
-  for concrete type arguments at monomorphic call sites; generic-to-generic
-  call chains and recursive functions remain unsupported.
-- SMT datatype encoding and match WP rules for finite, non-recursive ADTs,
-  including user-declared generic ADT instances and built-in Option/Result.
-  Recursive ADTs and unsupported field theories remain `UNKNOWN`.
+- Deterministic call-graph extraction includes executable bodies and function
+  contracts, detects recursive SCCs, and establishes callee-before-caller
+  proof order. SymbolId-based contract instantiation and WP composition are
+  implemented for verified callees in executable expressions. Generic
+  functions are specialized at concrete monomorphic call sites, including
+  transitive generic-to-generic call chains. Recursive function proofs remain
+  unsupported and return UNKNOWN. Calls inside function requires/ensures
+  clauses remain explicitly unsupported and return UNKNOWN.
+- SMT datatype encoding and match WP rules cover finite ADTs, generic ADT
+  instances, built-in Option/Result, and directly recursive ADT fields.
+  Mutually recursive ADT groups and unsupported field theories remain
+  `UNKNOWN`.
 - Ownership dataflow validation remains the trusted static ownership check;
   verification reports expose an `ownership_state` result when move/borrow/
   release/ownership-join operations are present. This is not a separate SMT
@@ -207,10 +211,11 @@ readiness or a formal soundness proof.
   artifacts. Only the narrow Boolean-constant/trivial-return evidence profile
   is independently checked; translation validation between typed IR and
   generated Python is also not implemented.
-- WP/SMT support for effectful calls, recursive ADTs, generic-to-generic
-  specialization, calls inside function contracts and loop guards/invariants,
-  and general ownership-state theorem composition. These remain `UNKNOWN`
-  rather than being approximated by the current solver.
+- Calls inside function contracts and loop invariants, mutually recursive ADT
+  groups, recursive function induction, and general ownership-state theorem
+  composition remain `UNKNOWN`. Scalar effectful calls can compose contracts
+  only when the effect metadata matches and every parameter/result is a
+  by-value Int/Bool scalar; this is not a general effect or heap-state logic.
 - Import resolution, interprocedural verification, and definite-assignment
   analysis. Function calls are currently limited to module-local declared
   functions and are statically type-checked.
@@ -271,18 +276,21 @@ Python remains explicitly `UNVERIFIED`; formal proof discharge belongs to M3.
 The M2 exit gate is backed by 411 passing tests across Python 3.11, 3.12, and
 3.13. Foreign Python resource ownership remains an explicit M5 boundary.
 
-M3 is in progress. The verifier independently validates contract expression
-typing and purity, models expression definedness (including short-circuit
-Boolean operators and division/modulo preconditions), and uses an optional
-local Z3 adapter for the restricted Int/Bool typed IR v0.3 proof profile.
+M3 is in progress. The verifier validates typed IR independently, generates
+definedness-aware weakest preconditions, composes verified callee contracts in
+executable expressions, specializes concrete generic call chains, handles
+scalar effectful calls under a deliberately narrow by-value profile, and
+discharges supported Int/Bool and ADT obligations with an optional local Z3
+adapter. ADT matching includes directly recursive fields; mutually recursive
+ADT groups and recursive function induction remain unsupported.
 `verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
-source-located counterexamples, and records the solver version, timeout, and
-proof-profile identifier. The initial v0.3 profile covers pure contracts,
-refinement entry/use checks, mutation, conditionals, assertions, and
-invariant-based loops. Generic calls, ADT matching, effectful operations,
-ownership proofs, unsupported theories, missing Z3, and solver uncertainty
-remain `UNKNOWN`. Independent proof certificates and translation validation
-are still outstanding.
+source-located counterexamples, and records solver/version/timeout/profile
+metadata. Calls in function contracts and loop invariants remain UNKNOWN.
+Ownership validation is currently a trusted static dataflow check, not a
+separately derived SMT ownership theorem. The evidence envelope is hash-bound,
+but independent CHECKED status is limited to a tiny trivial-return/Boolean
+constant profile; general arithmetic proof certificates and IR-to-backend
+translation validation are outstanding. M3 is therefore not complete.
 
 
 ## Longer-term language direction
