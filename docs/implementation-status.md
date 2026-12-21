@@ -322,43 +322,29 @@ Python remains explicitly `UNVERIFIED`; formal proof discharge belongs to M3.
 The M2 exit gate is backed by 411 passing tests across Python 3.11, 3.12, and
 3.13. Foreign Python resource ownership remains an explicit M5 boundary.
 
-M3 is in progress. The verifier validates typed IR independently, generates
-definedness-aware weakest preconditions, composes verified callee contracts in
-executable expressions, specializes concrete generic call chains, handles
-scalar effectful calls under a deliberately narrow by-value profile, and
-discharges supported Int/Bool and ADT obligations with an optional local Z3
-adapter. ADT matching includes directly and mutually recursive ADT groups. A restricted
-structural-induction rule supports monomorphic recursive function components
-over one finite recursive ADT family; generic recursion and non-ADT termination
-measures remain unsupported.
-`verity verify` reports `VERIFIED`, `FAILED`, or `UNKNOWN`, includes
-source-located counterexamples, and records solver/version/timeout/profile
-metadata. Calls in function contracts and loop invariants have a restricted
-result-determined subset; nested calls inside callee specifications are
-recursively composed when each callee is already verified and every result is
-determined by a unique direct equality. General specification calls remain
-UNKNOWN.
-Ownership validation now has an independent IR-derived trace kernel, lexical
-scope semantics, restricted match-binder and branch/loop/match extraction,
-top-level branch ownership-phi reconstruction, and evidence binding. The
-verifier emits a separate ownership-state obligation when the kernel accepts
-the trace; nested path-dependent moves and broader exceptional control flow
-remain UNKNOWN. This is not yet a unified WP/SMT ownership-state theorem. The evidence envelope is hash-bound and validates exact Farkas certificates.
-For a restricted monomorphic Int profile with local bindings, assignments, independently checked assertions, assertion-only inequality branches, and multiple postconditions, the evidence producer
-and reader independently reconstruct the function-contract VC from bound
-typed IR and bind the certificate to that exact formula. Other function-level
-proof profiles remain UNKNOWN. Modular calls in
-contracts/invariants, ownership-state theorems, multiple recursive parameters, non-ADT well-founded termination measures, and generic recursive SCCs without concrete monomorphic specializations,
-broader recursive proof support, full generated-Python translation validation,
-and the remaining adversarial/tooling gates are outstanding. The independent
-Python translation validator now checks a bounded profile containing bindings,
-assignments, assertions, conditionals, invariant loops, terminal returns, and
-pure direct calls to other independently validated functions. It independently
-constructs the expected Python AST and rejects modified loop-invariant checks
-and altered call targets. ADT matches, ownership operations, effectful calls,
-and broader control-flow/exception semantics remain outside this profile. The
-`validate-python` command exposes this bounded check. M3 is therefore not complete.
+M3 is accepted for the restricted verification profiles documented in
+[the M3 acceptance reassessment](verification/m3-acceptance-reassessment.md).
+The accepted profiles include independently reconstructed linear Int/Bool
+proof obligations and exact Farkas certificates, restricted modular call
+preconditions and result substitution, conjunctive ownership-trace evidence,
+structural recursion over supported finite recursive ADTs, bounded generated
+Python translation validation, and adversarial certificate/IR/runtime
+mutation tests. Unsupported theories, call contexts, recursion measures,
+ownership interactions and generated constructs remain UNKNOWN. M3 does not
+claim arbitrary Python verification or one unified ownership-aware SMT state.
 
+M4 now has a standalone Security IR v1 engine, a JSON report API and the
+`verity security-audit` command. Its restricted profile analyzes untrusted
+sources, policy-bound trusted sources and validators, explicit control-flow
+information flow, context-specific sanitizer primitives, HTML/URL/shell/SQL/
+path/public/network sinks, secret declassification, resource lifecycles and
+capability authorization. Unsupported operations yield UNKNOWN. The engine
+does not yet automatically lower arbitrary .vpy/Python programs, integrate
+first-class security generic types into the frontend, or produce validated
+interprocedural security summaries. See
+[the M4 security engine specification](verification/m4-security-engine.md)
+and [the M4 acceptance reassessment](verification/m4-acceptance-reassessment.md)
+for the precise accepted subset and remaining integration gates.
 
 ## Longer-term language direction
 
