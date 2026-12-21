@@ -86,6 +86,24 @@ _VALUE_TYPES = {
     "String": VerityType.STRING,
 }
 
+_BUILTIN_TYPE_ARITIES = {
+    "Option": 1,
+    "Result": 2,
+    "Untrusted": 1,
+    "Trusted": 2,
+    "Sanitized": 2,
+    "Secret": 2,
+    "Capability": 1,
+    "HtmlText": 0,
+    "UrlComponent": 0,
+    "ShellArgument": 0,
+    "Credential": 0,
+    "PersonalData": 0,
+    "SessionState": 0,
+    "FilesystemPath": 0,
+}
+_BUILTIN_TYPE_NAMES = frozenset({"Int", "Bool", "String", *_BUILTIN_TYPE_ARITIES})
+
 
 class _Analyzer:
     def __init__(self) -> None:
@@ -94,7 +112,7 @@ class _Analyzer:
         self.return_type: VerityType | str | None = None
         self.functions: dict[str, FunctionDeclaration] = {}
         self.constructors: dict[str, tuple[AlgebraicTypeDeclaration, VariantConstructor]] = {}
-        self.type_arities: dict[str, int] = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
+        self.type_arities: dict[str, int] = dict(_BUILTIN_TYPE_ARITIES)
         self.function_type_parameters: frozenset[str] = frozenset()
         self.observed_effects: set[str] = set()
         self.type_declarations: dict[str, AlgebraicTypeDeclaration] = {}
@@ -1321,9 +1339,9 @@ class _Analyzer:
             self._validate_type_reference(argument, parameters, type_arities)
 
     def _validate_type_declarations(self, module: ModuleUnit) -> None:
-        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
+        type_arities = dict(_BUILTIN_TYPE_ARITIES)
         for declaration in module.type_declarations:
-            if declaration.name not in {"Int", "Bool", "String", "Option", "Result"}:
+            if declaration.name not in _BUILTIN_TYPE_NAMES:
                 type_arities.setdefault(declaration.name, len(declaration.type_parameters))
 
         for declaration in module.type_declarations:
@@ -1336,8 +1354,7 @@ class _Analyzer:
                     )
                 )
             reserved_parameters = set(declaration.type_parameters) & (
-                {"Int", "Bool", "String", "Option", "Result"}
-                | type_arities.keys()
+                _BUILTIN_TYPE_NAMES | type_arities.keys()
             )
             if reserved_parameters:
                 self.diagnostics.append(
@@ -1368,7 +1385,7 @@ class _Analyzer:
                     )
 
     def _validate_function_signatures(self, module: ModuleUnit) -> None:
-        type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
+        type_arities = dict(_BUILTIN_TYPE_ARITIES)
         for declaration in module.type_declarations:
             type_arities.setdefault(declaration.name, len(declaration.type_parameters))
 
@@ -1443,7 +1460,7 @@ class _Analyzer:
         self.type_declarations = {
             declaration.name: declaration for declaration in module.type_declarations
         }
-        self.type_arities = {"Option": 1, "Result": 2, "Untrusted": 1, "Trusted": 2, "Sanitized": 2, "Secret": 2, "Capability": 1, "HtmlText": 0, "UrlComponent": 0, "ShellArgument": 0, "Credential": 0, "PersonalData": 0, "SessionState": 0, "FilesystemPath": 0}
+        self.type_arities = dict(_BUILTIN_TYPE_ARITIES)
         self.type_arities.update(
             (declaration.name, len(declaration.type_parameters))
             for declaration in module.type_declarations
