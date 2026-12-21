@@ -308,6 +308,14 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             )
         )
 
+    for body in module.bodies:
+        function = functions.get(body.function_id)
+        if function is not None and function.external_alias is not None:
+            diagnostics.append(IRV03BodyDiagnostic(
+                "V3200", "external function declarations cannot contain Verity bodies",
+                function.span,
+            ))
+
     def report_type_error(code: str, expected: TypeExpr, actual: TypeExpr, span: SourceSpan) -> None:
         if isinstance(actual, RefinementType) and actual.base == expected:
             return
