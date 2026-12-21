@@ -482,3 +482,16 @@ def test_translation_validator_rejects_tampered_adt_runtime_layout():
 
     assert result.status == "REJECTED"
     assert "runtime structure" in (result.reason or "")
+
+
+def test_translation_validator_rejects_modified_ownership_runtime_class_shell():
+    module = _module()
+    generated = generate_python_v03(module)
+    tampered = generated.code.replace(
+        "class _VerityCell:",
+        "class _VerityCell(object):",
+    )
+    result = validate_generated_python_v03(module, tampered)
+
+    assert result.status == "REJECTED"
+    assert "runtime structure" in (result.reason or "")
