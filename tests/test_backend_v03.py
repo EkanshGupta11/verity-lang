@@ -382,6 +382,17 @@ fn calculate() -> Int:
     exec(compile(generated.code, "<verity-generated>", "exec"), namespace)  # noqa: S102
     assert namespace["calculate"]() == 42
 
+    from verity.verification.smt import verify_body_module_v03
+
+    report = verify_body_module_v03(typed_ir)
+    assert report.status == "UNKNOWN"
+    assert all(
+        "external Python implementations are outside the verified proof profile"
+        in reason
+        for item in report.functions
+        for reason in item.unsupported
+    )
+
 
 def test_unused_manifest_functions_do_not_expand_typed_ir_boundary(
     tmp_path, monkeypatch
