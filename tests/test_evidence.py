@@ -520,6 +520,18 @@ def test_evidence_independently_checks_modular_call_preconditions() -> None:
         "    ensures result > 0\n"
         "    return positive(value)\n"
     )
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import reconstruct_linear_obligations_from_ir
+
+    module = lower_ast_v03(parse_ast(source))
+    caller_header = next(
+        item for item in module.declarations.functions if item.name == "caller"
+    )
+    reconstructed = reconstruct_linear_obligations_from_ir(
+        module, caller_header.function_id.value
+    )
+    assert any(kind == "call_precondition" for kind, _formula in reconstructed)
     artifact = _linear_ir_evidence_artifact(source)
     caller = next(
         item for item in artifact["functions"] if item["name"] == "caller"
