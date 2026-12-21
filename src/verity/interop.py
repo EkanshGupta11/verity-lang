@@ -10,6 +10,7 @@ import importlib.metadata
 import inspect
 import re
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Mapping
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
@@ -264,15 +265,22 @@ def _wrap(value: object, spec: TypeSpec, trust: str) -> object:
     return value
 
 
+@dataclass(frozen=True, slots=True, init=False)
 class ExternalPythonFunction:
-    """Runtime-checked callable; imported implementation remains external/unverified."""
+    """Immutable runtime-checked callable; implementation remains external/unverified."""
 
-    def __init__(self, function: object, contract: ExternalFunctionContract, trust: str) -> None:
+    _function: object
+    contract: ExternalFunctionContract
+    trust: str
+
+    def __init__(
+        self, function: object, contract: ExternalFunctionContract, trust: str
+    ) -> None:
         if not callable(function):
             raise InteropError(f"external symbol {contract.name!r} is not callable")
-        self._function = function
-        self.contract = contract
-        self.trust = trust
+        object.__setattr__(self, "_function", function)
+        object.__setattr__(self, "contract", contract)
+        object.__setattr__(self, "trust", trust)
 
     def __call__(self, *args: object, **kwargs: object) -> object:
         if len(args) > len(self.contract.parameters):
@@ -310,18 +318,24 @@ class ExternalPythonFunction:
         return result
 
 
+@dataclass(frozen=True, slots=True, init=False)
 class PythonModule:
-    """Loaded module with an explicit contract surface and trust classification."""
+    """Immutable loaded module with an explicit, trust-labelled contract surface."""
+
+    manifest: InteropManifest
+    _module: object
+    functions: Mapping[str, ExternalPythonFunction]
 
     def __init__(self, manifest: InteropManifest, module_object: object) -> None:
-        self.manifest = manifest
-        self._module = module_object
-        self.functions = {
+        functions = {
             contract.name: ExternalPythonFunction(
                 getattr(module_object, contract.name, None), contract, manifest.trust
             )
             for contract in manifest.functions
         }
+        object.__setattr__(self, "manifest", manifest)
+        object.__setattr__(self, "_module", module_object)
+        object.__setattr__(self, "functions", MappingProxyType(functions))
 
     def call(self, name: str, *args: object, **kwargs: object) -> object:
         try:
