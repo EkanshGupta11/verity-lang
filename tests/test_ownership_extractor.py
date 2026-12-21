@@ -6,9 +6,11 @@ from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
 from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
+    IRV03Assert,
     IRV03Binding,
     IRV03BodyModule,
     IRV03FunctionBody,
+    IRV03Compare,
     IRV03If,
     IRV03Literal,
     IRV03Move,
@@ -78,7 +80,7 @@ def test_extractor_reconstructs_branch_events_without_scope_or_move_changes():
     module = _module((
         IRV03If(
             IRV03Literal(True, BOOL, SPAN),
-            (IRV03Assert(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),),
+            (IRV03Assert(IRV03Compare(">", IRV03Variable(SymbolId(10), INT, SPAN), IRV03Literal(0, INT, SPAN), SPAN), SPAN),),
             (IRV03Assert(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),),
             SPAN,
         ),
