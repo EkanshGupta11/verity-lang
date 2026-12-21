@@ -288,16 +288,19 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
             elif op == "capability_grant":
                 cap, actions = inst.get("capability"), inst.get("actions", [])
                 grants = data.get("capability_grants", {})
+                approved_raw = grants.get(cap) if isinstance(grants, dict) and isinstance(cap, str) else None
+                approved = (
+                    sorted(item for item in approved_raw if isinstance(item, str))
+                    if isinstance(approved_raw, list) else []
+                )
                 if not isinstance(cap, str) or not isinstance(actions, list) or any(not isinstance(x, str) for x in actions):
                     unsupported.append(f"{bid}/{iid}: malformed capability grant")
-                elif (not isinstance(grants, dict)
-                      or not isinstance(grants.get(cap), list)
-                      or not set(actions).issubset(set(grants[cap]))):
+                elif (not isinstance(approved_raw, list)
+                      or any(not isinstance(item, str) for item in approved_raw)
+                      or not set(actions).issubset(set(approved_raw))):
                     emit("SEC-CAPABILITY-GRANT-UNBOUND", bid, iid,
                          "capability grant exceeds or is absent from the trusted policy root", cap,
-                         {"requested": sorted(actions),
-                          "approved": sorted(grants.get(cap, [])) if isinstance(grants, dict)
-                          and isinstance(grants.get(cap), list) else []})
+                         {"requested": sorted(actions), "approved": approved})
                 else:
                     state.capabilities[cap] = frozenset(actions)
             elif op == "authorize":
