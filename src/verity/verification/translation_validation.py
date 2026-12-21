@@ -395,19 +395,33 @@ def _validate_module_shell(module: ast.Module, expected_functions: set[str]) -> 
                 ):
                     return False
             elif item.name == "_VerityADT":
-                if (
-                    len(item.decorator_list) != 1
-                    or not isinstance(item.decorator_list[0], ast.Call)
-                    or not isinstance(item.decorator_list[0].func, ast.Name)
-                    or item.decorator_list[0].func.id != "__verity_dataclass"
-                    or any(not isinstance(child, ast.AnnAssign) for child in item.body)
+                expected_adt = ast.parse(
+                    "@__verity_dataclass(frozen=True, slots=True)\\n"
+                    "class _VerityADT:\\n"
+                    "    constructor_id: int\\n"
+                    "    fields: tuple\\n"
+                ).body[0]
+                if ast.dump(item, include_attributes=False) != ast.dump(
+                    expected_adt, include_attributes=False
                 ):
                     return False
             else:
                 return False
         elif isinstance(item, ast.FunctionDef):
             names.append(item.name)
-            if item.name != "_verity_refine" and item.name not in expected_functions:
+            if item.name == "_verity_refine":
+                expected_refine = ast.parse(
+                    "def _verity_refine(value, predicate):\\n"
+                    "    cell = _VerityCell(value)\\n"
+                    "    if not predicate(cell):\\n"
+                    "        raise AssertionError('Verity refinement obligation failed')\\n"
+                    "    return cell.get()\\n"
+                ).body[0]
+                if ast.dump(item, include_attributes=False) != ast.dump(
+                    expected_refine, include_attributes=False
+                ):
+                    return False
+            elif item.name not in expected_functions:
                 return False
             if item.decorator_list:
                 return False
