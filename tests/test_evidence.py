@@ -465,7 +465,17 @@ def test_evidence_does_not_check_function_with_unproved_assertion() -> None:
         "    assert value > 10\n"
         "    return value\n"
     )
-    artifact = _linear_ir_evidence_artifact(source)
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.evidence import build_evidence_envelope
+    from verity.verification.smt import verify_body_module_v03
+
+    module = lower_ast_v03(parse_ast(source))
+    report = verify_body_module_v03(module)
+    assert report.status == "FAILED", report.to_data()
+    artifact = build_evidence_envelope(
+        module, source, report, producer_version="test"
+    )
     result = validate_evidence_envelope(json.dumps(artifact))
 
     assert result.status == "UNKNOWN", result.reason
