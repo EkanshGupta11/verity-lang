@@ -98,6 +98,31 @@ def build_evidence_envelope(
             obligations = [item.to_data() for item in function_report.obligations]
             unsupported = list(function_report.unsupported)
 
+        if ownership_trace is not None:
+            ownership_formula = {
+                "kind": "ownership_trace",
+                "ir_sha256": ownership_trace["ir_sha256"],
+                "function_id": function_id,
+                "trace_sha256": ownership_trace["trace_sha256"],
+            }
+            ownership_formula_hash = hashlib.sha256(
+                _canonical_json(ownership_formula).encode("utf-8")
+            ).hexdigest()
+            for obligation in obligations:
+                if (
+                    obligation.get("kind") == "ownership_state"
+                    and obligation.get("status") == "VERIFIED"
+                ):
+                    obligation["formula"] = ownership_formula
+                    obligation["formula_sha256"] = ownership_formula_hash
+                    obligation["proof_object"] = {
+                        "kind": "ownership-trace-v1",
+                        "formula_sha256": ownership_formula_hash,
+                        "ir_sha256": ownership_trace["ir_sha256"],
+                        "function_id": function_id,
+                        "trace_sha256": ownership_trace["trace_sha256"],
+                    }
+
         contract = {
             "requires": body["requires"],
             "ensures": body["ensures"],
