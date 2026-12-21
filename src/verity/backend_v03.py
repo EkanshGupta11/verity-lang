@@ -595,9 +595,9 @@ class _Emitter:
                     "function_id": item.function_id.value,
                     "name": item.name,
                     "effects": sorted(item.effects),
-                    "external": item.external_alias is not None,
                 }
                 for item in self.module.declarations.functions
+                if item.external_alias is None
             ],
             "external_contracts": [
                 {
