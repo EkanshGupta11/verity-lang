@@ -505,6 +505,50 @@ def test_evidence_reconstructs_linear_vcs_for_assertion_only_branches() -> None:
 
 
 
+
+
+def test_evidence_independently_checks_modular_call_preconditions() -> None:
+    source = (
+        "module independent_modular_call_preconditions\\n\\n"
+        "fn positive(value: Int) -> Int:\\n"
+        "    requires value > 0\\n"
+        "    ensures result > 0\\n"
+        "    return value\\n\\n"
+        "fn caller(value: Int) -> Int:\\n"
+        "    requires value > 0\\n"
+        "    ensures result > 0\\n"
+        "    return positive(value)\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    caller = next(
+        item for item in artifact["functions"] if item["name"] == "caller"
+    )
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", (result.reason, caller["obligations"])
+    assert any(
+        item["kind"] == "call_precondition"
+        and item["proof_object"] is not None
+        for item in caller["obligations"]
+    )
+
+
+def test_evidence_does_not_check_unproved_modular_call_preconditions() -> None:
+    source = (
+        "module independent_unproved_modular_call\\n\\n"
+        "fn positive(value: Int) -> Int:\\n"
+        "    requires value > 0\\n"
+        "    ensures result > 0\\n"
+        "    return value\\n\\n"
+        "fn caller(value: Int) -> Int:\\n"
+        "    ensures result > 0\\n"
+        "    return positive(value)\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "UNKNOWN"
+
 def test_evidence_reconstructs_conjunctive_linear_contract_clauses() -> None:
     source = (
         "module independent_linear_conjunctions\n\n"
