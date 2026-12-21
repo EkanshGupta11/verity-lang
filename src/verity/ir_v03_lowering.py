@@ -871,7 +871,7 @@ def lower_ast_v03(
             raise IRV03LoweringError(
                 f"Python manifest for alias '{alias}' does not match its source import"
             )
-        for contract in manifest.functions:
+        for contract in sorted(manifest.functions, key=lambda item: item.name):
             source_name = f"{alias}.{contract.name}"
             if source_name not in used_external_names:
                 continue
