@@ -87,6 +87,34 @@ class PythonImportEnvironment:
         """Type-check this source unit against the imported manifest contracts."""
         return analyze_ast(root, external_modules=dict(self.manifests))
 
+    def lower(self, root: ASTNode):
+        """Lower source imports and foreign calls into typed executable IR v0.3."""
+        from verity.ir_v03_lowering import lower_ast_v03
+
+        result = self.analyze(root)
+        if result.diagnostics:
+            first = result.diagnostics[0]
+            raise PythonImportResolutionError(f"{first.code}: {first.message}")
+        return lower_ast_v03(root, external_modules=dict(self.manifests))
+
+    def generate(self, root: ASTNode):
+        """Generate Python while retaining external calls as runtime bindings."""
+        from verity.backend_v03 import generate_python_v03
+
+        return generate_python_v03(self.lower(root))
+
+    def execution_globals(self) -> dict[str, object]:
+        """Return only the explicit runtime bindings required by generated code."""
+        return {"__verity_externals": dict(self.modules)}
+
+    def execute(self, root: ASTNode) -> dict[str, object]:
+        """Compile and execute with resolved FFI bindings; generated code stays UNVERIFIED."""
+        generated = self.generate(root)
+        namespace = self.execution_globals()
+        exec(compile(generated.code, "<verity-generated>", "exec"), namespace)  # noqa: S102
+        namespace["__verity_manifest"] = generated.manifest
+        return namespace
+
     def call(self, qualified_name: str, *args: object, **kwargs: object) -> object:
         """Dispatch one alias.function call through its declared runtime contract."""
         if "." not in qualified_name:
