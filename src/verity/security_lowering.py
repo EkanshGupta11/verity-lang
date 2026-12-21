@@ -272,7 +272,9 @@ def _lower_function(
         "entry": function.name,
         "blocks": [{"id": function.name, "instructions": instructions, "successors": []}],
     }
-    ir.update(policy)
+    for key in ("trusted_sources", "trusted_validators", "parameterized_apis", "declassifications"):
+        if key in policy:
+            ir[key] = policy[key]
     return ir, unsupported
 
 
