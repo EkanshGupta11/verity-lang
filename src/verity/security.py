@@ -153,7 +153,18 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                 if not isinstance(target, str):
                     unsupported.append(f"{bid}/{iid}: source requires target"); continue
                 trust = inst.get("trust", "untrusted")
-                taint = frozenset({str(inst.get("origin", "external"))}) if trust == "untrusted" else frozenset()
+                origin = str(inst.get("origin", "external"))
+                taint = frozenset({origin}) if trust == "untrusted" else frozenset()
+                if trust == "trusted":
+                    trusted_sources = data.get("trusted_sources", {})
+                    domain = inst.get("domain")
+                    if not isinstance(trusted_sources, dict) or trusted_sources.get(origin) != domain or not isinstance(domain, str):
+                        emit("SEC-TRUST-ASSUMPTION-UNBOUND", bid, iid,
+                             "trusted source is not bound to this domain in the policy root", target)
+                        taint = frozenset({origin})
+                elif trust != "untrusted":
+                    unsupported.append(f"{bid}/{iid}: invalid source trust label {trust!r}")
+                    taint = frozenset({origin})
                 secret = frozenset({str(inst["secret"])}) if inst.get("secret") else frozenset()
                 state.values[target] = Value(taint, secret)
             elif op == "constant":
@@ -174,7 +185,8 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                              "validator is not bound to this exact predicate in policy root", target)
                         state.values[target] = v
                     else:
-                        state.values[target] = Value(frozenset(), v.secrets,
+                        origin = str(inst.get("origin", "external"))
+                        state.values[target] = Value(v.taints - {origin}, v.secrets,
                                                      v.validated | {validator}, v.sanitized)
                 elif op == "sanitize":
                     sanitizer, context = inst.get("sanitizer"), inst.get("context")
@@ -217,6 +229,11 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                         if not isinstance(path, str) or not isinstance(cap, str):
                             emit("SEC-PATH-UNBOUNDED", bid, iid, "tainted path lacks canonical containment proof", name)
                         else:
+                            action = inst.get("required_action", "read")
+                            if action not in state.capabilities.get(cap, frozenset()):
+                                emit("SEC-PATH-CAPABILITY", bid, iid,
+                                     "directory capability does not authorize the requested path action", name,
+                                     {"capability": cap, "action": action})
                             normalized = posixpath.normpath(path)
                             if path.startswith("/") or normalized == ".." or normalized.startswith("../"):
                                 emit("SEC-PATH-TRAVERSAL", bid, iid, "path escapes directory capability", name,
