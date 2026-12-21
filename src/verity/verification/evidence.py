@@ -12,6 +12,13 @@ import json
 import re
 from typing import Any
 
+from verity.ir_v03_body import deserialize_body_module_v03
+from verity.verification.ownership_extractor import (
+    UnsupportedOwnershipIR,
+    extract_and_seal_ownership_trace,
+)
+from verity.verification.ownership_proof import check_sealed_ownership_trace
+
 _REQUIRED_KEYS = {
     "schema",
     "schema_version",
@@ -62,9 +69,6 @@ def build_evidence_envelope(
     }
     functions: list[dict[str, Any]] = []
     for header in declaration_data["functions"]:
-        from verity.verification.ownership_extractor import (
-            UnsupportedOwnershipIR, extract_and_seal_ownership_trace,
-        )
         try:
             ownership_trace = extract_and_seal_ownership_trace(
                 module, function_id=header["id"]
@@ -441,11 +445,6 @@ def validate_evidence_envelope(
         # A present ownership trace is always reconstructed from bound IR.
         # Null means the producer deliberately made no ownership-proof claim.
         if function.get("ownership_trace") is not None:
-            from verity.ir_v03_body import deserialize_body_module_v03
-            from verity.verification.ownership_extractor import (
-                extract_and_seal_ownership_trace,
-            )
-            from verity.verification.ownership_proof import check_sealed_ownership_trace
             try:
                 bound_module = deserialize_body_module_v03(_canonical_json(value["module"]["ir"]))
                 expected_trace = extract_and_seal_ownership_trace(bound_module, function_id)
