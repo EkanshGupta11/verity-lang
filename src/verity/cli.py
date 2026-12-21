@@ -455,7 +455,8 @@ def main() -> int:
                             alias, manifest_path = item.split("=", 1)
                             if not alias or not manifest_path or alias in bindings:
                                 raise ValueError(
-                                    "interop manifest aliases and paths must be non-empty and aliases unique"
+                                    "interop manifest aliases and paths must be non-empty "
+                                    "and aliases unique"
                                 )
                             bindings[alias] = manifest_path
                         from verity.interop_source import PythonImportEnvironment
