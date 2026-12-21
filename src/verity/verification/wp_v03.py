@@ -210,6 +210,7 @@ class _CallEvent:
     arguments: tuple[IRV03Expression, ...]
     requires: tuple[IRV03Expression, ...]
     ensures: tuple[IRV03Expression, ...]
+    effects: tuple[str, ...] = ()
 
 
 def _expression_contains_call(expression: IRV03Expression) -> bool:
@@ -354,11 +355,11 @@ def _prepare_expression(
             prepared_requires = tuple(
                 prepare(item) for item in contract.requires
             )
-            events.append(_CallEvent(arguments, prepared_requires, ()))
+            events.append(_CallEvent(arguments, prepared_requires, (), node.effects))
             prepared_ensures = tuple(
                 prepare(item) for item in contract.ensures
             )
-            events.append(_CallEvent((), (), prepared_ensures))
+            events.append(_CallEvent((), (), prepared_ensures, node.effects))
             return result
         if isinstance(node, IRV03Unary):
             return IRV03Unary(
@@ -861,6 +862,18 @@ def _statement(
                 invariant_expression, module, verified_callees,
                 next_symbol, extra_symbols,
             )
+            for event in events:
+                if event.effects:
+                    raise _UnsupportedV03(
+                        "effectful calls inside loop invariants are unsupported"
+                    )
+                if any(
+                    _expression_symbols(argument) & assigned_in_loop
+                    for argument in event.arguments
+                ):
+                    raise _UnsupportedV03(
+                        "loop-invariant calls must depend only on symbols unchanged by the loop body"
+                    )
             prepared_invariants.append(prepared)
             invariant_events.extend(events)
         invariant_formula = _and_v03(
