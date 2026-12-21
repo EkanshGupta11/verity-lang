@@ -769,14 +769,14 @@ def test_contract_call_precondition_uses_actual_caller_return_value() -> None:
     from verity.verification.proof_checker import generate_linear_vc_certificate
 
     source = (
-        "module result_dependent_call_precondition\\n\\n"
-        "fn nonpositive(value: Int) -> Int:\\n"
-        "    requires value <= 0\\n"
-        "    ensures result == value\\n"
-        "    return value\\n\\n"
-        "fn caller(value: Int) -> Int:\\n"
-        "    ensures nonpositive(result) == 1\\n"
-        "    return 1\\n"
+        "module result_dependent_call_precondition\n\n"
+        "fn nonpositive(value: Int) -> Int:\n"
+        "    requires value <= 0\n"
+        "    ensures result == value\n"
+        "    return value\n\n"
+        "fn caller(value: Int) -> Int:\n"
+        "    ensures nonpositive(result) == 1\n"
+        "    return 1\n"
     )
     module = lower_ast_v03(parse_ast(source))
     caller = next(
