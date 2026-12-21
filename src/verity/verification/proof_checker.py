@@ -647,3 +647,48 @@ def check_linear_vc_proof(vc: Any, certificate: Any) -> bool:
         raise ValueError("Farkas constraints do not prove this linear VC")
     return check_farkas_certificate(certificate)
 
+def check_linear_vc_proof_json(
+    raw: str | bytes, *, max_bytes: int = 262_144, max_depth: int = 32
+) -> bool:
+    """Strictly parse and independently check a linear VC plus Farkas proof."""
+    import json
+
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+    if type(max_depth) is not int or max_depth <= 0:
+        raise ValueError("max_depth must be a positive integer")
+    if isinstance(raw, bytes):
+        if len(raw) > max_bytes:
+            raise OverflowError("linear proof JSON exceeds byte limit")
+        try:
+            source = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("linear proof JSON must be UTF-8") from exc
+    elif isinstance(raw, str):
+        try:
+            encoded = raw.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("linear proof JSON must be UTF-8") from exc
+        if len(encoded) > max_bytes:
+            raise OverflowError("linear proof JSON exceeds byte limit")
+        source = raw
+    else:
+        raise TypeError("linear proof JSON must be text or bytes")
+    try:
+        record = json.loads(
+            source,
+            object_pairs_hook=_json_object_without_duplicates,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"non-standard JSON constant: {value}")
+            ),
+        )
+        if _json_depth(record) > max_depth:
+            raise OverflowError("linear proof JSON exceeds nesting limit")
+    except RecursionError as exc:
+        raise OverflowError("linear proof JSON exceeds nesting limit") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid linear proof JSON: {exc}") from exc
+    if not isinstance(record, dict) or set(record) != {"vc", "certificate"}:
+        raise ValueError("linear proof JSON must contain exactly vc and certificate")
+    return check_linear_vc_proof(record["vc"], record["certificate"])
+
