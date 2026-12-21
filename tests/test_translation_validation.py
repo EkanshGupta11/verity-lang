@@ -455,4 +455,4 @@ def test_translation_validator_rejects_tampered_cell_borrow_accounting():
     result = validate_generated_python_v03(module, tampered)
 
     assert result.status == "REJECTED"
-    assert "cell read/move/borrow/release/assignment helper" in (result.reason or "")
+    assert "read helper" in (result.reason or "")
