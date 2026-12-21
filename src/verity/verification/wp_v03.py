@@ -1,9 +1,11 @@
 """Weakest-precondition generation for the typed executable IR v0.3 subset.
 
-The initial M3 bridge proves only pure Int/Bool expressions and straight-line,
-conditional, assertion, and invariant-loop control flow. ADT matching,
-constructors, calls, effects, and non-primitive SMT sorts remain UNKNOWN.
-Ownership validity is checked independently by validate_body_module.
+The M3 bridge supports pure Int/Bool expressions, modular calls in executable
+expressions and specifications, and invariant-loop control flow. Calls used
+inside contracts or invariants require a verified callee with a contract
+equality that determines its result; effectful specification calls remain
+unsupported. Ownership validity is checked independently by
+validate_body_module.
 """
 
 from __future__ import annotations
