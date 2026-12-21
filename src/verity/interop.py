@@ -9,9 +9,9 @@ import importlib
 import importlib.metadata
 import inspect
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
@@ -23,10 +23,10 @@ class InteropError(ValueError):
 @dataclass(frozen=True, slots=True)
 class TypeSpec:
     name: str
-    arguments: tuple["TypeSpec", ...] = ()
+    arguments: tuple[TypeSpec, ...] = ()
 
     @classmethod
-    def parse(cls, value: object) -> "TypeSpec":
+    def parse(cls, value: object) -> TypeSpec:
         if not isinstance(value, str) or not value.strip():
             raise InteropError("type specification must be a non-empty string")
         text = value.strip()
@@ -120,7 +120,7 @@ class ExternalFunctionContract:
     effect: str = "unknown"
 
     @classmethod
-    def from_data(cls, data: object) -> "ExternalFunctionContract":
+    def from_data(cls, data: object) -> ExternalFunctionContract:
         if not isinstance(data, Mapping):
             raise InteropError("function contract must be an object")
         if set(data) - {"name", "parameters", "returns", "effect"}:
@@ -156,7 +156,7 @@ class PythonDependency:
     module: str
 
     @classmethod
-    def from_data(cls, data: object) -> "PythonDependency":
+    def from_data(cls, data: object) -> PythonDependency:
         if not isinstance(data, Mapping) or set(data) != {"distribution", "version", "module"}:
             raise InteropError("dependency requires distribution, version, and module")
         distribution, version, module = (data[k] for k in ("distribution", "version", "module"))
@@ -182,7 +182,7 @@ class InteropManifest:
     functions: tuple[ExternalFunctionContract, ...]
 
     @classmethod
-    def from_data(cls, data: object) -> "InteropManifest":
+    def from_data(cls, data: object) -> InteropManifest:
         if not isinstance(data, Mapping):
             raise InteropError("interop manifest must be an object")
         allowed = {"schema", "schema_version", "module", "trust", "dependencies", "functions"}
