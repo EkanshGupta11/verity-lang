@@ -177,6 +177,10 @@ def _expand_pure_calls(
     module: IRV03BodyModule,
     *,
     active: tuple[int, ...] = (),
+    call_obligations: list[tuple[str, dict[str, Any]]] | None = None,
+    assumption_paths: list[list[dict[str, Any]]] | None = None,
+    allowed_symbols: set[int] | None = None,
+    result_symbol: int = -1,
 ) -> Any:
     """Inline acyclic pure calls with one result-determining postcondition.
 
@@ -212,10 +216,63 @@ def _expand_pure_calls(
             or not all(_is_int_type(item) for item in argument_types)
         ):
             raise UnsupportedIRLinearVC("call is outside the monomorphic pure Int profile")
-        if body.requires or body.result_symbol is None or not body.ensures:
+        if body.result_symbol is None or not body.ensures:
             raise UnsupportedIRLinearVC(
-                "pure call requires at least one result-determining postcondition and no preconditions"
+                "pure call requires a result-determining postcondition"
             )
+        if body.requires:
+            if call_obligations is None or assumption_paths is None or allowed_symbols is None:
+                raise UnsupportedIRLinearVC(
+                    "callee preconditions require a caller proof context"
+                )
+            if len(body.parameter_symbols) != len(expression.arguments):
+                raise UnsupportedIRLinearVC("callee parameter mapping is incomplete")
+            parameter_substitutions = {
+                symbol.value: argument
+                for symbol, argument in zip(
+                    body.parameter_symbols, expression.arguments, strict=True
+                )
+            }
+            for requirement in body.requires:
+                if body.result_symbol.value in _expression_symbols(requirement):
+                    raise UnsupportedIRLinearVC(
+                        "callee precondition may not depend on its result"
+                    )
+                for conjunct in _comparison_conjuncts(requirement):
+                    instantiated = _substitute_expression(
+                        conjunct, parameter_substitutions
+                    )
+                    instantiated = _expand_pure_calls(
+                        instantiated, module, active=(*active, function_id),
+                        call_obligations=call_obligations,
+                        assumption_paths=assumption_paths,
+                        allowed_symbols=allowed_symbols,
+                        result_symbol=result_symbol,
+                    )
+                    goal = _comparison(
+                        instantiated, allowed_symbols,
+                        result_symbol=result_symbol,
+                        result_value=IRV03Literal(
+                            0, VerityType.INT, conjunct.span
+                        ),
+                    )
+                    for path in assumption_paths:
+                        call_obligations.append((
+                            "call_precondition",
+                            seal_linear_vc(
+                                [
+                                    f"s{item}" for item in sorted(
+                                        (*allowed_symbols, result_symbol)
+                                    )
+                                ],
+                                list(path),
+                                goal,
+                            ),
+                        ))
+                        if len(call_obligations) > _MAX_LINEAR_OBLIGATIONS:
+                            raise UnsupportedIRLinearVC(
+                                "linear call-precondition obligation count exceeds the configured limit"
+                            )
         determining_guarantees = [
             guarantee
             for guarantee in body.ensures
@@ -241,27 +298,58 @@ def _expand_pure_calls(
             for symbol, argument in zip(body.parameter_symbols, expression.arguments)
         }
         returned = _substitute_expression(body.body[0].value, substitutions)
-        return _expand_pure_calls(returned, module, active=(*active, function_id))
+        return _expand_pure_calls(
+            returned, module, active=(*active, function_id),
+            call_obligations=call_obligations,
+            assumption_paths=assumption_paths,
+            allowed_symbols=allowed_symbols,
+            result_symbol=result_symbol,
+        )
     if isinstance(expression, IRV03Unary):
         return IRV03Unary(
             expression.operator,
-            _expand_pure_calls(expression.operand, module, active=active),
+            _expand_pure_calls(
+                expression.operand, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            ),
             expression.result_type,
             expression.span,
         )
     if isinstance(expression, IRV03Binary):
         return IRV03Binary(
             expression.operator,
-            _expand_pure_calls(expression.left, module, active=active),
-            _expand_pure_calls(expression.right, module, active=active),
+            _expand_pure_calls(
+                expression.left, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            ),
+            _expand_pure_calls(
+                expression.right, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            ),
             expression.result_type,
             expression.span,
         )
     if isinstance(expression, IRV03Compare):
         return IRV03Compare(
             expression.operator,
-            _expand_pure_calls(expression.left, module, active=active),
-            _expand_pure_calls(expression.right, module, active=active),
+            _expand_pure_calls(
+                expression.left, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            ),
+            _expand_pure_calls(
+                expression.right, module, active=active,
+                call_obligations=call_obligations,
+                assumption_paths=assumption_paths,
+                allowed_symbols=allowed_symbols, result_symbol=result_symbol,
+            ),
             expression.span,
         )
     return expression
