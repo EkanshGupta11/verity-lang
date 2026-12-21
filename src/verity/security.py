@@ -121,7 +121,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
             raise SecurityIRError(f"{bid}: unknown successor")
 
     findings, unsupported, analyzed = [], [], set()
-    incoming, queue, visits = {entry: State()}, deque([entry]), {}
+    incoming, outgoing, queue, visits = {entry: State()}, {}, deque([entry]), {}
     def emit(code, bid, iid, message, var=None, details=None):
         f = Finding(code, "error", "FAILED", message, bid, iid, var, details or {})
         if f not in findings:
@@ -272,6 +272,7 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                     emit("SEC-AUTHORIZATION-DENIED", bid, iid,
                          "capability/action is not present on every incoming path", str(cap),
                          {"action": action})
+        outgoing[bid] = state.clone()
         for nxt in successors:
             old = incoming.get(nxt)
             merged = state if old is None else old.join(state)
