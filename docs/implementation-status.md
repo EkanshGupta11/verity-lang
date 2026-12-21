@@ -333,18 +333,21 @@ mutation tests. Unsupported theories, call contexts, recursion measures,
 ownership interactions and generated constructs remain UNKNOWN. M3 does not
 claim arbitrary Python verification or one unified ownership-aware SMT state.
 
-M4 now has a standalone Security IR v1 engine, a JSON report API and the
-`verity security-audit` command. Its restricted profile analyzes untrusted
-sources, policy-bound trusted sources and validators, explicit control-flow
-information flow, context-specific sanitizer primitives, HTML/URL/shell/SQL/
-path/public/network sinks, secret declassification, resource lifecycles and
-capability authorization. Unsupported operations yield UNKNOWN. The engine
-does not yet automatically lower arbitrary .vpy/Python programs, integrate
-first-class security generic types into the frontend, or produce validated
-interprocedural security summaries. See
+M4 is accepted for the documented restricted Security IR v1 and bounded
+source frontend profile. The frontend recognizes invariant security types
+(`Untrusted`, `Trusted`, `Sanitized`, `Secret`, `Capability`) and typed
+security intrinsics. `verity security-audit --source` lowers supported .vpy
+parameters, sinks, sanitizer/validator/declassification primitives, resource
+and capability operations, plus if/while CFGs with implicit-flow tracking.
+Transparent same-module one-parameter wrappers receive summaries only when
+their implementation and security type signature exactly match a trusted
+primitive. Reports bind source text and lowered Security IR hashes. Unsupported
+constructs remain UNKNOWN; arbitrary Python, generated Python, native FFI,
+project-wide imports, exception/alias/concurrency semantics and canonical
+typed-IR proof binding are not claimed. See
 [the M4 security engine specification](verification/m4-security-engine.md)
 and [the M4 acceptance reassessment](verification/m4-acceptance-reassessment.md)
-for the precise accepted subset and remaining integration gates.
+for the accepted profile and post-M4 expansion backlog.
 
 ## Longer-term language direction
 
