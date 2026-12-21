@@ -41,12 +41,12 @@ third-party dependencies have been security-verified.
   declassification, SQL, path traversal/authorization, resource misuse/leaks,
   capability branch joins and malformed IR.
 
-## Remaining integration gates
+## Source-level integration delivered\n\nThe frontend now recognizes invariant security generic types and rejects ordinary assignment/return flows that would forge trust, sanitizer context, secret erasure or capability widening. A bounded `security-audit --source` lowering path maps explicit parameter labels and a closed set of security intrinsics into Security IR. Tests cover taint-to-sink flow, contextual sanitization, registered SQL APIs, path validation and capabilities, secret leaks, resource lifecycles, forged sanitized annotations, unknown calls and unsupported control flow. This closes the first source-integration slice, not arbitrary source analysis.\n\n## Remaining integration gates
 
 M4 is not fully integrated into the Verity language until all of the following
 are completed:
 
-1. Add first-class security types to the language type system and typed IR.
+1. Carry security labels as dedicated fields in canonical typed IR v0.3, rather than relying only on generic wrapper types.
 2. Lower source-level external inputs, deserialization, validators, sanitizer
    calls, SQL APIs, filesystem operations, resources, secrets and capabilities
    into Security IR automatically.
