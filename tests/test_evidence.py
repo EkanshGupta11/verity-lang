@@ -710,13 +710,13 @@ def test_linear_reconstruction_accepts_pure_calls_with_additional_callee_postcon
         module, caller.function_id.value
     )
 
-    assert len(obligations) == 1
-    assert obligations[0][0] == "function_contract"
-    assert obligations[0][1]["goal"]["op"] == "eq"
+    assert len(obligations) == 2
+    assert all(kind == "function_contract" for kind, _formula in obligations)
+    assert {formula["goal"]["op"] for _kind, formula in obligations} == {"le", "ge"}
 
 
 
-def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() -> None:
+def test_linear_reconstruction_emits_call_precondition_vcs_without_assuming_them() -> None:
     from verity.frontend.parser import parse_ast
     from verity.ir_v03_lowering import lower_ast_v03
     from verity.verification.ir_linear_vc import (
