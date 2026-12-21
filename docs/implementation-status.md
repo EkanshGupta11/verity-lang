@@ -187,10 +187,16 @@ readiness or a formal soundness proof.
   instances, built-in Option/Result, and directly recursive ADT fields.
   Mutually recursive ADT groups and unsupported field theories remain
   `UNKNOWN`.
-- Ownership dataflow validation remains the trusted static ownership check;
-  verification reports expose an `ownership_state` result when move/borrow/
-  release/ownership-join operations are present. This is not a separate SMT
-  ownership-state theorem.
+- Ownership dataflow validation remains the existing static ownership
+  check; verification reports expose an `ownership_state` result when
+  move/borrow/release/ownership-join operations are present.
+- A separate ownership transition kernel now checks finite traces for live vs
+  moved owners, shared/exclusive borrow conflicts, release validity, branch
+  move-phi joins, loop back-edge borrow restoration, and return-time borrow
+  leaks. Traces can be hash-sealed to an IR digest and function identity.
+  However, the IR-to-trace extractor and evidence-envelope integration are
+  not implemented yet; this kernel is not currently function-level ownership
+  proof evidence.
 - `verity verify --evidence <path>` exports a hash-bound evidence envelope.
   The reader independently validates IR, function signature/body/contract
   hashes and a tiny Boolean-constant proof profile. Only trivial functions
@@ -237,7 +243,7 @@ readiness or a formal soundness proof.
   unsupported: the implemented subset requires a verified callee with one
   unambiguous result-determining equality, and rejects effectful specification
   calls and nested calls inside callee specifications. Mutually recursive ADT
-  groups, recursive function induction, and general ownership-state theorem
+  groups, recursive function induction, and IR-bound ownership trace extraction and general ownership-state theorem
   composition remain `UNKNOWN`. Scalar effectful calls can compose contracts
   only when the effect metadata matches and every parameter/result is a
   by-value Int/Bool scalar; this is not a general effect or heap-state logic.
