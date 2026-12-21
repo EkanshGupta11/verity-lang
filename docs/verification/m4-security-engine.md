@@ -37,7 +37,8 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 - SQL parameterization is an explicit IR marker; future frontend lowering must emit it only for a real parameter-binding API.
 - Path checks reject dynamic tainted path composition unless a future directory-capability refinement proves containment. String-prefix checks are not accepted as canonical containment proofs.
 - Resource semantics cover explicit CFG lifecycle events. Exceptions, callbacks, concurrency, aliasing, destructors and implicit host resources remain unsupported and must be lowered conservatively.
-- Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.\n- Interprocedural summaries, exceptions, callbacks and arbitrary aliasing are not yet lowered into Security IR.\n- The security labels are IR-level semantics; first-class source syntax and static generic wrappers such as Untrusted[T], Secret[T,C] and Capability[R] are not yet integrated into the frontend type checker.
+- Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.
+- Interprocedural summaries, exceptions, callbacks and arbitrary aliasing are not yet lowered into Security IR.\n- The security labels are IR-level semantics; first-class source syntax and static generic wrappers such as Untrusted[T], Secret[T,C] and Capability[R] are not yet integrated into the frontend type checker.
 - Security reports describe only the supplied IR. They do not certify generated Python, external packages, runtime configuration or the operating system.
 
 ## Adversarial coverage
