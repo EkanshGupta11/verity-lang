@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from verity.frontend.ast import SourceSpan
 from verity.ir import SymbolId
-from verity.ir_v03 import FunctionId, IRFunctionHeaderV03, IRModuleV03
+from verity.ir_v03 import ConstructorId, FunctionId, IRFunctionHeaderV03, IRModuleV03
 from verity.ir_v03_body import (
     IRV03Assert,
     IRV03Binding,
@@ -10,10 +10,14 @@ from verity.ir_v03_body import (
     IRV03Compare,
     IRV03FunctionBody,
     IRV03If,
+    IRV03Match,
+    IRV03MatchCase,
+    IRV03ConstructorPattern,
     IRV03Literal,
     IRV03Move,
     IRV03Return,
     IRV03Variable,
+    IRV03While,
 )
 from verity.types import BOOL, INT
 from verity.verification.ownership_extractor import (
@@ -149,3 +153,61 @@ def test_extractor_tracks_and_closes_branch_local_owners():
     branch = trace[1]
     assert branch["then"][0]["locals"] == [11]
     assert branch["else"][0]["locals"] == [12]
+
+
+
+def test_extractor_scopes_match_binders():
+    module = _module(
+        (
+            IRV03Match(
+                IRV03Variable(SymbolId(10), AppliedType("Maybe", (INT,)), SPAN),
+                (
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(ConstructorId(0), (), SPAN),
+                        (IRV03Assert(IRV03Literal(True, BOOL, SPAN), SPAN),),
+                        SPAN,
+                    ),
+                    IRV03MatchCase(
+                        IRV03ConstructorPattern(
+                            ConstructorId(1), ((SymbolId(11), INT),), SPAN
+                        ),
+                        (IRV03Assert(
+                            IRV03Compare(
+                                ">", IRV03Variable(SymbolId(11), INT, SPAN),
+                                IRV03Literal(0, INT, SPAN), SPAN
+                            ), SPAN
+                        ),),
+                        SPAN,
+                    ),
+                ),
+                SPAN,
+            ),
+            IRV03Return(IRV03Literal(0, INT, SPAN), SPAN),
+        ),
+        parameter_type=AppliedType("Maybe", (INT,)),
+    )
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert check_ownership_trace(trace)
+    assert trace[1]["cases"][1][0]["locals"] == [11]
+
+
+def test_extractor_scopes_loop_local_owners():
+    module = _module((
+        IRV03While(
+            IRV03Literal(False, BOOL, SPAN),
+            (),
+            (IRV03Binding(
+                SymbolId(11), INT, False,
+                IRV03Variable(SymbolId(10), INT, SPAN), SPAN,
+            ),),
+            SPAN,
+        ),
+        IRV03Return(IRV03Variable(SymbolId(10), INT, SPAN), SPAN),
+    ))
+    trace = extract_function_ownership_trace(module, 4)
+    from verity.verification.ownership_proof import check_ownership_trace
+
+    assert check_ownership_trace(trace)
+    assert trace[1]["body"][0]["locals"] == [11]
