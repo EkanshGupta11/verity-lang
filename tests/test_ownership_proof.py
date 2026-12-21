@@ -154,3 +154,35 @@ def test_sealed_ownership_trace_rejects_tampering() -> None:
         check_sealed_ownership_trace(
             record, expected_ir_sha256="a" * 64, expected_function_id=7
         )
+
+def test_ownership_kernel_rejects_reusing_a_released_borrow_identity() -> None:
+    trace = [
+        {"kind": "declare", "symbol": 1},
+        {"kind": "borrow", "handle": 2, "owner": 1, "mutable": False},
+        {"kind": "release", "handle": 2},
+        {"kind": "borrow", "handle": 2, "owner": 1, "mutable": False},
+    ]
+    with pytest.raises(ValueError, match="identity is reused"):
+        check_ownership_trace(trace)
+
+
+def test_ownership_kernel_joins_branch_local_released_borrows() -> None:
+    trace = [
+        {"kind": "declare", "symbol": 1},
+        {
+            "kind": "branch",
+            "then": [
+                {"kind": "borrow", "handle": 2, "owner": 1, "mutable": False},
+                {"kind": "release", "handle": 2},
+            ],
+            "else": [
+                {"kind": "borrow", "handle": 3, "owner": 1, "mutable": False},
+                {"kind": "release", "handle": 3},
+            ],
+            "then_moved": [],
+            "else_moved": [],
+            "merged_moved": [],
+        },
+    ]
+    assert check_ownership_trace(trace)
+
