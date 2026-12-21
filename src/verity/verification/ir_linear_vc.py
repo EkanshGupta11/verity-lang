@@ -155,10 +155,10 @@ def _substitute_expression(
     )
 
 
-def reconstruct_linear_vc_from_ir(
+def reconstruct_linear_vcs_from_ir(
     module: IRV03BodyModule, function_id: int
-) -> dict[str, Any]:
-    """Reconstruct a straight-line Int function-contract VC from typed IR."""
+) -> tuple[dict[str, Any], ...]:
+    """Reconstruct one independent VC per postcondition from straight-line Int IR."""
     diagnostics = validate_body_module(module)
     if diagnostics:
         raise UnsupportedIRLinearVC(
@@ -237,13 +237,32 @@ def reconstruct_linear_vc_from_ir(
         raise UnsupportedIRLinearVC("return expression may not depend on the result symbol")
 
     variables = [f"s{item}" for item in sorted((*parameter_symbols, result_symbol))]
-    goal = _comparison(
-        body.ensures[0], parameter_symbols,
-        result_symbol=result_symbol, result_value=return_value,
+    return tuple(
+        seal_linear_vc(
+            variables,
+            assumptions,
+            _comparison(
+                ensure,
+                parameter_symbols,
+                result_symbol=result_symbol,
+                result_value=return_value,
+            ),
+        )
+        for ensure in body.ensures
     )
-    if len(body.ensures) != 1:
-        raise UnsupportedIRLinearVC("multiple postconditions require conjunction proof support")
-    return seal_linear_vc(variables, assumptions, goal)
+
+
+
+def reconstruct_linear_vc_from_ir(
+    module: IRV03BodyModule, function_id: int
+) -> dict[str, Any]:
+    """Reconstruct a single-postcondition VC from typed IR."""
+    vcs = reconstruct_linear_vcs_from_ir(module, function_id)
+    if len(vcs) != 1:
+        raise UnsupportedIRLinearVC(
+            "this compatibility helper requires exactly one postcondition"
+        )
+    return vcs[0]
 
 
 def _expression_symbols(expression: Any) -> set[int]:
