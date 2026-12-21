@@ -238,7 +238,7 @@ def test_evidence_reader_checks_linear_proof_but_keeps_function_unknown() -> Non
 
     assert result.status == "UNKNOWN"
     assert "linear arithmetic proof objects passed independent checking" in (result.reason or "")
-    assert "not yet independently reconstructed from bound IR" in (result.reason or "")
+    assert "outside the supported IR reconstruction profile" in (result.reason or "")
 
 
 def test_evidence_reader_rejects_tampered_linear_certificate() -> None:
