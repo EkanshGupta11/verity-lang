@@ -507,3 +507,43 @@ def test_independent_checker_bounds_intermediate_fraction_growth() -> None:
     with pytest.raises(OverflowError, match="combined coefficient"):
         check_farkas_certificate(certificate)
 
+
+def test_fourier_motzkin_bounds_intermediate_fraction_growth() -> None:
+    from verity.verification.proof_checker import generate_farkas_certificate
+
+    huge = 1 << 3000
+    constraints = [
+        {
+            "coefficients": {"x": [huge, 1], "y": [huge, 1]},
+            "bound": [0, 1],
+        },
+        {
+            "coefficients": {"x": [-huge, 1], "y": [huge, 1]},
+            "bound": [0, 1],
+        },
+    ]
+    with pytest.raises(OverflowError, match="Fourier-Motzkin coefficient"):
+        generate_farkas_certificate(["x", "y"], constraints)
+
+
+def test_linear_expression_bounds_intermediate_fraction_growth() -> None:
+    from verity.verification.proof_checker import linear_vc_constraints, seal_linear_vc
+
+    huge = 1 << 3000
+    expression = {
+        "kind": "scale",
+        "factor": huge,
+        "value": {
+            "kind": "scale",
+            "factor": huge,
+            "value": {"kind": "var", "name": "x"},
+        },
+    }
+    vc = seal_linear_vc(
+        ["x"],
+        [],
+        {"op": "le", "left": expression, "right": {"kind": "int", "value": 0}},
+    )
+    with pytest.raises(OverflowError, match="scaled linear coefficient"):
+        linear_vc_constraints(vc)
+
