@@ -1055,3 +1055,39 @@ fn caller(value: Int) -> Bool:
     assert caller.status == "UNKNOWN"
     assert any("nested calls inside a callee specification" in item for item in caller.unsupported)
 
+def test_v03_includes_callee_preconditions_in_caller_requires() -> None:
+    report = _verify(
+        """module v03_contract_requires_precondition
+
+fn is_positive(value: Int) -> Bool:
+    requires value > 0
+    ensures result == true
+    return true
+
+fn caller(value: Int) -> Int:
+    requires is_positive(value)
+    ensures result > 0
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "VERIFIED", caller.to_data()
+
+
+def test_v03_keeps_specification_calls_without_result_definition_unknown() -> None:
+    report = _verify(
+        """module v03_weak_specification_call
+
+fn at_least(value: Int) -> Int:
+    ensures result >= value
+    return value
+
+fn caller(value: Int) -> Int:
+    ensures at_least(value) > value
+    return value
+"""
+    )
+    caller = next(item for item in report.functions if item.function == "caller")
+    assert caller.status == "UNKNOWN"
+    assert any("equality determining the call result" in item for item in caller.unsupported)
+
