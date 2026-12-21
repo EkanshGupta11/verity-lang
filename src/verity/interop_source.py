@@ -6,9 +6,9 @@ interface assumption; loading the module executes external Python code.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 from verity.frontend.ast import ASTNode, module_from_ast
 from verity.frontend.semantic import SemanticResult, analyze_ast
@@ -50,7 +50,7 @@ class PythonImportEnvironment:
         manifest_paths: Mapping[str, str | Path],
         *,
         check_dependencies: bool = True,
-    ) -> "PythonImportEnvironment":
+    ) -> PythonImportEnvironment:
         unit = module_from_ast(root)
         imports = {
             imported.alias or imported.module_path[-1]: imported
