@@ -47,7 +47,7 @@ def _check_state(
     if depth > _MAX_DEPTH:
         raise OverflowError("ownership trace nesting limit exceeded")
     if not isinstance(events, list):
-        raise ValueError("ownership event sequence must be a list")
+        raise TypeError("ownership event sequence must be a list")
 
     current = state.clone()
     terminated = False
@@ -58,7 +58,7 @@ def _check_state(
         if budget[0] > _MAX_EVENTS:
             raise OverflowError("ownership trace event limit exceeded")
         if not isinstance(event, dict) or not isinstance(event.get("kind"), str):
-            raise ValueError("malformed ownership event")
+            raise TypeError("ownership event must be an object with a string kind")
         kind = event["kind"]
 
         if kind == "declare":
