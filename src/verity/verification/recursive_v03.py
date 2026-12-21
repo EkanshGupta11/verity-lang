@@ -198,6 +198,13 @@ def validate_structural_recursion_v03(
                 check_expression(expression.predicate, current_descended)
             elif isinstance(expression, (IRV03Literal, IRV03Variable, IRV03Move, IRV03Borrow)):
                 return
+            else:
+                # Never silently accept a new IR expression form: it may hide
+                # a recursive call whose structural argument has not descended.
+                reasons.append(
+                    f"{_header.name}: unsupported expression in structural termination check: "
+                    f"{type(expression).__name__}"
+                )
 
         def check_statements(
             statements,
@@ -242,6 +249,14 @@ def validate_structural_recursion_v03(
                     check_expression(statement.condition, current_descended)
                 elif isinstance(statement, IRV03Release):
                     continue
+                else:
+                    # Exhaustiveness is part of the termination proof. A new
+                    # statement node must be reviewed before it can participate
+                    # in a recursive component.
+                    reasons.append(
+                        f"{header.name}: unsupported statement in structural termination check: "
+                        f"{type(statement).__name__}"
+                    )
 
         check_statements(body.body, descended)
 
