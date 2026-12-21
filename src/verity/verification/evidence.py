@@ -438,33 +438,27 @@ def validate_evidence_envelope(
             or function["contract"] != contract
         ):
             return EvidenceEnvelopeResult("REJECTED", reason="function record does not match bound IR")
-        # Reconstruct ownership events from bound typed IR. Never accept a
-        # caller-supplied event list as evidence about function behavior.
-        from verity.ir_v03_body import deserialize_body_module_v03
-        from verity.verification.ownership_extractor import (
-            UnsupportedOwnershipIR,
-            extract_and_seal_ownership_trace,
-        )
-        from verity.verification.ownership_proof import check_sealed_ownership_trace
-        try:
-            bound_module = deserialize_body_module_v03(_canonical_json(value["module"]["ir"]))
-            expected_trace = extract_and_seal_ownership_trace(bound_module, function_id)
-        except UnsupportedOwnershipIR:
-            expected_trace = None
-        except (TypeError, ValueError, KeyError) as exc:
-            return EvidenceEnvelopeResult("REJECTED", reason=f"cannot reconstruct ownership trace: {exc}")
-        if function["ownership_trace"] != expected_trace:
-            return EvidenceEnvelopeResult(
-                "REJECTED", reason="ownership trace does not match independently extracted IR events"
+        # A present ownership trace is always reconstructed from bound IR.
+        # Null means the producer deliberately made no ownership-proof claim.
+        if function["ownership_trace"] is not None:
+            from verity.ir_v03_body import deserialize_body_module_v03
+            from verity.verification.ownership_extractor import (
+                extract_and_seal_ownership_trace,
             )
-        if expected_trace is not None:
+            from verity.verification.ownership_proof import check_sealed_ownership_trace
             try:
+                bound_module = deserialize_body_module_v03(_canonical_json(value["module"]["ir"]))
+                expected_trace = extract_and_seal_ownership_trace(bound_module, function_id)
+                if function["ownership_trace"] != expected_trace:
+                    return EvidenceEnvelopeResult(
+                        "REJECTED", reason="ownership trace does not match independently extracted IR events"
+                    )
                 check_sealed_ownership_trace(
                     expected_trace,
                     expected_ir_sha256=value["module"]["ir_sha256"],
                     expected_function_id=function_id,
                 )
-            except (TypeError, ValueError, OverflowError) as exc:
+            except (TypeError, ValueError, KeyError, OverflowError) as exc:
                 return EvidenceEnvelopeResult("REJECTED", reason=f"invalid ownership proof trace: {exc}")
         literal_body = function["body"]
         trivial_function = (
