@@ -42,6 +42,14 @@ def _fraction(value: Any, label: str) -> Fraction:
     return result
 
 
+def _check_fraction_size(value: Fraction, label: str) -> Fraction:
+    if value.numerator.bit_length() > _MAX_NUMERATOR_DENOMINATOR:
+        raise OverflowError(f"{label} numerator is too large")
+    if value.denominator.bit_length() > _MAX_NUMERATOR_DENOMINATOR:
+        raise OverflowError(f"{label} denominator is too large")
+    return value
+
+
 def check_farkas_certificate(certificate: Any) -> bool:
     """Return True iff the supplied exact certificate proves infeasibility.
 
@@ -84,10 +92,18 @@ def check_farkas_certificate(certificate: Any) -> bool:
             raise ValueError("Farkas multipliers must be non-negative")
         bound = _fraction(constraint["bound"], f"constraint {index} bound")
         for name, raw_coefficient in coefficients.items():
-            combined[name] += multiplier * _fraction(
+            product = multiplier * _fraction(
                 raw_coefficient, f"constraint {index} coefficient {name}"
             )
-        combined_bound += multiplier * bound
+            _check_fraction_size(product, f"combined coefficient {name}")
+            combined[name] = _check_fraction_size(
+                combined[name] + product, f"combined coefficient {name}"
+            )
+        bound_product = multiplier * bound
+        _check_fraction_size(bound_product, "combined bound")
+        combined_bound = _check_fraction_size(
+            combined_bound + bound_product, "combined bound"
+        )
 
     if any(coefficient != 0 for coefficient in combined.values()):
         raise ValueError("certificate does not eliminate every variable")
