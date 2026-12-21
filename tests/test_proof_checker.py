@@ -273,3 +273,121 @@ def test_fourier_motzkin_enforces_intermediate_row_limit() -> None:
     with pytest.raises(OverflowError, match="row limit"):
         generate_farkas_certificate(["x", "y", "z"], constraints, max_rows=1)
 
+def test_linear_vc_reconstructs_negated_goal_and_checks_farkas_proof() -> None:
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    zero = {"kind": "int", "value": 0}
+    one = {"kind": "int", "value": 1}
+    vc = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": zero}],
+        {"op": "lt", "left": variable, "right": one},
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    assert check_linear_vc_proof(vc, certificate) is True
+
+
+def test_linear_vc_proves_closed_integer_arithmetic_tautology() -> None:
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    successor = {
+        "kind": "add",
+        "left": variable,
+        "right": {"kind": "int", "value": 1},
+    }
+    vc = seal_linear_vc(
+        ["x"], [], {"op": "lt", "left": variable, "right": successor}
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    assert check_linear_vc_proof(vc, certificate) is True
+
+
+def test_linear_vc_returns_no_certificate_for_false_goal() -> None:
+    from verity.verification.proof_checker import (
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    zero = {"kind": "int", "value": 0}
+    vc = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": zero}],
+        {"op": "lt", "left": variable, "right": zero},
+    )
+    assert generate_linear_vc_certificate(vc) is None
+
+
+def test_linear_vc_rejects_mutated_condition_digest() -> None:
+    from verity.verification.proof_checker import (
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    vc = seal_linear_vc(
+        ["x"], [], {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}}
+    )
+    vc["goal"] = {"op": "gt", "left": variable, "right": {"kind": "int", "value": 1}}
+    with pytest.raises(ValueError, match="condition digest mismatch"):
+        generate_linear_vc_certificate(vc)
+
+
+def test_linear_vc_rejects_certificate_for_different_formula() -> None:
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    vc = seal_linear_vc(
+        ["x"], [], {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}}
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    certificate["constraints"][0]["bound"] = [0, 1]  # type: ignore[index]
+    with pytest.raises(ValueError, match="do not prove this linear VC"):
+        check_linear_vc_proof(vc, certificate)
+
+
+def test_linear_vc_rejects_undeclared_and_nonlinear_expressions() -> None:
+    from verity.verification.proof_checker import (
+        linear_vc_constraints,
+        seal_linear_vc,
+    )
+
+    undeclared = seal_linear_vc(
+        ["x"], [],
+        {"op": "le", "left": {"kind": "var", "name": "y"}, "right": {"kind": "int", "value": 0}},
+    )
+    with pytest.raises(ValueError, match="undeclared"):
+        linear_vc_constraints(undeclared)
+
+    nonlinear = seal_linear_vc(
+        ["x"], [],
+        {
+            "op": "le",
+            "left": {
+                "kind": "mul",
+                "left": {"kind": "var", "name": "x"},
+                "right": {"kind": "var", "name": "x"},
+            },
+            "right": {"kind": "int", "value": 0},
+        },
+    )
+    with pytest.raises(ValueError, match="unsupported linear expression"):
+        linear_vc_constraints(nonlinear)
+
