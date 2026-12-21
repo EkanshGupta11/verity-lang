@@ -318,15 +318,17 @@ ADT groups and recursive function induction remain unsupported.
 source-located counterexamples, and records solver/version/timeout/profile
 metadata. Calls in function contracts and loop invariants have a restricted
 result-determined subset; general specification calls remain UNKNOWN.
-Ownership validation now has an independent IR-derived trace kernel and evidence
-binding for a restricted subset. The verifier emits a separate ownership-state
-obligation when that kernel accepts the trace; unsupported scopes, binders, and
-ownership-phi cases remain UNKNOWN. This is not yet a unified WP/SMT ownership
-state theorem. The evidence envelope is hash-bound and now validates a restricted
-linear-arithmetic proof profile with exact Farkas certificates. However,
-nontrivial function-level CHECKED status remains unavailable until WP
-conditions are independently reconstructed from bound IR. Modular calls in
-contracts/invariants, ownership-state theorems, recursive function induction,
+Ownership validation now has an independent IR-derived trace kernel, lexical
+scope semantics, restricted match-binder and branch/loop/match extraction,
+top-level branch ownership-phi reconstruction, and evidence binding. The
+verifier emits a separate ownership-state obligation when the kernel accepts
+the trace; nested path-dependent moves and broader exceptional control flow
+remain UNKNOWN. This is not yet a unified WP/SMT ownership-state theorem. The evidence envelope is hash-bound and validates exact Farkas certificates.
+For a restricted monomorphic single-return Int profile, the evidence producer
+and reader independently reconstruct the function-contract VC from bound
+typed IR and bind the certificate to that exact formula. Other function-level
+proof profiles remain UNKNOWN. Modular calls in
+contracts/invariants, ownership-state theorems, generic recursive function induction,
 broader recursive proof support, full generated-Python translation validation,
 and the remaining adversarial/tooling gates are outstanding. A limited
 single-return translation validator and validate-python command now exist.
@@ -343,3 +345,6 @@ These are staged design goals, not current compiler capabilities.
 \n\nOwnership-state proof progress: `ownership_proof.py` provides the independent transition kernel, and `ownership_extractor.py` reconstructs a conservative straight-line trace directly from validated typed IR. The extractor rejects branches, loops, matches, and standalone ownership-phi records as unsupported; it does not accept caller-supplied traces. Evidence-envelope promotion and WP/SMT composition remain incomplete.\n
 
 M3 follow-up implementation: ownership_extractor.py reconstructs a conservative subset of ownership events from validated typed IR; evidence.py re-extracts any claimed trace from the hash-bound IR; recursive_v03.py enforces structural descent for monomorphic recursive components over a single finite recursive ADT family; and translation_validation.py independently compares supported generated Python ASTs with an IR-derived reference AST. Each feature fails closed outside its documented subset.
+
+
+Restricted recursive verification now uses a structural-induction rule: each recursive call must pass a pattern-bound recursive field from the same finite recursive ADT family. It supports monomorphic self- and mutually-recursive function components over mutually recursive ADTs. Generic recursion and non-ADT well-founded measures remain unsupported.
