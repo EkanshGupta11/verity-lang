@@ -87,7 +87,7 @@ def _instruction_id(function: str, span: object) -> str:
 
 
 def _lower_function(
-    function: FunctionDeclaration, policy: dict[str, Any]
+    function: FunctionDeclaration, policy: dict[str, Any], summaries: dict[str, dict[str, Any]]
 ) -> tuple[dict[str, Any], list[str]]:
     unsupported: list[str] = []
     blocks: dict[str, dict[str, Any]] = {
@@ -141,6 +141,27 @@ def _lower_function(
             add("constant", span, target=target)
             return
         if isinstance(expression, CallExpression):
+            summary = summaries.get(expression.name)
+            if summary is not None:
+                names = [name for item in expression.arguments for name in _names(item)]
+                if len(expression.arguments) != 1 or len(names) != 1:
+                    unsupported.append(
+                        f"{function.name}:{span.start_line}: call to summarized function "
+                        f"'{expression.name}' has unsupported arguments"
+                    )
+                    return
+                if summary["kind"] == "passthrough":
+                    add("assign", span, target=target, inputs=names)
+                elif summary["kind"] == "sanitize":
+                    add("sanitize", span, target=target, inputs=names,
+                        sanitizer=summary["sanitizer"], context=summary["context"])
+                elif summary["kind"] == "validate":
+                    add("validate", span, target=target, inputs=names,
+                        validator=summary["validator"], predicate=summary["predicate"])
+                elif summary["kind"] == "declassify":
+                    add("declassify", span, target=target, inputs=names,
+                        category=summary["category"], reason=summary["reason"])
+                return
             if expression.name in SANITIZERS and len(expression.arguments) == 1:
                 names = _names(expression.arguments[0])
                 if len(names) != 1:
@@ -342,6 +363,62 @@ def _lower_function(
     return ir, unsupported
 
 
+def _verified_summaries(module: ModuleUnit) -> dict[str, dict[str, Any]]:
+    """Infer only transparent one-parameter wrappers around trusted primitives."""
+    summaries: dict[str, dict[str, Any]] = {}
+    for function in module.declarations:
+        if len(function.parameters) != 1 or len(function.body) != 1:
+            continue
+        statement = function.body[0]
+        if not isinstance(statement, ReturnStatement) or statement.value is None:
+            continue
+        parameter = function.parameters[0]
+        value = statement.value
+        if isinstance(value, NameExpression) and value.name == parameter.name:
+            if function.return_type_reference == parameter.type_reference:
+                summaries[function.name] = {"kind": "passthrough"}
+            continue
+        if not isinstance(value, CallExpression):
+            continue
+        result_type = function.return_type_reference
+        if len(value.arguments) == 1 and isinstance(value.arguments[0], NameExpression):
+            if value.arguments[0].name != parameter.name:
+                continue
+            sanitizer = SANITIZERS.get(value.name)
+            if sanitizer and result_type is not None and result_type.name == "Sanitized":
+                expected_context = {
+                    "html_text": "HtmlText",
+                    "url_component": "UrlComponent",
+                    "shell_argument": "ShellArgument",
+                }[sanitizer[1]]
+                if len(result_type.arguments) == 2 and _tag(result_type.arguments[1]) == expected_context:
+                    summaries[function.name] = {
+                        "kind": "sanitize", "sanitizer": sanitizer[0],
+                        "context": sanitizer[1],
+                    }
+            continue
+        if len(value.arguments) == 3 and isinstance(value.arguments[0], NameExpression):
+            if value.arguments[0].name != parameter.name:
+                continue
+            if value.name in {"validate_input", "validate_path"}:
+                validator = _literal(value.arguments[1])
+                predicate = _literal(value.arguments[2])
+                if (isinstance(validator, str) and isinstance(predicate, str)
+                        and result_type is not None and result_type.name == "Trusted"
+                        and len(result_type.arguments) == 2):
+                    summaries[function.name] = {
+                        "kind": "validate", "validator": validator, "predicate": predicate,
+                    }
+            elif value.name == "declassify":
+                category = _literal(value.arguments[1])
+                reason = _literal(value.arguments[2])
+                if isinstance(category, str) and isinstance(reason, str):
+                    summaries[function.name] = {
+                        "kind": "declassify", "category": category, "reason": reason,
+                    }
+    return summaries
+
+
 def analyze_source_security(
     root: object, policy: dict[str, Any] | None = None
 ) -> SecurityReport:
@@ -354,8 +431,9 @@ def analyze_source_security(
         unsupported.extend("imports require interprocedural module summaries" for _ in module.imports)
     if not module.declarations:
         unsupported.append("source module contains no functions")
+    summaries = _verified_summaries(module)
     for function in module.declarations:
-        ir, lowering_unsupported = _lower_function(function, policy)
+        ir, lowering_unsupported = _lower_function(function, policy, summaries)
         report = analyze_security_ir(ir)
         reports.append(report)
         unsupported.extend(lowering_unsupported)
