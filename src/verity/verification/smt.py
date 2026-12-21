@@ -232,7 +232,7 @@ class _ADTContext:
                 continue
             if len(graph) >= 256:
                 raise UnsupportedSMTExpression("ADT instantiation graph exceeds 256 nodes")
-            headers, fields = self._instantiated_adt(current)
+            _headers, fields = self._instantiated_adt(current)
             targets = {
                 target
                 for field_group in fields
