@@ -64,12 +64,20 @@ def build_parser() -> argparse.ArgumentParser:
     ir = subparsers.add_parser("ir", help="lower a valid source file and print its typed IR")
     ir.add_argument("file", help="path to a Verity source file")
     ir.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
+    ir.add_argument(
+        "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
+        help="bind a Python import alias to its explicit Verity interop JSON manifest",
+    )
 
     compile_command = subparsers.add_parser("compile", help="compile validated IR to Python source")
     compile_command.add_argument("file", help="path to a Verity source file")
     compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
     compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
     compile_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
+    compile_command.add_argument(
+        "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
+        help="bind a Python import alias to its explicit Verity interop JSON manifest",
+    )
 
     verify = subparsers.add_parser(
         "verify",
@@ -439,12 +447,33 @@ def main() -> int:
         if args.command in {"ir", "compile"}:
             if args.ir_version == "0.3":
                 try:
-                    module = lower_ast_v03(tree)
+                    if args.interop_manifest:
+                        bindings = {}
+                        for item in args.interop_manifest:
+                            if "=" not in item:
+                                raise ValueError("--interop-manifest must use ALIAS=PATH")
+                            alias, manifest_path = item.split("=", 1)
+                            if not alias or not manifest_path or alias in bindings:
+                                raise ValueError(
+                                    "interop manifest aliases and paths must be non-empty and aliases unique"
+                                )
+                            bindings[alias] = manifest_path
+                        from verity.interop_source import PythonImportEnvironment
+
+                        interop_environment = PythonImportEnvironment.resolve(
+                            tree, bindings, check_dependencies=True
+                        )
+                        module = interop_environment.lower(tree)
+                        if args.command == "compile":
+                            generated = generate_python_v03(module)
+                    else:
+                        module = lower_ast_v03(tree)
                     if args.command == "ir":
                         print(serialize_body_module_v03(module))
                         return 0
-                    generated = generate_python_v03(module)
-                except IRV03LoweringError as exc:
+                    if not args.interop_manifest:
+                        generated = generate_python_v03(module)
+                except (IRV03LoweringError, ValueError) as exc:
                     label = "IR lowering failed" if args.command == "ir" else "compilation failed"
                     print(f"verity: {label}: {exc}", file=sys.stderr)
                     return 1
