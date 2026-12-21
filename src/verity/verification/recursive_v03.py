@@ -99,7 +99,7 @@ def validate_structural_recursion_v03(
     bodies = {item.function_id: item for item in module.bodies}
     family_by_type = _recursive_adt_families(module)
     reasons: list[str] = []
-    recursive_parameter: dict[FunctionId, tuple[int, frozenset[str]]] = {}
+    recursive_parameter: dict[FunctionId, tuple[tuple[int, ...], frozenset[str]]] = {}
 
     for function_id in component:
         header = headers.get(function_id)
@@ -113,15 +113,22 @@ def validate_structural_recursion_v03(
             if isinstance(_base(parameter_type), AppliedType)
             and _base(parameter_type).constructor in family_by_type
         ]
-        if len(positions) != 1:
+        if not positions:
             reasons.append(
-                f"{header.name}: structural recursion requires exactly one parameter "
+                f"{header.name}: structural recursion requires at least one parameter "
                 "from a recursive ADT family"
             )
             continue
-        position = positions[0]
-        family = family_by_type[_base(header.parameter_types[position]).constructor]
-        recursive_parameter[function_id] = (position, family)
+        families = {
+            family_by_type[_base(header.parameter_types[position]).constructor]
+            for position in positions
+        }
+        if len(families) != 1:
+            reasons.append(
+                f"{header.name}: all structural parameters must belong to one recursive ADT family"
+            )
+            continue
+        recursive_parameter[function_id] = (tuple(positions), next(iter(families)))
         if any(_contains_component_call(item, set(component)) for item in (*body.requires, *body.ensures)):
             reasons.append(f"{header.name}: recursive calls in contracts are unsupported")
 
@@ -129,20 +136,26 @@ def validate_structural_recursion_v03(
         return tuple(dict.fromkeys(reasons or ["recursive component has an unsupported signature"]))
 
     family_sets = {family for _, family in recursive_parameter.values()}
+    position_sets = {positions for positions, _ in recursive_parameter.values()}
     if len(family_sets) != 1:
         return ("recursive function component spans unrelated recursive ADT families",)
+    if len(position_sets) != 1:
+        return ("recursive function component must preserve structural parameter positions",)
 
     component_ids = set(component)
     for function_id in component:
         header = headers[function_id]
         body = bodies[function_id]
-        parameter_index, family = recursive_parameter[function_id]
-        structural_subjects = {body.parameter_symbols[parameter_index]}
-        descended: set[object] = set()
+        parameter_indices, family = recursive_parameter[function_id]
+        structural_subjects = {
+            body.parameter_symbols[position]: position
+            for position in parameter_indices
+        }
+        descended: dict[object, int] = {}
 
         def check_expression(
             expression,
-            current_descended: set[object],
+            current_descended: dict[object, int],
             _component_ids=component_ids,
             _headers=headers,
             _recursive_parameter=recursive_parameter,
@@ -152,7 +165,7 @@ def validate_structural_recursion_v03(
             if isinstance(expression, IRV03Call):
                 if expression.function_id in _component_ids:
                     target_header = _headers[expression.function_id]
-                    target_index, target_family = _recursive_parameter[expression.function_id]
+                    target_indices, target_family = _recursive_parameter[expression.function_id]
                     if target_family != _family:
                         reasons.append(
                             f"{_header.name}: recursive call crosses unrelated ADT families"
@@ -169,20 +182,22 @@ def validate_structural_recursion_v03(
                         reasons.append(
                             f"{_header.name}: monomorphic recursive calls cannot change type arguments"
                         )
-                    elif target_index >= len(expression.arguments):
+                    elif any(index >= len(expression.arguments) for index in target_indices):
                         reasons.append(
-                            f"{_header.name}: recursive call omits its structural argument"
+                            f"{_header.name}: recursive call omits a structural argument"
                         )
                     else:
-                        argument = expression.arguments[target_index]
-                        if (
-                            not isinstance(argument, IRV03Variable)
-                            or argument.symbol_id not in current_descended
-                        ):
-                            reasons.append(
-                                f"{_header.name}: recursive call to {target_header.name} "
-                                "must pass a pattern-bound recursive field"
-                            )
+                        for target_index in target_indices:
+                            argument = expression.arguments[target_index]
+                            if (
+                                not isinstance(argument, IRV03Variable)
+                                or current_descended.get(argument.symbol_id) != target_index
+                            ):
+                                reasons.append(
+                                    f"{_header.name}: recursive call to {target_header.name} "
+                                    "must pass a pattern-bound recursive field descended "
+                                    "from the corresponding structural parameter"
+                                )
                 for argument in expression.arguments:
                     check_expression(argument, current_descended)
             elif isinstance(expression, IRV03Constructor):
@@ -222,18 +237,22 @@ def validate_structural_recursion_v03(
                     check_expression(statement.value, current_descended)
                 elif isinstance(statement, IRV03If):
                     check_expression(statement.condition, current_descended)
-                    check_statements(statement.then_body, set(current_descended))
-                    check_statements(statement.else_body, set(current_descended))
+                    check_statements(statement.then_body, dict(current_descended))
+                    check_statements(statement.else_body, dict(current_descended))
                 elif isinstance(statement, IRV03While):
                     check_expression(statement.condition, current_descended)
                     for invariant in statement.invariants:
                         check_expression(invariant, current_descended)
-                    check_statements(statement.body, set(current_descended))
+                    check_statements(statement.body, dict(current_descended))
                 elif isinstance(statement, IRV03Match):
                     check_expression(statement.subject, current_descended)
+                    subject_position = (
+                        _structural_subjects.get(statement.subject.symbol_id)
+                        if isinstance(statement.subject, IRV03Variable)
+                        else None
+                    )
                     subject_is_structural = (
-                        isinstance(statement.subject, IRV03Variable)
-                        and statement.subject.symbol_id in _structural_subjects
+                        subject_position is not None
                         and isinstance(_base(statement.subject.type), AppliedType)
                         and _base(statement.subject.type).constructor in _family
                     )
@@ -243,8 +262,8 @@ def validate_structural_recursion_v03(
                             for symbol, binder_type in getattr(case.pattern, "binders", ()):
                                 binder = _base(binder_type)
                                 if isinstance(binder, AppliedType) and binder.constructor in _family:
-                                    case_descended.add(symbol)
-                                    _structural_subjects.add(symbol)
+                                    case_descended[symbol] = subject_position
+                                    _structural_subjects[symbol] = subject_position
                         check_statements(case.body, case_descended)
                 elif isinstance(statement, IRV03OwnershipPhi):
                     check_expression(statement.condition, current_descended)
