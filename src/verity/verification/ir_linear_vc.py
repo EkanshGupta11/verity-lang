@@ -10,9 +10,9 @@ from typing import Any
 
 from verity.frontend.semantic import VerityType
 from verity.ir_v03_body import (
-    IRV03Binary,
-    IRV03Assign,
     IRV03Assert,
+    IRV03Assign,
+    IRV03Binary,
     IRV03Binding,
     IRV03BodyModule,
     IRV03Compare,
