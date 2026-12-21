@@ -498,3 +498,12 @@ def test_bound_farkas_proof_json_rejects_invalid_utf8() -> None:
             b"\xff", expected_condition_sha256="a" * 64
         )
 
+
+def test_independent_checker_bounds_intermediate_fraction_growth() -> None:
+    certificate = _contradiction_certificate()
+    huge = 1 << 3000
+    certificate["constraints"][0]["coefficients"]["x"] = [huge, 1]  # type: ignore[index]
+    certificate["multipliers"][0] = [huge, 1]  # type: ignore[index]
+    with pytest.raises(OverflowError, match="combined coefficient"):
+        check_farkas_certificate(certificate)
+
