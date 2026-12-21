@@ -31,52 +31,47 @@ Top-level JSON fields: schema=verity-security-ir, schema_version=1.0, entry, blo
 
 ## Soundness boundaries
 
-- The engine consumes Security IR, not arbitrary Python AST or .vpy text. Frontend lowering and proof binding remain separate integration work.
-- Validator and declassification policy roots are trusted inputs and must be version-controlled and reviewed by the application owner.
-- Sanitizer primitives are a closed built-in registry. User wrappers, unrecognized encoders and FFI calls do not inherit sanitizer status.
-- SQL parameterization is an explicit IR marker; future frontend lowering must emit it only for a real parameter-binding API.
-- Path checks reject dynamic tainted path composition unless a future directory-capability refinement proves containment. String-prefix checks are not accepted as canonical containment proofs.
-- Resource semantics cover explicit CFG lifecycle events. Exceptions, callbacks, concurrency, aliasing, destructors and implicit host resources remain unsupported and must be lowered conservatively.
+- The Security IR engine analyzes only the explicit schema v1 profile. The source frontend lowers only the documented .vpy subset.
+- Validator, trusted-source, parameterized-API and declassification policy roots are trusted inputs and must be reviewed/version-controlled.
+- Sanitizer primitives are a closed built-in registry. Only transparent one-parameter wrappers with exact source/result security types receive summaries.
+- SQL parameterization is a policy-registered API assertion; the engine does not inspect arbitrary driver internals.
+- Path checks reject dynamic tainted path composition unless a policy-bound validator and directory capability establish the supported containment profile. Symlinks, races and host-specific filesystem semantics remain unsupported.
+- Resource semantics cover explicit CFG lifecycle events. Exceptions, callbacks, concurrency, aliasing, destructors and implicit host resources remain unsupported.
 - Dynamic principals, delegation, revocation, ambient OS permissions and distributed authorization are not modeled.
-- Interprocedural summaries, exceptions, callbacks and arbitrary aliasing are not yet lowered into Security IR.\n- The security labels are IR-level semantics; first-class source syntax and static generic wrappers such as Untrusted[T], Secret[T,C] and Capability[R] are not yet integrated into the frontend type checker.
-- Security reports describe only the supplied IR. They do not certify generated Python, external packages, runtime configuration or the operating system.
+- Reports bind exact source text (source mode) and lowered Security IR by SHA-256. This is artifact identity, not a formal proof certificate or a canonical typed-IR proof.
+- Security analysis does not certify generated Python, external packages, runtime configuration or the operating system.
 
 ## Adversarial coverage
 
-Regression tests exercise taint propagation, context-mismatched sanitization, forged validators, secret leakage, unauthorized declassification, raw SQL, path traversal, resource misuse/leaks, missing capability grants, branch-join authorization and unknown-operation fail-closed behavior.
+Regression tests exercise taint propagation, context-mismatched sanitization,
+forged validators, secret and implicit-flow leakage, unauthorized
+declassification, raw SQL, path traversal, resource misuse/leaks, missing
+capability grants, branch-join authorization, unsupported call summaries and
+malformed IR/policy inputs.
 
+## Source-level integration
 
-## Source-level integration (bounded frontend profile)
+The frontend recognizes invariant `Untrusted[T]`, `Trusted[T, Domain]`,
+`Sanitized[T, Context]`, `Secret[T, Category]` and
+`Capability[Resource]` types. Ordinary assignment/return checking cannot
+forge trust, sanitizer context, secret erasure or capability widening.
 
-The frontend now recognizes the built-in invariant security constructors:
-`Untrusted[T]`, `Trusted[T, Domain]`, `Sanitized[T, Context]`,
-`Secret[T, Category]` and `Capability[Resource]`. Ordinary assignment and
-return checking is exact/invariant, so an untrusted value cannot be assigned
-to a trusted or sanitized type, a secret cannot be silently erased, and a
-capability cannot be widened. Built-in zero-arity labels include
-`HtmlText`, `UrlComponent`, `ShellArgument`, `Credential`,
-`PersonalData`, `SessionState` and `FilesystemPath`.
-
-The source audit command is:
+Run the source audit:
 
 ```bash
 verity security-audit path/to/module.vpy --source
 verity security-audit path/to/module.vpy --source --policy policy.json
 ```
 
-Source lowering currently recognizes external function parameters, explicit
-`html_escape`, `url_encode`, `shell_arg`, `validate_input`,
-`validate_path`, `declassify`, sink intrinsics (for example
-`html_sink(value)`, `sql_sink(value, "db.query")` and
-`path_sink(value, "relative", "uploads", "beneath_uploads", "read")`),
-resource open/use/close and explicit capability grant/authorization calls.
-The policy file may provide only the four policy roots documented above;
-it cannot override the generated IR schema, blocks or entry point.
+The bounded lowering recognizes external function parameters, explicit
+sanitizer/validator/declassification intrinsics, sink intrinsics, resource
+lifecycle operations, capability grants/authorization, and if/while CFGs.
+It propagates implicit-flow labels through branch conditions and accepts
+transparent same-module one-parameter wrappers only when their body and
+security type signature exactly match a registered primitive transition.
 
-This is a conservative source frontend, not general whole-program lowering.
-Imports, structured control flow, unknown function calls, sanitized parameters
-without call-site provenance, capability parameters without explicit grants,
-and interprocedural summaries return UNKNOWN. Use explicit Security IR CFG
-for structured flows until CFG lowering and independently checked call
-summaries are implemented. Security analysis of generated Python, external
-Python modules and native FFI is not claimed.
+Imports, match lowering, unknown calls, sanitized parameters without
+call-site provenance, capability parameters without explicit grants and
+other unsupported source constructs produce UNKNOWN. This is not general
+whole-program or arbitrary-Python security analysis.
+
