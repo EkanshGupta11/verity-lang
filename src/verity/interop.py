@@ -70,9 +70,9 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         "Bytes": lambda v: isinstance(v, bytes),
         "Float": lambda v: isinstance(v, float),
         "None": lambda v: v is None,
-        # Object is deliberately opaque: it checks only non-None identity and
-        # never claims that the object's methods or invariants are verified.
-        "Object": lambda v: v is not None,
+        # Object values cross the boundary only through explicit opaque handles.
+        # The wrapped Python object and its invariants remain unverified.
+        "Object": lambda v: isinstance(v, PythonObjectHandle),
     }
     if name in valid:
         if not valid[name](value):
@@ -211,6 +211,49 @@ class InteropManifest:
         return cls("1.0", module, trust, parsed_deps, parsed_functions)
 
 
+@dataclass(frozen=True, slots=True)
+class PythonObjectHandle:
+    """Opaque reference to a Python object crossing a declared FFI boundary.
+
+    The handle exposes no attribute forwarding. It can only be passed to
+    another explicitly contracted foreign function.
+    """
+    _value: object
+    trust: str
+
+    def __repr__(self) -> str:
+        return f"PythonObjectHandle(trust={self.trust!r})"
+
+
+def _unwrap(value: object, spec: TypeSpec) -> object:
+    if spec.name == "Object":
+        assert isinstance(value, PythonObjectHandle)
+        return value._value
+    if spec.name == "Optional":
+        return None if value is None else _unwrap(value, spec.arguments[0])
+    if spec.name == "List":
+        return [_unwrap(item, spec.arguments[0]) for item in value]
+    if spec.name == "Tuple":
+        return tuple(_unwrap(item, spec.arguments[0]) for item in value)
+    if spec.name == "Dict":
+        return {_unwrap(k, spec.arguments[0]): _unwrap(v, spec.arguments[1]) for k, v in value.items()}
+    return value
+
+
+def _wrap(value: object, spec: TypeSpec, trust: str) -> object:
+    if spec.name == "Object":
+        return value if isinstance(value, PythonObjectHandle) else PythonObjectHandle(value, trust)
+    if spec.name == "Optional":
+        return None if value is None else _wrap(value, spec.arguments[0], trust)
+    if spec.name == "List":
+        return [_wrap(item, spec.arguments[0], trust) for item in value]
+    if spec.name == "Tuple":
+        return tuple(_wrap(item, spec.arguments[0], trust) for item in value)
+    if spec.name == "Dict":
+        return {_wrap(k, spec.arguments[0], trust): _wrap(v, spec.arguments[1], trust) for k, v in value.items()}
+    return value
+
+
 class ExternalPythonFunction:
     """Runtime-checked callable; imported implementation remains external/unverified."""
 
@@ -236,7 +279,17 @@ class ExternalPythonFunction:
             raise InteropError(f"{self.contract.name} missing argument(s): {', '.join(missing)}")
         for parameter in self.contract.parameters:
             _matches(bound[parameter.name], parameter.type, f"{self.contract.name}.{parameter.name}")
-        result = self._function(*args, **kwargs)
+        converted_args = tuple(
+            _unwrap(value, parameter.type)
+            for value, parameter in zip(args, self.contract.parameters)
+        )
+        parameters_by_name = {parameter.name: parameter for parameter in self.contract.parameters}
+        converted_kwargs = {
+            key: _unwrap(value, parameters_by_name[key].type)
+            for key, value in kwargs.items()
+        }
+        result = self._function(*converted_args, **converted_kwargs)
+        result = _wrap(result, self.contract.returns, self.trust)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
         return result
 
