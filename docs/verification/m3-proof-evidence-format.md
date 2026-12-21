@@ -67,6 +67,15 @@ The checker also exposes strict bounded JSON parsing (including duplicate-key
 and non-standard numeric-constant rejection), canonical JSON serialization, and
 a sealed record whose SHA-256 digest is recomputed before the arithmetic proof
 is checked.
+A separate canonical `verity-linear-vc` profile now represents a restricted
+integer-linear verification condition using declared integer variables,
+integer literals, addition, subtraction, integer-constant scaling, comparison
+assumptions, and one comparison goal. The independent checker reconstructs
+the exact inequalities for the assumptions plus the negated goal, validates
+the condition digest, and requires the Farkas certificate to match those
+reconstructed inequalities exactly. Negated equality and unsupported
+expressions are rejected rather than approximated.
+
 A bounded exact Fourier-Motzkin generator can now construct such
 certificates for rationally infeasible systems. It tracks non-negative
 multipliers back to the original inequalities, enforces an intermediate-row
