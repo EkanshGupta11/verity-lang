@@ -106,3 +106,43 @@ def test_evidence_reader_checks_source_hash_when_source_is_supplied() -> None:
 
     assert result.status == "REJECTED"
     assert "source hash" in (result.reason or "")
+
+
+
+def test_evidence_reader_rejects_omitted_ir_function() -> None:
+    artifact = _artifact()
+    ir = artifact["module"]["ir"]
+    ir["declarations"]["functions"] = [{"id": 7, "name": "f"}]
+    ir["bodies"] = [{"function_id": 7}]
+    canonical_ir = json.dumps(
+        ir, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    artifact["module"]["ir_sha256"] = hashlib.sha256(
+        canonical_ir.encode("utf-8")
+    ).hexdigest()
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "cover every IR function" in (result.reason or "")
+
+
+def test_evidence_reader_rejects_duplicate_ir_function_identity() -> None:
+    artifact = _artifact()
+    ir = artifact["module"]["ir"]
+    ir["declarations"]["functions"] = [
+        {"id": 7, "name": "f"},
+        {"id": 7, "name": "g"},
+    ]
+    ir["bodies"] = [{"function_id": 7}]
+    canonical_ir = json.dumps(
+        ir, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    artifact["module"]["ir_sha256"] = hashlib.sha256(
+        canonical_ir.encode("utf-8")
+    ).hexdigest()
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "duplicate function identity" in (result.reason or "")
