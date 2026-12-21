@@ -428,3 +428,26 @@ def test_evidence_reconstructs_linear_vc_with_assertion_assumptions() -> None:
     result = validate_evidence_envelope(json.dumps(artifact))
 
     assert result.status == "UNKNOWN", result.reason
+
+
+
+def test_evidence_checks_each_postcondition_from_bound_ir() -> None:
+    source = (
+        "module independent_multiple_postconditions\n\n"
+        "fn increment(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 1\n"
+        "    ensures result <= value + 1\n"
+        "    let adjusted: Int = value + 1\n"
+        "    return adjusted\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
+    contract_proofs = [
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "function_contract"
+    ]
+    assert len(contract_proofs) == 2
+    assert all(item["proof_object"] is not None for item in contract_proofs)
