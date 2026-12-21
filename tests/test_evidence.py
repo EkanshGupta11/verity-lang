@@ -512,6 +512,7 @@ def test_evidence_independently_checks_modular_call_preconditions() -> None:
         "module independent_modular_call_preconditions\n\n"
         "fn positive(value: Int) -> Int:\n"
         "    requires value > 0\n"
+        "    ensures result == value\n"
         "    ensures result > 0\n"
         "    return value\n\n"
         "fn caller(value: Int) -> Int:\n"
@@ -534,17 +535,28 @@ def test_evidence_independently_checks_modular_call_preconditions() -> None:
 
 
 def test_evidence_does_not_check_unproved_modular_call_preconditions() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.evidence import build_evidence_envelope
+    from verity.verification.smt import verify_body_module_v03
+
     source = (
         "module independent_unproved_modular_call\n\n"
         "fn positive(value: Int) -> Int:\n"
         "    requires value > 0\n"
+        "    ensures result == value\n"
         "    ensures result > 0\n"
         "    return value\n\n"
         "fn caller(value: Int) -> Int:\n"
         "    ensures result > 0\n"
         "    return positive(value)\n"
     )
-    artifact = _linear_ir_evidence_artifact(source)
+    module = lower_ast_v03(parse_ast(source))
+    report = verify_body_module_v03(module)
+    assert report.status == "FAILED"
+    artifact = build_evidence_envelope(
+        module, source, report, producer_version="test"
+    )
     result = validate_evidence_envelope(json.dumps(artifact))
 
     assert result.status == "UNKNOWN"
@@ -704,9 +716,9 @@ def test_linear_reconstruction_rejects_pure_calls_with_unproved_preconditions() 
     call_preconditions = [
         formula for kind, formula in obligations if kind == "call_precondition"
     ]
-    assert len(call_preconditions) == 1
-    assert call_preconditions[0]["assumptions"] == []
-    assert call_preconditions[0]["goal"]["op"] == "gt"
+    assert len(call_preconditions) == 2
+    assert all(item["assumptions"] == [] for item in call_preconditions)
+    assert all(item["goal"]["op"] == "gt" for item in call_preconditions)
 
 
 
