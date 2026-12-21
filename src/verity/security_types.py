@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 from verity.types import AppliedType, TypeAlgebraError, TypeExpr, unify_types
 
-
 SECURITY_WRAPPERS = frozenset({
     "Untrusted", "Trusted", "Sanitized", "Secret", "Capability",
 })
