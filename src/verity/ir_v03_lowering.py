@@ -744,22 +744,29 @@ class _FunctionLowerer:
         )
 
 
-def lower_ast_v03(root) -> IRV03BodyModule:
-    """Lower a semantically valid source module into validated typed IR v0.3.
+def lower_ast_v03(
+    root, *, external_modules: dict[str, object] | None = None
+) -> IRV03BodyModule:
+    """Lower source and manifest-declared Python calls into validated typed IR.
 
-    Imports remain outside this module-local M2 boundary. Refinement checks and
-    contracts are preserved as explicit IR predicates and runtime checks; they
-    remain UNVERIFIED until the formal verification engine discharges them.
-    Ownership operations are represented explicitly and independently checked
-    by the executable-body validator.
+    External headers receive stable module-local identities and retain their
+    module, alias, symbol, trust label, signature and effects. Their
+    implementations never become Verity function bodies or verified code.
     """
-    semantic = analyze_ast(root)
+    semantic = analyze_ast(root, external_modules=external_modules)
     if semantic.diagnostics:
         first = semantic.diagnostics[0]
         raise IRV03LoweringError(f"{first.code}: {first.message}")
     module: ModuleUnit = module_from_ast(root)
-    if module.imports:
-        raise IRV03LoweringError("module imports are not supported by IR v0.3 lowering")
+    external_modules = dict(external_modules or {})
+    source_imports = {
+        imported.alias or imported.module_path[-1]: ".".join(imported.module_path)
+        for imported in module.imports
+    }
+    if set(source_imports) != set(external_modules):
+        raise IRV03LoweringError(
+            "Python import aliases must have exactly one resolved interop manifest"
+        )
 
     type_constructors = tuple(
         TypeConstructorInfo(
@@ -838,7 +845,65 @@ def lower_ast_v03(root) -> IRV03BodyModule:
         )
         function_ids[declaration.name] = function_id
 
+    external_headers: list[IRFunctionHeaderV03] = []
+    external_by_source_name: dict[str, IRFunctionHeaderV03] = {}
+    external_id = len(headers)
+    boundary_types = {"Int": INT, "Bool": BOOL, "String": STRING}
+    for alias in sorted(external_modules):
+        manifest = external_modules[alias]
+        expected_module = source_imports.get(alias)
+        if expected_module is None or getattr(manifest, "module", None) != expected_module:
+            raise IRV03LoweringError(
+                f"Python manifest for alias '{alias}' does not match its source import"
+            )
+        for contract in manifest.functions:
+            try:
+                parameter_types = tuple(
+                    boundary_types[item.type.name]
+                    if not item.type.arguments else None
+                    for item in contract.parameters
+                )
+                result_type = (
+                    boundary_types[contract.returns.name]
+                    if not contract.returns.arguments else None
+                )
+            except KeyError as exc:
+                raise IRV03LoweringError(
+                    f"foreign function '{alias}.{contract.name}' uses a boundary "
+                    "type not yet supported by typed IR v0.3 source calls; "
+                    "currently supported: Int, Bool, String"
+                ) from exc
+            if any(item is None for item in parameter_types) or result_type is None:
+                raise IRV03LoweringError(
+                    f"foreign function '{alias}.{contract.name}' uses a generic "
+                    "boundary type not yet supported by typed IR v0.3 source calls"
+                )
+            effects = {
+                "pure": frozenset(),
+                "io": frozenset({"IO"}),
+                "state": frozenset({"State"}),
+                "unknown": frozenset({"IO", "State", "Unsafe"}),
+            }[contract.effect]
+            header = IRFunctionHeaderV03(
+                FunctionId(external_id),
+                f"__verity_external_{external_id}",
+                (),
+                parameter_types,
+                result_type,
+                effects,
+                module.span,
+                manifest.module,
+                alias,
+                contract.name,
+                manifest.trust,
+            )
+            external_id += 1
+            external_headers.append(header)
+            external_by_source_name[f"{alias}.{contract.name}"] = header
+
+    all_headers = [*headers, *external_headers]
     functions_by_name = {item.name: item for item in headers}
+    functions_by_name.update(external_by_source_name)
     refinement_predicates = _refinement_predicates(module)
     bodies = [
         _FunctionLowerer(
@@ -856,7 +921,7 @@ def lower_ast_v03(root) -> IRV03BodyModule:
             module.module_path[-1],
             type_constructors,
             tuple(constructor_headers),
-            tuple(headers),
+            tuple(all_headers),
         ),
         tuple(bodies),
     )
