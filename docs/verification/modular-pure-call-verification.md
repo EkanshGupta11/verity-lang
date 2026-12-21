@@ -66,11 +66,13 @@ caller's public contract or persisting incorrectly across loop iterations.
 The callee's preconditions remain explicit obligations/requirements, and its
 other postconditions remain assumptions only after those preconditions are
 satisfied. Calls in loop invariants are modeled again through the invariant WP
-at loop entry and preservation. Effectful calls and nested calls inside a
-callee's own specification are currently unsupported in specification
-contexts. A result that is not uniquely determined by a direct result equality
-also remains UNKNOWN. These restrictions are intentional soundness boundaries,
-not general support for arbitrary calls in contracts.
+at loop entry and preservation. Effectful calls and unresolved nested
+calls inside a callee's specification remain unsupported in specification
+contexts. A nested call may be consumed when its own callee has already been
+verified and its contract has been normalized through the same
+result-determining rule. A result that is not uniquely determined by a direct
+result equality also remains UNKNOWN. These restrictions are intentional
+soundness boundaries, not general support for arbitrary calls in contracts.
 
 ## Evaluation order and freshness
 
