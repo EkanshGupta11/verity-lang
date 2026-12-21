@@ -608,3 +608,38 @@ def test_linear_vc_certificate_mutation_matrix_is_fail_closed() -> None:
         with pytest.raises((TypeError, ValueError)):
             check_linear_vc_proof(vc, forged)
 
+
+
+def test_linear_vc_json_entrypoint_survives_deterministic_mutation_fuzz() -> None:
+    import json
+
+    from verity.verification.proof_checker import (
+        check_linear_vc_proof_json,
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    variable = {"kind": "var", "name": "x"}
+    vc = seal_linear_vc(
+        ["x"],
+        [{"op": "le", "left": variable, "right": {"kind": "int", "value": 0}}],
+        {"op": "lt", "left": variable, "right": {"kind": "int", "value": 1}},
+    )
+    certificate = generate_linear_vc_certificate(vc)
+    assert certificate is not None
+    raw = json.dumps({"vc": vc, "certificate": certificate}, separators=(",", ":"))
+    assert check_linear_vc_proof_json(raw)
+
+    step = max(1, len(raw) // 64)
+    mutations = [
+        raw[:index] + replacement + raw[index + 1:]
+        for index in range(0, len(raw), step)
+        for replacement in ("!", "0", "x")
+    ]
+    for mutated in mutations:
+        try:
+            result = check_linear_vc_proof_json(mutated)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            continue
+        assert type(result) is bool
+
