@@ -149,8 +149,8 @@ def _render_statements(
 
 
 def _expected_function(module: IRV03BodyModule, body: Any, header: Any) -> ast.FunctionDef:
-    if header.effects or body.requires or body.ensures:
-        raise _UnsupportedTranslation("contracts and effects are outside this translation profile")
+    if header.effects:
+        raise _UnsupportedTranslation("effectful functions are outside this translation profile")
     if not body.body or not isinstance(body.body[-1], IRV03Return):
         raise _UnsupportedTranslation("function must end with one return")
     supported = (IRV03Binding, IRV03Assign, IRV03Assert, IRV03If, IRV03Return)
