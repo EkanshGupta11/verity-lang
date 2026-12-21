@@ -1387,6 +1387,36 @@ def verify_body_module_v03(
     """Verify typed IR v0.3 bodies in the initial primitive proof profile."""
     if type(timeout_ms) is not int or timeout_ms <= 0:
         raise ValueError("timeout_ms must be a positive integer")
+    external_headers = [
+        item for item in module.declarations.functions
+        if item.external_alias is not None
+    ]
+    if external_headers:
+        external_names = ", ".join(
+            f"{item.external_alias}.{item.external_name} "
+            f"(trust={item.external_trust})"
+            for item in external_headers
+        )
+        reason = (
+            "external Python implementations are outside the verified proof "
+            f"profile: {external_names}"
+        )
+        headers = {
+            item.function_id: item.name for item in module.declarations.functions
+        }
+        reports = tuple(
+            VerificationReport(
+                headers.get(body.function_id, f"function#{body.function_id.value}"),
+                "UNKNOWN",
+                False,
+                (),
+                (reason,),
+            )
+            for body in module.bodies
+        )
+        return ModuleVerificationReport(
+            "UNKNOWN", reports, timeout_ms=timeout_ms, ir_version="0.3"
+        )
     if not module.bodies:
         return ModuleVerificationReport(
             "UNKNOWN", (), timeout_ms=timeout_ms, ir_version="0.3"
