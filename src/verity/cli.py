@@ -24,7 +24,8 @@ from verity.verification.smt import (
     verify_body_module_v03,
     verify_module,
 )
-from verity.verification.translation_validation import validate_generated_python_v03\nfrom verity.security import SecurityIRError, analyze_security_ir
+from verity.verification.translation_validation import validate_generated_python_v03
+from verity.security import SecurityIRError, analyze_security_ir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -81,6 +82,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_python.add_argument("file", help="path to a Verity source file")
     validate_python.add_argument("--format", choices=("text", "json"), default="text")
+
+    security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
+    security.add_argument("file", help="Security IR JSON input")
+    security.add_argument("--format", choices=("text", "json"), default="json")
     return parser
 
 
@@ -181,6 +186,27 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "security-audit":
+        try:
+            data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+            report = analyze_security_ir(data)
+        except (OSError, UnicodeError, json.JSONDecodeError, SecurityIRError) as exc:
+            payload = {"schema": "verity-security-report", "schema_version": "1.0",
+                       "status": "UNKNOWN", "unsupported": [str(exc)], "findings": []}
+            if args.format == "json":
+                print(json.dumps(payload, sort_keys=True))
+            else:
+                print(f"UNKNOWN: {exc}")
+            return 2
+        if args.format == "json":
+            print(report.to_json())
+        else:
+            print(f"SECURITY {report.status}")
+            for item in report.findings:
+                print(f"{item.status} {item.code} {item.block}/{item.instruction}: {item.message}")
+            for item in report.unsupported:
+                print(f"UNKNOWN: {item}")
+        return {"ANALYZED": 0, "FAILED": 1, "UNKNOWN": 2}[report.status]
     if args.command == "capabilities":
         profile = {
             "schema": "verity-capabilities",
@@ -218,7 +244,8 @@ def main() -> int:
                 "ir": "implemented",
                 "compile": "implemented",
                 "verify": "implemented_limited_profile",
-                "validate-python": "implemented_limited_straight_line_profile",\n                "security-audit": "implemented_security_ir_v1_restricted_profile",
+                "validate-python": "implemented_limited_straight_line_profile",
+                "security-audit": "implemented_security_ir_v1_restricted_profile",
                 "format": "not_implemented",
                 "test": "not_implemented",
                 "project": "not_implemented",
@@ -242,7 +269,8 @@ def main() -> int:
             print(f"Verity {__version__}")
             print("Hosted Python: implemented prototype (UNVERIFIED)")
             print("Verification: limited Int/Bool profile; unsupported constructs are UNKNOWN")
-            print("Security IR v1 audit: implemented restricted profile; source lowering remains pending")\n            print("Native, freestanding, LSP, and project manifest: not implemented")
+            print("Security IR v1 audit: implemented restricted profile; source lowering remains pending")
+            print("Native, freestanding, LSP, and project manifest: not implemented")
         return 0
     if args.command in {"check", "analyze", "ir", "compile", "verify", "validate-python"}:
         try:
@@ -340,7 +368,9 @@ def main() -> int:
                     if evidence_path.resolve() == Path(args.file).resolve():
                         raise ValueError("evidence output must not overwrite the source file")
                     evidence_path.write_text(
-                        evidence_text + "\n", encoding="utf-8", newline="\n"
+                        evidence_text + "
+", encoding="utf-8", newline="
+"
                     )
                 except (OSError, TypeError, ValueError) as exc:
                     print(f"verity: evidence export failed: {exc}", file=sys.stderr)
@@ -420,7 +450,8 @@ def main() -> int:
                 manifest["output_file"] = str(output_path)
                 manifest["source_sha256"] = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
                 manifest["python_target"] = f"{sys.version_info.major}.{sys.version_info.minor}"
-                manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+                manifest_path.write_text(json.dumps(manifest, indent=2) + "
+", encoding="utf-8")
                 if args.source_map:
                     map_path = output_path.with_suffix(output_path.suffix + ".map.json")
                     map_path.write_text(source_map_json(generated), encoding="utf-8")
