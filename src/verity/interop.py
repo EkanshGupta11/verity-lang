@@ -292,7 +292,13 @@ class ExternalPythonFunction:
             key: _unwrap(value, parameters_by_name[key].type)
             for key, value in kwargs.items()
         }
-        result = self._function(*converted_args, **converted_kwargs)
+        try:
+            result = self._function(*converted_args, **converted_kwargs)
+        except Exception as exc:
+            raise InteropError(
+                f"external function {self.contract.name!r} raised "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
         result = _wrap(result, self.contract.returns, self.trust)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
         return result
