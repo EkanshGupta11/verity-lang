@@ -302,3 +302,80 @@ def test_evidence_reader_reconstructs_and_rejects_tampered_ownership_trace() -> 
 
     assert result.status == "REJECTED"
     assert "ownership trace" in (result.reason or "")
+
+
+def _linear_ir_evidence_artifact() -> dict[str, object]:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.evidence import build_evidence_envelope
+    from verity.verification.smt import verify_body_module_v03
+
+    source = (
+        "module independent_linear_ir\\n\\n"
+        "fn nonnegative(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 0\\n"
+        "    return value\\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+    report = verify_body_module_v03(module)
+    assert report.status == "VERIFIED", report.to_data()
+    return build_evidence_envelope(
+        module, source, report, producer_version="test"
+    )
+
+
+def test_evidence_reader_checks_linear_vc_against_bound_ir() -> None:
+    artifact = _linear_ir_evidence_artifact()
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", result.reason
+    obligation = next(
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "function_contract"
+    )
+    assert obligation["proof_object"]["kind"] == "linear-farkas-v1"
+
+
+def test_evidence_reader_rejects_valid_certificate_for_wrong_ir_condition() -> None:
+    from verity.verification.proof_checker import (
+        generate_linear_vc_certificate,
+        seal_linear_vc,
+    )
+
+    artifact = _linear_ir_evidence_artifact()
+    obligation = next(
+        item for item in artifact["functions"][0]["obligations"]
+        if item["kind"] == "function_contract"
+    )
+    original = obligation["formula"]
+    variable_name = original["variables"][0]
+    variable = {"kind": "var", "name": variable_name}
+    wrong_formula = seal_linear_vc(
+        original["variables"],
+        [{
+            "op": "ge",
+            "left": variable,
+            "right": {"kind": "int", "value": 1},
+        }],
+        original["goal"],
+    )
+    wrong_certificate = generate_linear_vc_certificate(wrong_formula)
+    assert wrong_certificate is not None
+    wrong_hash = hashlib.sha256(
+        json.dumps(
+            wrong_formula, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+    ).hexdigest()
+    obligation["formula"] = wrong_formula
+    obligation["formula_sha256"] = wrong_hash
+    obligation["proof_object"] = {
+        "kind": "linear-farkas-v1",
+        "formula_sha256": wrong_hash,
+        "certificate": wrong_certificate,
+    }
+
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "REJECTED"
+    assert "does not match independently reconstructed IR" in (result.reason or "")
