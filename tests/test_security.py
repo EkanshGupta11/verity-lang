@@ -171,3 +171,15 @@ def test_sql_parameterization_marker_requires_registered_api():
         {"op": "sink", "kind": "sql", "inputs": ["user_input"], "api": "db.query"},
     ], parameterized_apis=["db.query"]))
     assert safe.status == "ANALYZED"
+
+def test_malformed_untrusted_ir_never_crashes_or_passes():
+    malformed = program([{"op": ["not", "an", "opcode"], "target": "x"}])
+    report = analyze_security_ir(malformed)
+    assert report.status == "UNKNOWN"
+    malformed_entry = {"schema": "verity-security-ir", "schema_version": "1.0",
+                       "entry": [], "blocks": [{"id": "entry", "instructions": []}]}
+    try:
+        analyze_security_ir(malformed_entry)
+    except SecurityIRError:
+        return
+    raise AssertionError("malformed entry was accepted")
