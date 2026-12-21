@@ -149,6 +149,7 @@ def test_evidence_reader_rejects_duplicate_ir_function_identity() -> None:
 
 def _artifact_with_linear_proof() -> dict[str, object]:
     from verity.verification.proof_checker import (
+        canonical_linear_vc_body,
         generate_linear_vc_certificate,
         seal_linear_vc,
     )
@@ -176,9 +177,10 @@ def _artifact_with_linear_proof() -> dict[str, object]:
         "result_symbol": None,
     }
     contract = {"requires": [], "ensures": [], "result_symbol": None}
-    canonical = lambda value: json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    )
+    def canonical(value: object) -> str:
+        return json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
     ir = {
         "schema_version": "0.3",
         "declarations": {"functions": [signature]},
@@ -255,6 +257,8 @@ def test_evidence_reader_returns_unknown_for_unsupported_linear_logic() -> None:
     artifact = _artifact_with_linear_proof()
     formula = artifact["functions"][0]["obligations"][0]["formula"]
     formula["goal"]["op"] = "ne"  # type: ignore[index]
+    vc_body = canonical_linear_vc_body(formula)
+    formula["condition_sha256"] = hashlib.sha256(vc_body.encode("utf-8")).hexdigest()
     canonical_formula = json.dumps(
         formula, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )
