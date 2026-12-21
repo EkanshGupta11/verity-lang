@@ -1,8 +1,8 @@
 # Source-level Python interoperability v0.2
 
-**Status:** source import resolution, typed foreign-call analysis, and runtime
-dispatch are implemented. Typed executable-IR/code-generation integration
-remains a separate M5 follow-up.
+**Status:** source import resolution, typed foreign-call analysis, executable-IR
+lowering, Python code generation, and explicit runtime binding are implemented
+for the scalar `Int`, `Bool`, and `String` boundary profile (2026-12-22).
 
 ## Source syntax
 
@@ -26,7 +26,13 @@ The CLI binds an import alias to a manifest file:
 
 ```sh
 verity analyze src/application.vpy \
-  --interop-manifest np=interop/numpy.verity.json
+  --interop-manifest m=interop/math.verity.json
+
+verity ir src/application.vpy \
+  --interop-manifest m=interop/math.verity.json
+
+verity compile src/application.vpy -o build/application.py \
+  --interop-manifest m=interop/math.verity.json
 ```
 
 The alias on the command line must exactly match the source import alias (or
@@ -82,19 +88,41 @@ as scalar FFI types. The runtime boundary additionally supports `Float`,
 additional types are not all yet expressible in Verity source signatures.
 
 The Python API `PythonImportEnvironment.resolve(...)` resolves the manifests
-and loads their modules. Its `analyze(root)` method performs the same typed
-analysis, and `call("alias.function", ...)` dispatches through the runtime
-argument/return checks in `verity.interop`.
+and loads their modules. Its `analyze(root)` method performs typed analysis;
+`lower(root)` creates executable typed IR v0.3; `generate(root)` emits Python;
+and `execute(root)` runs it with the resolved runtime bindings. The direct
+`call("alias.function", ...)` API remains available as well.
 
-## Trust boundary and current limitation
+## Typed IR and code generation
+
+Each referenced manifest function becomes an external function header in
+typed IR v0.3 with a deterministic module-local `FunctionId`, alias, Python
+module and symbol, signature, effect set, and trust label. A normal identity-
+based `IRV03Call` targets that header. The header is serialized with the IR;
+the external implementation is never represented as a Verity function body.
+
+The Python backend emits a call through the injected
+`__verity_externals[alias].call(function, ...)` binding. It does not emit an
+unrestricted Python import or resolve arbitrary attributes. The generated
+artifact manifest lists every referenced external contract and explicitly
+marks it `UNVERIFIED`. The caller must provide the runtime mapping when
+executing generated code; the compile artifact is not a self-contained
+dependency installer or sandbox.
+
+The current typed-IR FFI slice supports scalar `Int`, `Bool`, and `String`
+contracts. Other runtime boundary types (including `Float`, collections,
+`Optional`, and opaque `Object`) require additional typed-IR and ownership
+semantics before they can be used in compiled source calls. Unused manifest
+functions do not expand the typed-IR boundary.
+
+## Trust boundary and proof behavior
 
 Resolving an environment imports Python modules and therefore executes their
 import-time code. This is an explicit external-code trust boundary. Runtime
 calls are dispatched only through manifest-declared functions and retain the
 manifest trust label. No external implementation becomes VERIFIED.
 
-This stage does **not** yet lower a foreign call into typed executable IR or
-emit a self-contained compiled artifact. The current executable IR v0.3
-lowerer intentionally rejects modules containing imports. That compiler
-integration, external contract assumptions/guarantees, and proof-boundary
-preservation are still required before M5 can pass its exit gate.
+The verifier explicitly returns `UNKNOWN` for a module containing referenced
+external Python functions, even when the interface declares a `pure` effect.
+A declared effect is an interface assumption, not a machine-checked fact about
+the implementation. Generated Python also remains `UNVERIFIED`.
