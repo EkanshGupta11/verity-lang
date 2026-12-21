@@ -14,7 +14,6 @@ from verity.ir_v03_body import (
     IRV03FunctionBody,
     IRV03Literal,
     IRV03Move,
-    IRV03Move,
     IRV03Return,
     IRV03Variable,
 )
