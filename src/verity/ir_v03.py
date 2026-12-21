@@ -123,6 +123,7 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
 
     function_ids: set[FunctionId] = set()
     function_names: set[str] = set()
+    external_symbols: set[tuple[str, str]] = set()
     for function in module.functions:
         if function.function_id in function_ids:
             diagnostics.append(IRV03Diagnostic("V3004", "duplicate function identity", function.span))
@@ -155,6 +156,27 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
                 diagnostics.append(IRV03Diagnostic(
                     "V3013", "external function declarations cannot be generic", function.span
                 ))
+            elif (
+                not function.external_alias.isidentifier()
+                or not function.external_name.isidentifier()
+                or any(
+                    not part.isidentifier()
+                    for part in function.external_module.split(".")
+                )
+            ):
+                diagnostics.append(IRV03Diagnostic(
+                    "V3014", "external function identity contains an invalid Python name",
+                    function.span,
+                ))
+            else:
+                external_identity = (
+                    function.external_alias, function.external_name
+                )
+                if external_identity in external_symbols:
+                    diagnostics.append(IRV03Diagnostic(
+                        "V3015", "duplicate external function identity", function.span
+                    ))
+                external_symbols.add(external_identity)
         variables = frozenset(function.type_parameters)
         try:
             for item in (*function.parameter_types, function.result_type):
