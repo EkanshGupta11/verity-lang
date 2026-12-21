@@ -236,7 +236,10 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
     if spec.name == "Tuple":
         return tuple(_unwrap(item, spec.arguments[0]) for item in value)
     if spec.name == "Dict":
-        return {_unwrap(k, spec.arguments[0]): _unwrap(v, spec.arguments[1]) for k, v in value.items()}
+        return {
+            _unwrap(key, spec.arguments[0]): _unwrap(item, spec.arguments[1])
+            for key, item in value.items()
+        }
     return value
 
 
@@ -254,7 +257,10 @@ def _wrap(value: object, spec: TypeSpec, trust: str) -> object:
     if spec.name == "Tuple":
         return tuple(_wrap(item, spec.arguments[0], trust) for item in value)
     if spec.name == "Dict":
-        return {_wrap(k, spec.arguments[0], trust): _wrap(v, spec.arguments[1], trust) for k, v in value.items()}
+        return {
+            _wrap(key, spec.arguments[0], trust): _wrap(item, spec.arguments[1], trust)
+            for key, item in value.items()
+        }
     return value
 
 
