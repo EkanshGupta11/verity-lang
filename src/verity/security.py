@@ -107,6 +107,20 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
         raise SecurityIRError(f"expected schema {SCHEMA!r}")
     if data.get("schema_version") != VERSION:
         raise SecurityIRError(f"unsupported schema version: {data.get('schema_version')!r}")
+    allowed_roots = {
+        "schema", "schema_version", "entry", "blocks", "trusted_sources",
+        "trusted_validators", "parameterized_apis", "declassifications",
+        "capability_grants",
+    }
+    unknown_roots = set(data) - allowed_roots
+    if unknown_roots:
+        raise SecurityIRError("unknown Security IR root field(s): " + ", ".join(sorted(map(str, unknown_roots))))
+    try:
+        canonical_ir = json.dumps(
+            data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    except (TypeError, ValueError) as exc:
+        raise SecurityIRError(f"Security IR must contain only JSON values: {exc}") from exc
     raw = data.get("blocks")
     if not isinstance(raw, list) or not raw:
         raise SecurityIRError("blocks must be a non-empty array")
@@ -330,8 +344,6 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                     emit("SEC-RESOURCE-LEAK", bid, "exit",
                          "resource is not definitely closed on every exit", handle, {"state": status})
     status = "UNKNOWN" if unsupported else ("FAILED" if findings else "ANALYZED")
-    ir_digest = hashlib.sha256(
-        json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
+    ir_digest = hashlib.sha256(canonical_ir.encode("utf-8")).hexdigest()
     return SecurityReport(status, tuple(findings), tuple(sorted(analyzed)),
                           tuple(sorted(set(unsupported))), security_ir_sha256=ir_digest)
