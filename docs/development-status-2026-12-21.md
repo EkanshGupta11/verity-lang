@@ -8,8 +8,9 @@
 > bounded Fourier-Motzkin certificate generator, a canonical integer-linear
 > VC profile, solver emission for a supported v0.3 subset, and evidence-reader
 > validation of those proof objects. CI passes 544 tests on Python 3.11, 3.12,
-> and 3.13. M3 remains **in progress**: modular calls in contracts/invariants,
-> SMT ownership-state theorems, recursive functions/mutually recursive ADTs,
+> and 3.13. M3 remains **in progress**: general calls in contracts/invariants
+> beyond the result-determined subset, SMT ownership-state theorems, recursive
+> functions/mutually recursive ADTs,
 > generated-Python translation validation, broader adversarial coverage, and
 > agent-facing tooling remain incomplete.
 
@@ -30,8 +31,10 @@ Implemented:
   loop guards.
 
 Still unsupported:
-- calls inside function `requires`/`ensures` clauses;
-- calls inside loop invariants;
+- specification calls without one unambiguous equality determining the
+  callee's result;
+- effectful specification calls and nested calls inside a callee's own
+  specification;
 - recursive function induction and mutually recursive proof components.
 
 The implemented modular rules remain deliberately conservative. Unsupported
