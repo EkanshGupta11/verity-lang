@@ -25,7 +25,7 @@ claim that arbitrary Verity, Python, native code or dependencies are secure.
 | Path safety | Policy-bound containment validator, directory capability/action, canonical relative path checks; POSIX, Windows-drive and UNC traversal rejection | Symlink races, dynamic filesystem resolution and OS-specific ACL semantics are unsupported |
 | SQL safety | Tainted SQL requires an API registered in the parameterized_apis policy root | Registration is a trusted policy assertion; arbitrary database-driver implementations are not independently inspected |
 | Resource analysis | CFG open/use/close state, branch joins, loops, use-after-close, double-close and exit leak detection | Aliasing, exception unwinding, RAII, async cancellation and concurrency are unsupported |
-| Secret handling | Secret categories propagate separately; policy-gated declassification; public/network leak findings | Cryptographic erasure, memory disclosure and side-channel analysis are unsupported |
+| Secret handling | Secret categories propagate separately; policy-gated declassification and sink-channel release; public/network leak findings | Cryptographic erasure, memory disclosure and side-channel analysis are unsupported |
 | Permission models | Invariant `Capability[Resource]`, explicit grants/authorization and capability intersection at CFG joins | Dynamic principals, delegation, revocation, OS ACLs and distributed authorization are unsupported |
 
 ## Source-language interface
