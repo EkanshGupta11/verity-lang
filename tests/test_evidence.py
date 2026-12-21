@@ -519,3 +519,32 @@ def test_evidence_reconstructs_conjunctive_linear_contract_clauses() -> None:
         item for item in artifact["functions"][0]["obligations"]
         if item["kind"] == "function_contract"
     ]) == 2
+
+
+
+def test_independent_linear_reconstruction_bounds_branch_path_explosion() -> None:
+    from verity.frontend.parser import parse_ast
+    from verity.ir_v03_lowering import lower_ast_v03
+    from verity.verification.ir_linear_vc import (
+        UnsupportedIRLinearVC,
+        reconstruct_linear_obligations_from_ir,
+    )
+
+    branches = "\\n".join(
+        "    if value >= 0:\\n"
+        "        assert value >= 0\\n"
+        "    else:\\n"
+        "        assert value < 0"
+        for _ in range(8)
+    )
+    source = (
+        "module independent_linear_path_limit\\n\\n"
+        "fn zero(value: Int) -> Int:\\n"
+        "    ensures result == 0\\n"
+        + branches
+        + "\\n    return 0\\n"
+    )
+    module = lower_ast_v03(parse_ast(source))
+
+    with pytest.raises(UnsupportedIRLinearVC, match="path expansion"):
+        reconstruct_linear_obligations_from_ir(module, 0)
