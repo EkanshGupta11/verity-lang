@@ -1,0 +1,101 @@
+from verity.frontend.parser import parse_ast
+from verity.security_lowering import analyze_source_security
+
+
+def codes(report):
+    return {item.code for item in report.findings}
+
+
+def test_source_lowering_tracks_untrusted_parameters_to_html_sink():
+    source = """module source_security
+
+fn render(user_input: Untrusted[String]) -> Untrusted[String]:
+    html_sink(user_input)
+    return user_input
+"""
+    report = analyze_source_security(parse_ast(source, filename="source.vpy"))
+    assert report.status == "FAILED"
+    assert "SEC-TAINTED-HTML" in codes(report)
+
+
+def test_source_lowering_accepts_contextual_sanitizer_before_html_sink():
+    source = """module source_security
+
+fn render(user_input: Untrusted[String]) -> Untrusted[String]:
+    let escaped = html_escape(user_input)
+    html_sink(escaped)
+    return user_input
+"""
+    report = analyze_source_security(parse_ast(source, filename="source.vpy"))
+    assert report.status == "ANALYZED", report.unsupported
+    assert not report.findings
+
+
+def test_source_lowering_requires_registered_parameterized_sql_api():
+    source = """module source_security
+
+fn lookup(query: Untrusted[String]) -> Untrusted[String]:
+    sql_sink(query, "db.query")
+    return query
+"""
+    denied = analyze_source_security(parse_ast(source), {"parameterized_apis": []})
+    assert "SEC-SQL-INJECTION" in codes(denied)
+    allowed = analyze_source_security(parse_ast(source), {"parameterized_apis": ["db.query"]})
+    assert allowed.status == "ANALYZED"
+
+
+def test_source_lowering_requires_bound_path_validation_and_capability():
+    source = """module source_security
+
+fn save(filename: Untrusted[String]) -> Untrusted[String]:
+    let checked = validate_path(filename, "beneath_uploads", "beneath:uploads")
+    grant_capability("uploads", "write")
+    path_sink(checked, "avatar.png", "uploads", "beneath_uploads", "write")
+    return filename
+"""
+    policy = {"trusted_validators": {"beneath_uploads": "beneath:uploads"}}
+    report = analyze_source_security(parse_ast(source), policy)
+    assert report.status == "ANALYZED", report.unsupported
+    assert not report.findings
+
+
+def test_source_lowering_tracks_secrets_and_resource_lifecycles():
+    source = """module source_security
+
+fn leak(token: Secret[String, Credential]) -> Secret[String, Credential]:
+    public_sink(token)
+    let handle = open_resource()
+    close_resource(handle)
+    return token
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "FAILED"
+    assert "SEC-SECRET-LEAK" in codes(report)
+    assert not any(item.code == "SEC-RESOURCE-LEAK" for item in report.findings)
+
+
+def test_source_lowering_does_not_assume_sanitized_annotation_is_evidence():
+    source = """module source_security
+
+fn render(value: Sanitized[String, HtmlText]) -> Sanitized[String, HtmlText]:
+    html_sink(value)
+    return value
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "UNKNOWN"
+    assert any("cannot assert sanitizer evidence" in item for item in report.unsupported)
+
+
+def test_source_lowering_unknown_calls_and_control_flow_fail_closed():
+    source = """module source_security
+
+fn unsafe(value: Untrusted[String]) -> Untrusted[String]:
+    let result = unknown_wrapper(value)
+    if value == "yes":
+        html_sink(result)
+    return value
+"""
+    report = analyze_source_security(parse_ast(source))
+    assert report.status == "UNKNOWN"
+    assert any("no verified security summary" in item for item in report.unsupported)
+    assert any("structured control flow" in item for item in report.unsupported)
