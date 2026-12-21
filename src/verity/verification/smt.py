@@ -63,6 +63,7 @@ from verity.types import (
     substitute_type,
 )
 from verity.verification.call_graph_v03 import build_call_graph_v03
+from verity.verification.recursive_v03 import validate_structural_recursion_v03
 from verity.verification.wp import (
     BoolConstant,
     Conjunction,
@@ -1443,6 +1444,13 @@ def verify_body_module_v03(
     headers = {item.function_id: item for item in module.declarations.functions}
     reports_by_id: dict[object, VerificationReport] = {}
     verified_callees: set[tuple[object, tuple[TypeExpr, ...]]] = set()
+    recursive_component_reasons: dict[object, tuple[str, ...]] = {}
+    for component in graph.recursive_components:
+        reasons = validate_structural_recursion_v03(module, component)
+        for recursive_function_id in component:
+            recursive_component_reasons[recursive_function_id] = reasons
+        if not reasons:
+            verified_callees.update((recursive_function_id, ()) for recursive_function_id in component)
     generic_instances = _collect_generic_call_instances(module)
     adt_context = _ADTContext(module, z3)
 
@@ -1482,6 +1490,16 @@ def verify_body_module_v03(
                     reason="typed IR v0.3 ownership dataflow validation succeeded",
                 ),
             )
+        if proof_header.function_id in recursive_component_reasons and not recursive_component_reasons[proof_header.function_id]:
+            obligations = (
+                *obligations,
+                ObligationReport(
+                    "structural_recursion",
+                    "VERIFIED",
+                    proof_header.span,
+                    reason="all recursive calls pass pattern-bound fields from the same finite inductive ADT family",
+                ),
+            )
         if proof_header.effects:
             obligations = (
                 *obligations,
@@ -1512,13 +1530,13 @@ def verify_body_module_v03(
     for function_id in graph.verification_order:
         body = bodies[function_id]
         header = headers[function_id]
-        if function_id in recursive_ids:
+        if function_id in recursive_ids and recursive_component_reasons.get(function_id):
             reports_by_id[function_id] = VerificationReport(
                 header.name,
                 "UNKNOWN",
                 False,
                 (),
-                ("recursive call component requires a separate induction rule",),
+                recursive_component_reasons[function_id],
             )
             continue
 
@@ -1591,6 +1609,25 @@ def verify_body_module_v03(
         reports_by_id[function_id] = report
         if report.status == "VERIFIED":
             verified_callees.add((function_id, ()))
+
+    # A mutually recursive induction component is accepted only as a whole.
+    # A sibling must not retain VERIFIED when another member fails or is UNKNOWN.
+    for component in graph.recursive_components:
+        component_reports = [reports_by_id[item] for item in component]
+        if any(item.status != "VERIFIED" for item in component_reports):
+            for item in component:
+                current = reports_by_id[item]
+                if current.status == "VERIFIED":
+                    reports_by_id[item] = VerificationReport(
+                        current.function,
+                        "UNKNOWN",
+                        False,
+                        current.obligations,
+                        tuple(dict.fromkeys((
+                            *current.unsupported,
+                            "mutually recursive induction component did not verify every member",
+                        ))),
+                    )
 
     reports = [
         reports_by_id[body.function_id]
