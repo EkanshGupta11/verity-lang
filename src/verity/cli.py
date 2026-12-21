@@ -275,7 +275,11 @@ def main() -> int:
                 "lsp": "not_implemented",
             },
             "python_interop": {
-                "backend": "generated_python",
+                "runtime_manifest": "implemented",
+                "source_import_resolution": "manifest_bound",
+                "typed_foreign_call_analysis": "implemented",
+                "runtime_dispatch": "manifest_guarded",
+                "typed_ir_codegen": "not_implemented",
                 "native_extension_abi": "not_implemented",
                 "external_python_code_verified": False,
             },
