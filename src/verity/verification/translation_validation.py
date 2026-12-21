@@ -268,12 +268,6 @@ def _validate_cell_get(module: ast.Module) -> bool:
     )
     if cell is None or any(not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in cell.body):
         return False
-    getter = next(
-        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "get"),
-        None,
-    )
-    if getter is None:
-        return False
     expected_get = ast.parse(
         "def get(self):\n"
         "    if not self.live:\n"
@@ -282,14 +276,6 @@ def _validate_cell_get(module: ast.Module) -> bool:
         "        raise RuntimeError('owner accessed while mutably borrowed')\n"
         "    return self.value\n"
     ).body[0]
-    initializer = next(
-        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "__init__"),
-        None,
-    )
-    setter = next(
-        (item for item in cell.body if isinstance(item, ast.FunctionDef) and item.name == "set"),
-        None,
-    )
     expected_init = ast.parse(
         "def __init__(self, value):\n"
         "    self.value = value\n"
