@@ -280,11 +280,193 @@ class _Analyzer:
         )
         return f"{reference.name}[{arguments}]"
 
+    def _security_intrinsic(
+        self, expression: CallExpression
+    ) -> tuple[bool, VerityType | str | None]:
+        """Type-check the closed security-intrinsic surface."""
+        sanitizers = {
+            "html_escape": "HtmlText",
+            "url_encode": "UrlComponent",
+            "shell_arg": "ShellArgument",
+        }
+        if expression.name in sanitizers:
+            if len(expression.arguments) != 1:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1070", f"{expression.name} expects exactly one argument", expression.span
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            prefix = "Untrusted["
+            if not isinstance(actual, str) or not actual.startswith(prefix) or not actual.endswith("]"):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1070", f"{expression.name} requires Untrusted[T] input", expression.arguments[0].span
+                ))
+                return True, None
+            inner = actual[len(prefix):-1]
+            return True, f"Sanitized[{inner}, {sanitizers[expression.name]}]"
+
+        if expression.name in {"validate_input", "validate_path"}:
+            if len(expression.arguments) != 3:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1071", f"{expression.name} expects value, validator and predicate", expression.span
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            for argument in expression.arguments[1:]:
+                self.expect_at(
+                    self._typed_expression(argument), VerityType.STRING, argument.span,
+                    "validator metadata",
+                )
+            prefix = "Untrusted["
+            if not isinstance(actual, str) or not actual.startswith(prefix) or not actual.endswith("]"):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1071", f"{expression.name} requires Untrusted[T] input",
+                    expression.arguments[0].span,
+                ))
+                return True, None
+            domain = "FilesystemPath" if expression.name == "validate_path" else "ValidatedInput"
+            return True, f"Trusted[{actual[len(prefix):-1]}, {domain}]"
+
+        if expression.name == "declassify":
+            if len(expression.arguments) != 3:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1072", "declassify expects value, category and reason", expression.span
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            for argument in expression.arguments[1:]:
+                self.expect_at(
+                    self._typed_expression(argument), VerityType.STRING, argument.span,
+                    "declassification metadata",
+                )
+            prefix = "Secret["
+            if not isinstance(actual, str) or not actual.startswith(prefix) or not actual.endswith("]"):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1072", "declassify requires Secret[T, Category] input",
+                    expression.arguments[0].span,
+                ))
+                return True, None
+            inner = actual[len(prefix):-1].split(",", 1)[0].strip()
+            return True, inner
+
+        if expression.name == "open_resource":
+            if expression.arguments:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1073", "open_resource currently takes no arguments", expression.span
+                ))
+                return True, None
+            return True, "Capability[FilesystemPath]"
+
+        if expression.name in {"close_resource", "use_resource"}:
+            if len(expression.arguments) != 1:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1073", f"{expression.name} expects one resource handle", expression.span
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            if actual != "Capability[FilesystemPath]":
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1073", f"{expression.name} requires Capability[FilesystemPath]",
+                    expression.arguments[0].span,
+                ))
+            return True, None
+
+        if expression.name in {"grant_capability", "authorize_capability"}:
+            if len(expression.arguments) != 2:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1074", f"{expression.name} expects resource and action strings", expression.span
+                ))
+                return True, None
+            for argument in expression.arguments:
+                self.expect_at(
+                    self._typed_expression(argument), VerityType.STRING, argument.span,
+                    "capability metadata",
+                )
+            return True, None
+
+        sink_specs = {
+            "html_sink": ("Sanitized[", ", HtmlText]"),
+            "sink_html": ("Sanitized[", ", HtmlText]"),
+            "url_sink": ("Sanitized[", ", UrlComponent]"),
+            "sink_url": ("Sanitized[", ", UrlComponent]"),
+            "shell_sink": ("Sanitized[", ", ShellArgument]"),
+            "sink_shell": ("Sanitized[", ", ShellArgument]"),
+            "exec_sink": ("Sanitized[", ", ShellArgument]"),
+            "sink_exec": ("Sanitized[", ", ShellArgument]"),
+        }
+        if expression.name in sink_specs:
+            if len(expression.arguments) != 1:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1075", f"{expression.name} expects one context-sanitized argument",
+                    expression.span,
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            prefix, suffix = sink_specs[expression.name]
+            if not isinstance(actual, str) or not actual.startswith(prefix) or not actual.endswith(suffix):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1075", f"{expression.name} requires a matching Sanitized[T, Context] value",
+                    expression.arguments[0].span,
+                ))
+            return True, None
+
+        if expression.name in {"public_sink", "sink_public", "network_sink", "sink_network"}:
+            if len(expression.arguments) != 1:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1076", f"{expression.name} expects one argument", expression.span
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            if isinstance(actual, str) and actual.startswith("Secret["):
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1076", f"{expression.name} cannot receive a Secret[T, Category] value",
+                    expression.arguments[0].span,
+                ))
+            return True, None
+
+        if expression.name in {"sql_sink", "sink_sql"}:
+            if len(expression.arguments) != 2:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1077", "sql_sink expects query value and registered API name", expression.span
+                ))
+                return True, None
+            self._typed_expression(expression.arguments[0])
+            self.expect_at(
+                self._typed_expression(expression.arguments[1]), VerityType.STRING,
+                expression.arguments[1].span, "SQL API name",
+            )
+            return True, None
+
+        if expression.name in {"path_sink", "sink_path"}:
+            if len(expression.arguments) != 5:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1078", "path_sink expects value, path, capability, validator and action",
+                    expression.span,
+                ))
+                return True, None
+            actual = self._typed_expression(expression.arguments[0])
+            if actual != "Trusted[String, FilesystemPath]":
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1078", "path_sink requires Trusted[String, FilesystemPath]",
+                    expression.arguments[0].span,
+                ))
+            for argument in expression.arguments[1:]:
+                self.expect_at(
+                    self._typed_expression(argument), VerityType.STRING, argument.span,
+                    "path-safety metadata",
+                )
+            return True, None
+
+        return False, None
+
     def _call_expression(
         self,
         expression: CallExpression,
         expected_type: VerityType | str | None = None,
     ) -> VerityType | str | None:
+        handled, result = self._security_intrinsic(expression)
+        if handled:
+            return result
         if expression.name in {"move", "borrow", "borrow_mut", "release"}:
             return self._ownership_intrinsic(expression)
         function = self.functions.get(expression.name)
