@@ -591,13 +591,13 @@ def test_evidence_does_not_check_unproved_modular_call_preconditions() -> None:
 
 def test_evidence_composes_value_proof_with_ir_bound_ownership_trace() -> None:
     source = (
-        "module independent_ownership_evidence\\n\\n"
-        "fn preserve(value: Int) -> Int:\\n"
-        "    requires value >= 0\\n"
-        "    ensures result >= 0\\n"
-        "    let borrowed = borrow(value)\\n"
-        "    release(borrowed)\\n"
-        "    return value\\n"
+        "module independent_ownership_evidence\n\n"
+        "fn preserve(value: Int) -> Int:\n"
+        "    requires value >= 0\n"
+        "    ensures result >= 0\n"
+        "    let borrowed = borrow(value)\n"
+        "    release(borrowed)\n"
+        "    return value\n"
     )
     artifact = _linear_ir_evidence_artifact(source)
     function = artifact["functions"][0]
