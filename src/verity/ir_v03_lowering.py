@@ -9,7 +9,8 @@ only as a compatibility target; the CLI defaults to v0.3.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields as dataclass_fields, is_dataclass
+from dataclasses import dataclass, is_dataclass
+from dataclasses import fields as dataclass_fields
 
 from verity.frontend.ast import (
     AssertStatement,
