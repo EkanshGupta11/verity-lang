@@ -57,9 +57,10 @@ class State:
     values: dict[str, Value] = field(default_factory=dict)
     resources: dict[str, str] = field(default_factory=dict)
     capabilities: dict[str, frozenset[str]] = field(default_factory=dict)
+    control: Value = Value()
 
     def clone(self):
-        return State(dict(self.values), dict(self.resources), dict(self.capabilities))
+        return State(dict(self.values), dict(self.resources), dict(self.capabilities), self.control)
 
     def join(self, other):
         keys = self.values.keys() | other.values.keys()
@@ -70,7 +71,7 @@ class State:
         ckeys = self.capabilities.keys() | other.capabilities.keys()
         caps = {k: self.capabilities.get(k, frozenset()) & other.capabilities.get(k, frozenset())
                 for k in ckeys}
-        return State(vals, resources, caps)
+        return State(vals, resources, caps, self.control.join(other.control))
 
 
 @dataclass(frozen=True)
@@ -110,14 +111,24 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
         ins, succ = block.get("instructions", []), block.get("successors", [])
         if not isinstance(ins, list) or any(not isinstance(x, dict) for x in ins):
             raise SecurityIRError(f"{bid}: instructions must be objects")
-        if not isinstance(succ, list) or any(not isinstance(x, str) for x in succ):
-            raise SecurityIRError(f"{bid}: successors must be strings")
-        blocks[bid] = (ins, succ)
+        if not isinstance(succ, list):
+            raise SecurityIRError(f"{bid}: successors must be an array")
+        edges = []
+        for edge in succ:
+            if isinstance(edge, str):
+                edges.append((edge, None))
+            elif isinstance(edge, dict) and isinstance(edge.get("target"), str) and (
+                edge.get("condition") is None or isinstance(edge.get("condition"), str)
+            ):
+                edges.append((edge["target"], edge.get("condition")))
+            else:
+                raise SecurityIRError(f"{bid}: malformed successor edge")
+        blocks[bid] = (ins, edges)
     entry = data.get("entry")
     if not isinstance(entry, str) or entry not in blocks:
         raise SecurityIRError("entry must name an existing block")
-    for bid, (_, succ) in blocks.items():
-        if any(x not in blocks for x in succ):
+    for bid, (_, edges) in blocks.items():
+        if any(target not in blocks for target, _ in edges):
             raise SecurityIRError(f"{bid}: unknown successor")
 
     findings, unsupported, analyzed = [], [], set()
@@ -215,14 +226,16 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                 if not isinstance(kind, str) or kind not in SINKS or not inputs:
                     unsupported.append(f"{bid}/{iid}: sink requires supported kind and inputs"); continue
                 for name, v in zip(inputs, vals):
-                    if kind in {"shell", "exec"} and v.taints and "shell_argument" not in v.sanitized:
+                    effective_taints = v.taints | state.control.taints
+                    effective_secrets = v.secrets | state.control.secrets
+                    if kind in {"shell", "exec"} and effective_taints and "shell_argument" not in v.sanitized:
                         emit("SEC-TAINTED-COMMAND", bid, iid, "untrusted data reaches command sink", name,
                              {"origins": sorted(v.taints)})
-                    if kind == "html" and v.taints and "html_text" not in v.sanitized:
+                    if kind == "html" and effective_taints and "html_text" not in v.sanitized:
                         emit("SEC-TAINTED-HTML", bid, iid, "untrusted data reaches HTML sink unescaped", name)
-                    if kind == "url" and v.taints and "url_component" not in v.sanitized:
+                    if kind == "url" and effective_taints and "url_component" not in v.sanitized:
                         emit("SEC-TAINTED-URL", bid, iid, "untrusted data reaches URL sink unencoded", name)
-                    if kind == "sql" and v.taints:
+                    if kind == "sql" and effective_taints:
                         apis = data.get("parameterized_apis", [])
                         api = inst.get("api")
                         if not isinstance(apis, list) or api not in apis:
@@ -246,10 +259,10 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                             if path.startswith("/") or normalized == ".." or normalized.startswith("../"):
                                 emit("SEC-PATH-TRAVERSAL", bid, iid, "path escapes directory capability", name,
                                      {"path": path, "normalized": normalized})
-                    if kind == "public" and v.secrets:
+                    if kind == "public" and effective_secrets:
                         emit("SEC-SECRET-LEAK", bid, iid, "secret reaches public sink", name,
-                             {"categories": sorted(v.secrets)})
-                    if kind == "network" and v.secrets and inst.get("approved_channel") is not True:
+                             {"categories": sorted(effective_secrets)})
+                    if kind == "network" and effective_secrets and inst.get("approved_channel") is not True:
                         emit("SEC-SECRET-EXFILTRATION", bid, iid, "secret reaches unapproved network sink", name)
             elif op == "resource_open":
                 if not isinstance(target, str) or target in state.resources:
@@ -273,9 +286,12 @@ def analyze_security_ir(data: dict[str, Any]) -> SecurityReport:
                          "capability/action is not present on every incoming path", str(cap),
                          {"action": action})
         outgoing[bid] = state.clone()
-        for nxt in successors:
+        for nxt, condition in successors:
+            edge_state = state.clone()
+            if condition is not None:
+                edge_state.control = edge_state.control.join(edge_state.values.get(condition, Value()))
             old = incoming.get(nxt)
-            merged = state if old is None else old.join(state)
+            merged = edge_state if old is None else old.join(edge_state)
             if old is None or merged != old:
                 incoming[nxt] = merged
                 queue.append(nxt)
