@@ -116,8 +116,9 @@ Before enabling `VERIFIED` for calls, tests must demonstrate:
 - two calls with different arguments use distinct result symbols;
 - nested calls preserve left-to-right substitution and source locations;
 - direct and mutual recursion remain `UNKNOWN`;
-- generic, effectful, external, and unsupported-theory calls remain
-  `UNKNOWN`;
+- unresolved generic instantiations, effectful calls outside the narrow
+  scalar profile, external calls, and unsupported-theory calls remain
+  `UNKNOWN`; concrete monomorphic generic specializations are supported;
 - malformed call identities and mismatched signatures are rejected by IR
   validation before proof generation;
 - solver timeout, `unknown`, and adapter failure never become `VERIFIED`.
