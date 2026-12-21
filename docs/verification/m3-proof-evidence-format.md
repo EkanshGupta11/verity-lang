@@ -63,8 +63,10 @@ This is a sound infeasibility certificate for the supplied rational linear
 system. Consequently it is also sound for an integer system represented by
 those same inequalities, but it is incomplete: many integer-infeasible
 systems are rationally feasible and cannot be certified by this kernel.
-The checker also exposes canonical JSON serialization and a sealed record
-whose SHA-256 digest is recomputed before the arithmetic proof is checked.
+The checker also exposes strict bounded JSON parsing (including duplicate-key
+and non-standard numeric-constant rejection), canonical JSON serialization, and
+a sealed record whose SHA-256 digest is recomputed before the arithmetic proof
+is checked.
 This detects accidental or adversarial mutation of the standalone certificate
 record and makes its representation reproducible. The digest is not a semantic
 binding: the checker still does not parse source, reconstruct WP conditions,
