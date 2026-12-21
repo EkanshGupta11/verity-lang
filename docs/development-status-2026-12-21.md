@@ -2,7 +2,7 @@
 
 > **Update:** M3 has advanced beyond the initial restricted proof prototype.
 > The evidence pipeline now reconstructs and checks a limited linear VC directly
-> from bound typed IR for monomorphic, straight-line Int functions with local bindings, assignments, independently checked assertion VCs, and one checked VC per postcondition, with one
+> from bound typed IR for monomorphic, restricted Int functions with local bindings, assignments, independently checked assertion VCs, assertion-only inequality branches, and one checked VC per path/postcondition, with one
 > comparison postcondition. Ownership traces are reconstructed from typed IR,
 > sealed into evidence, and checked by an independent transition kernel for
 > straight-line operations and a restricted structured-control-flow subset.
@@ -11,7 +11,7 @@
 > recursive ADTs/functions. An independent AST validator and
 > `verity validate-python` cover a narrow pure single-return generated-Python
 > profile. These are bounded profiles; M3 remains **open**. The latest confirmed
-> green CI baseline is 596 tests on Python 3.11, 3.12, and 3.13, including Ruff.
+> green CI baseline is 597 tests on Python 3.11, 3.12, and 3.13, including Ruff.
 
 This snapshot records repository state after the M3/toolchain development
 session. It distinguishes implemented code, design documents, and work that
