@@ -381,6 +381,19 @@ def generate_farkas_certificate(
         provenance = [Fraction(int(index == position)) for position in range(count)]
         rows.append((parsed, bound, provenance))
 
+    for coefficients, bound, provenance in rows:
+        if not coefficients and bound < 0:
+            certificate = {
+                "kind": "farkas-linear-rational-v1",
+                "variables": variables,
+                "constraints": constraints,
+                "multipliers": [
+                    [item.numerator, item.denominator] for item in provenance
+                ],
+            }
+            check_farkas_certificate(certificate)
+            return certificate
+
     for variable in variables:
         positive = [row for row in rows if row[0].get(variable, 0) > 0]
         negative = [row for row in rows if row[0].get(variable, 0) < 0]
