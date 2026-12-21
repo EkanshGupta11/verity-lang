@@ -181,6 +181,11 @@ BUILTIN_CONSTRUCTORS: dict[str, TypeConstructorInfo] = {
     "Option": TypeConstructorInfo("Option", 1, ("T",)),
     "Result": TypeConstructorInfo("Result", 2, ("T", "E")),
     "Borrow": TypeConstructorInfo("Borrow", 1, ("T",)),
+    "Untrusted": TypeConstructorInfo("Untrusted", 1, ("T",)),
+    "Trusted": TypeConstructorInfo("Trusted", 2, ("T", "Domain")),
+    "Sanitized": TypeConstructorInfo("Sanitized", 2, ("T", "Context")),
+    "Secret": TypeConstructorInfo("Secret", 2, ("T", "Category")),
+    "Capability": TypeConstructorInfo("Capability", 1, ("Resource",)),
 }
 
 _BUILTIN_VARIANT_SIGNATURES: dict[str, FunctionType] = {
