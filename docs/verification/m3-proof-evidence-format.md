@@ -92,11 +92,15 @@ condition digest supplied by the caller. This prevents a certificate for one
 linear system or condition identity from being silently substituted for another.
 
 This is an important binding layer, not yet a complete source-to-proof chain.
-The checker does not independently derive the linear obligation from Verity IR
-or reconstruct the WP condition; the translation from a canonical VC to this
-linear payload remains a trusted producer boundary and is not yet integrated
-into the Z3 adapter or evidence-envelope validation. No current solver result
-is upgraded to independently CHECKED by this implementation.
+The evidence-envelope reader now invokes this checker for a supplied
+`linear-farkas-v1` obligation proof, verifies the canonical formula digest,
+and validates the certificate against the independently reconstructed
+inequalities. A successful arithmetic check deliberately leaves the overall
+function result UNKNOWN: the checker does not yet independently derive the
+linear VC from the bound Verity IR or reconstruct the WP condition. That
+source/IR-to-VC translation remains a trusted producer boundary, and the Z3
+adapter does not yet emit this proof profile. No solver result is upgraded to
+function-level independently CHECKED by this implementation.
 
 ## 7. Status model
 
