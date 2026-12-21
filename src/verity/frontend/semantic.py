@@ -650,14 +650,23 @@ class _Analyzer:
                     expression.span,
                 ))
             else:
-                self.observed_effects.add({
-                    "io": "IO", "state": "State", "unknown": "Unknown"
+                self.observed_effects.update({
+                    "io": {"IO"},
+                    "state": {"State"},
+                    "unknown": {"IO", "State", "Unsafe"},
                 }[effect])
-        return _VALUE_TYPES.get(contract.returns.name, (
-            contract.returns.name + "[" + ", ".join(
-                item.name for item in contract.returns.arguments
-            ) + "]" if contract.returns.arguments else contract.returns.name
-        ))
+        def boundary_type_name(spec: object) -> str:
+            name = getattr(spec, "name")
+            arguments = getattr(spec, "arguments")
+            if not arguments:
+                return name
+            return name + "[" + ", ".join(
+                boundary_type_name(item) for item in arguments
+            ) + "]"
+
+        return _VALUE_TYPES.get(
+            contract.returns.name, boundary_type_name(contract.returns)
+        )
 
     def _ownership_intrinsic(
         self, expression: CallExpression
