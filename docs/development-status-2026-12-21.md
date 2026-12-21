@@ -73,14 +73,20 @@ Still unsupported:
 Implemented prototype:
 - a standalone transition kernel for live/moved owners and shared/exclusive
   borrows;
+- a fail-closed typed-IR extractor for straight-line parameters, reads, moves,
+  local declarations, assignments, borrow/release operations, assertions, and
+  returns; extracted traces are sealed against the canonical IR module hash;
 - move, assignment/reinitialization, borrow, release, and return checks;
 - branch move-state joins with checked ownership-phi summaries;
 - loop back-edge borrow-state restoration;
 - canonical hash sealing bound to an IR digest and function identity.
 
 Still incomplete:
-- an extractor that reconstructs the transition trace from validated v0.3 IR;
+- structured extraction for branches, loops, matches, lexical scopes, and
+  ownership-phi records;
 - evidence-envelope integration and independent trace-to-IR validation;
+  the current straight-line extractor is not yet promoted to function-level
+  CHECKED evidence;
 - composition of ownership-state predicates with WP and SMT obligations.
 
 The kernel validates abstract traces, not whole functions. The existing
@@ -153,9 +159,11 @@ The implementation is proceeding in the requested order:
    subset of calls in contracts/invariants are implemented and tested.
    Unresolved specification calls and recursive call components remain
    conservative UNKNOWN cases.
-3. **Ownership-state proof semantics:** the independent transition kernel is
-   implemented as a prototype. IR trace extraction, evidence binding, and
-   WP/SMT composition remain open.
+3. **Ownership-state proof semantics:** the independent transition kernel and
+   a fail-closed straight-line typed-IR trace extractor are implemented.
+   Extracted traces bind to canonical module hashes. Structured control-flow
+   extraction, evidence-envelope integration, and WP/SMT composition remain
+   open.
 4. **Recursive functions and mutually recursive ADTs:** not implemented;
    direct recursive ADT fields are supported, but mutual recursion and
    recursive function induction remain UNKNOWN.
