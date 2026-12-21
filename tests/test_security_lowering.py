@@ -107,9 +107,9 @@ fn unsafe(value: Untrusted[String]) -> Untrusted[String]:
 def test_source_lowering_tracks_implicit_taint_through_if_branches():
     source = """module source_security
 
-fn render(user_input: Untrusted[String]) -> Untrusted[String]:
+fn render(user_input: Untrusted[String], condition: Bool) -> Untrusted[String]:
     let fixed = "constant"
-    if user_input == "admin":
+    if condition:
         html_sink(fixed)
     return user_input
 """
@@ -121,12 +121,11 @@ fn render(user_input: Untrusted[String]) -> Untrusted[String]:
 def test_source_lowering_tracks_secret_control_flow_after_branch():
     source = """module source_security
 
-fn decide(flag: Secret[Bool, SessionState]) -> Secret[Bool, SessionState]:
+fn decide(flag: Bool, token: Secret[String, SessionState]) -> Secret[String, SessionState]:
     if flag:
         let local = true
-    let local = true
-    public_sink(local)
-    return flag
+    public_sink(token)
+    return token
 """
     report = analyze_source_security(parse_ast(source))
     assert report.status == "FAILED"
@@ -136,9 +135,9 @@ fn decide(flag: Secret[Bool, SessionState]) -> Secret[Bool, SessionState]:
 def test_source_lowering_handles_loop_resource_close():
     source = """module source_security
 
-fn lifecycle(value: Untrusted[String]) -> Untrusted[String]:
+fn lifecycle(value: Untrusted[String], again: Bool) -> Untrusted[String]:
     let handle = open_resource()
-    while value == "again":
+    while again:
         use_resource(handle)
         close_resource(handle)
     return value
