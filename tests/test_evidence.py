@@ -683,3 +683,31 @@ def test_evidence_independently_checks_each_linear_branch_path() -> None:
         and item.get("proof_object", {}).get("kind") == "linear-farkas-v1"
     ]
     assert len(contract_proofs) == 2
+
+
+
+def test_evidence_checks_callee_and_inlined_pure_caller_contracts() -> None:
+    source = (
+        "module modular_pure_call_evidence\\n\\n"
+        "fn plus_one(value: Int) -> Int:\\n"
+        "    ensures result == value + 1\\n"
+        "    return value + 1\\n\\n"
+        "fn increment(value: Int) -> Int:\\n"
+        "    requires value >= 0\\n"
+        "    ensures result >= 1\\n"
+        "    return plus_one(value)\\n"
+    )
+    artifact = _linear_ir_evidence_artifact(source)
+    result = validate_evidence_envelope(json.dumps(artifact))
+
+    assert result.status == "CHECKED", (
+        result.reason, artifact["functions"]
+    )
+    caller = next(
+        item for item in artifact["functions"] if item["name"] == "increment"
+    )
+    assert any(
+        item["kind"] == "function_contract"
+        and item.get("proof_object", {}).get("kind") == "linear-farkas-v1"
+        for item in caller["obligations"]
+    )
