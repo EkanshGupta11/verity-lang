@@ -202,3 +202,20 @@ def test_external_exception_is_reported_as_interop_failure(monkeypatch):
     loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="external function 'explode' raised RuntimeError"):
         loaded.call("explode")
+
+
+
+def test_loaded_python_module_and_contract_bindings_are_immutable(monkeypatch):
+    module = types.ModuleType("interop_immutable")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "interop_immutable", module)
+    loaded = load_python_module(manifest("interop_immutable"))
+
+    with pytest.raises(TypeError):
+        loaded.functions["other"] = loaded.functions["add"]
+    with pytest.raises(AttributeError):
+        loaded.manifest = manifest("different_module")
+    with pytest.raises(AttributeError):
+        loaded.functions["add"].trust = "unverified_dependency"
+    with pytest.raises(AttributeError):
+        loaded.functions["add"].contract = loaded.functions["add"].contract
