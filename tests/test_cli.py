@@ -299,6 +299,10 @@ def test_capabilities_command_emits_stable_machine_readable_profile(
     assert payload["commands"]["analyze"] == "implemented"
     assert payload["commands"]["validate-python"] == "implemented_limited_straight_line_profile"
     assert payload["commands"]["project"] == "not_implemented"
+    assert payload["python_interop"]["source_import_resolution"] == "manifest_bound"
+    assert payload["python_interop"]["typed_foreign_call_analysis"] == "implemented"
+    assert payload["python_interop"]["typed_ir_codegen"] == "not_implemented"
+    assert payload["python_interop"]["external_python_code_verified"] is False
 
 
 
