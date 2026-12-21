@@ -1373,3 +1373,37 @@ fn invalid(flag: Maybe[Int], item: Int) -> Int:
 """
     )
     assert any(item.code == "V1050" for item in result.diagnostics)
+
+
+def test_security_generic_types_are_accepted_and_invariant():
+    safe = _analyze(
+        """module security_types
+
+fn identity(value: Untrusted[String]) -> Untrusted[String]:
+    return value
+
+fn render(value: Sanitized[String, HtmlText]) -> Sanitized[String, HtmlText]:
+    return value
+"""
+    )
+    assert safe.ok, safe.diagnostics
+
+    forged_trust = _analyze(
+        """module security_types
+
+fn upgrade(value: Untrusted[String]) -> Trusted[String, SessionState]:
+    return value
+"""
+    )
+    assert not forged_trust.ok
+    assert any(item.code in {"V1005", "V1006"} for item in forged_trust.diagnostics)
+
+    forged_sanitizer = _analyze(
+        """module security_types
+
+fn forge(value: String) -> Sanitized[String, HtmlText]:
+    return value
+"""
+    )
+    assert not forged_sanitizer.ok
+    assert any(item.code in {"V1005", "V1006"} for item in forged_sanitizer.diagnostics)
