@@ -557,7 +557,7 @@ class InteropManifest:
 class PythonCallbackHandle:
     """Typed callable crossing into Python with an explicit closeable lifetime."""
 
-    __slots__ = ("_function", "parameters", "returns", "trust", "_closed")
+    __slots__ = ("_closed", "_function", "parameters", "returns", "trust")
 
     def __init__(self, function: object, parameters: tuple[TypeSpec, ...], returns: TypeSpec, trust: str):
         if not callable(function):
@@ -784,7 +784,7 @@ class ExternalPythonFunction:
             raise InteropError(f"{self.contract.name} did not return an awaitable")
         try:
             result = await pending
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - normalize async external exceptions
             for exception_name, error_code in self.contract.exceptions:
                 exception_type = getattr(builtins, exception_name, None)
                 if isinstance(exception_type, type) and issubclass(exception_type, Exception) and isinstance(exc, exception_type):
