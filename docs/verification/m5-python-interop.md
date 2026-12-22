@@ -78,5 +78,5 @@ modules are verified.
   lockfiles and artifact hashes, and a fully integrated source-level typed
   error/Result model.
 - **Verification rule:** any referenced external Python implementation keeps
-  the containing verification result at UNKNOWN. Runtime contracts and
-  dependency locks do not prove implementation behavior, purity, or safety.
+  the containing verification result at UNKNOWN. Runtime contracts, callback handles, async dispatch and dependency locks do
+  not prove implementation behavior, purity, or safety.
