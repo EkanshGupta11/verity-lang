@@ -93,45 +93,79 @@ remain outside M2 and are gated by M5. No unsupported type feature silently
 degrades to `Any` or unchecked Python behavior.
 
 ## M3 — Complete formal verification engine
-- [x] Define the initial proof claim, expression-definedness rules, WP rules, loop obligations, solver verdicts, and trust boundary (design only; see verification-model-v0.1.md).
-- [x] Introduce deterministic module-local `SymbolId` identities for parameters and declarations; make references and assignments identity-based.
-- [x] Add verifier-side IR validation for schema version, declaration/reference identity, lexical visibility, metadata consistency, mutability, node types, and source spans.
-- [x] Add simultaneous, capture-free expression substitution over SymbolId identities, with shadowing, non-cascading replacement, type-safety, and result-placeholder tests.
-- [x] Contract expression typing and purity checks enforced independently at the verifier boundary; unsupported/effectful nodes are rejected by default.
-- [x] Initial definedness-aware weakest-precondition generation for returns, assignments, declarations, assertions, conditionals, and invariant-based loops, with source-located VCs.
-- [x] Explicit non-zero obligations for floor division and modulo; the SMT encoding matches Python's negative-operand `//` and `%` semantics, and state updates re-check continuation/invariant definedness. Unsupported strings, missing loop invariants, and loop-body returns make the result incomplete.
-- [x] Restricted Z3 adapter for the explicitly supported Int/Bool theory; each VC is checked by solving its negation with deterministic solver settings.
-- [x] Counterexample extraction and stable diagnostics with SymbolId, source span, solver version, timeout, and proof-profile metadata.
-- [x] VERIFIED / FAILED / UNKNOWN reporting from `verity verify`; analysis obligations and generated artifacts remain explicitly UNVERIFIED.
-- [x] Add positive/negative solver regression tests, unsupported-theory tests, missing-solver tests, and differential WP-vs-execution tests.
-- [x] Add the initial typed executable IR v0.3 WP/SMT path for the restricted Int/Bool subset: contracts, refinement entry/use checks, mutation, conditionals, assertions, and invariant-based loops. Unsupported constructs remain UNKNOWN.
-- [ ] Extend WP generation and SMT translation to generic calls, ADT constructors and matches, effectful operations, and ownership-state reasoning. Add proof rules and adversarial soundness regressions before enabling any of these constructs for VERIFIED results.
-- [ ] Produce independently checkable proof artifacts and strengthen the soundness argument for the supported fragment.
 
-**Exit gate:** soundness arguments and positive/negative tests for the supported verification fragment.
+**Status: COMPLETE for the accepted, explicitly restricted verification profiles (2026-12-22).**
+
+The verifier is executable and Z3-backed; this is not a design-only WP
+prototype. The accepted profile is defined by
+[the M3 acceptance reassessment](verification/m3-acceptance-reassessment.md)
+and the independently checked evidence format
+[specification](verification/m3-proof-evidence-format.md).
+
+- [x] Defined and implemented the supported WP rules, expression-definedness
+  obligations, assignment/branch/assertion rules, invariant-loop obligations,
+  and source-located verification conditions.
+- [x] Enforced contract purity and expression typing at the verifier boundary;
+  unsupported/effectful specification expressions fail closed.
+- [x] Implemented a restricted SMT adapter and integrated Z3 for the supported
+  Int/Bool and accepted structural-ADT profiles.
+- [x] Translated supported VCs into solver formulas and interpreted
+  SAT/UNSAT/UNKNOWN conservatively; timeout, missing solver, unsupported
+  theory, and adapter failures never become proofs.
+- [x] Generated counterexamples for failed obligations and structured
+  VERIFIED / FAILED / UNKNOWN reports with source, symbol, solver, and profile
+  metadata.
+- [x] Added independent proof reconstruction/checking for the accepted
+  arithmetic profile, modular call obligations, and conjunctive ownership
+  evidence.
+- [x] Added structural ADT recursion checks, bounded generated-Python
+  translation validation, adversarial proof/evidence regressions, and
+  cross-version CI.
+- [x] Reassessed the acceptance gate and documented all supported profiles and
+  explicit non-claims.
+
+**Closure boundary:** M3 is closed for the profiles listed in its acceptance
+reassessment. Unsupported constructs and proof shapes remain UNKNOWN; this
+does not claim arbitrary-program verification or a unified SMT ownership
+state. The documented post-M3 expansion backlog remains future work and must
+not be enabled without independent evidence and regressions.
 
 ## M4 — Security verification engine
 
-**Priority: Critical for Verity's identity; execution gated by M3, AI-tooling, and OS milestones**
+**Status: COMPLETE for the accepted Security IR v1 and bounded source profiles (2026-12-22).**
 
-M4 is intentionally not the next implementation milestone. Begin it only after
-M3's soundness/evidence exit gate, the AI-agent tooling deliverables in M7,
-and the native/freestanding/OS deliverables in M6 and the systems track are
-complete. The sequencing requirement is documented in
-[AI-first and systems-language direction](architecture/ai-first-and-systems-language-direction.md).
+The executable, fail-closed engine and source lowering are documented in
+[the M4 acceptance reassessment](verification/m4-acceptance-reassessment.md)
+and [the engine specification](verification/m4-security-engine.md).
 
-- [ ] Explicit trust-boundary types, including Untrusted[T] and trusted values.
-- [ ] Taint sources, propagation rules, and path-sensitive taint state.
-- [ ] Information-flow labels and non-interference policy checks.
-- [ ] Declarative sanitizer and sink specifications with verified sanitizer contracts.
-- [ ] Filesystem path-safety model and traversal-resistant APIs.
-- [ ] Parameterized SQL interfaces; reject unsafe query construction.
-- [ ] Resource lifecycle analysis integrated with ownership and effects.
-- [ ] Secret-value tracking and controlled declassification.
-- [ ] Permission and access-control property model.
-- [ ] Security regression corpus with positive and negative cases.
+- [x] Explicit trust-boundary types: Untrusted, Trusted, Sanitized, Secret,
+  and Capability, with invariant assignment and policy-bound transitions.
+- [x] Taint sources, propagation, CFG joins, loop fixpoints, and implicit-flow
+  tracking through control conditions.
+- [x] Information-flow checks for secret labels and public/network sinks.
+- [x] Context-specific sanitizer primitives and restricted transparent
+  wrapper summaries; arbitrary sanitizer implementations are not assumed safe.
+- [x] Explicit sink analysis for HTML, URL, shell, SQL, path, exec, public,
+  and network operations.
+- [x] Policy-bound path containment and traversal checks, including POSIX,
+  Windows-drive, and UNC forms.
+- [x] Parameterized SQL API policy enforcement for tainted query values.
+- [x] Resource open/use/close lifecycle analysis, including branch/loop joins,
+  use-after-close, double-close, and exit leaks.
+- [x] Secret-category propagation, policy-gated declassification, and
+  public/network leak checks.
+- [x] Capability grants, authorization checks, and conservative capability
+  intersection at CFG joins.
+- [x] Source/IR-bound reports, CLI/API interfaces, unsupported-to-UNKNOWN
+  behavior, and adversarial positive/negative regressions.
 
-**Exit gate:** every supported security property has explicit language semantics, a threat model, diagnostics, and adversarial regression tests. An annotation alone is not evidence of enforcement.
+**Closure boundary:** M4 is closed for the explicit Security IR v1 and bounded
+source frontend. Imports, heap aliasing, arbitrary Python/native code,
+concurrency, exception unwinding, symlink races, general sanitizer bodies,
+project-wide call graphs, and other unsupported behavior are not certified;
+they remain UNKNOWN or outside the analysis profile. The post-M4 expansion
+backlog remains future work. This closure does not claim whole-application
+security.
 
 ## M5 — Python interoperability
 
