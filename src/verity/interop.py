@@ -208,10 +208,14 @@ class ExternalFunctionContract:
                     )
         returns = TypeSpec.parse(data["returns"])
         object_type = data.get("object_type")
+        if object_type is None and returns.name == "Object" and returns.arguments:
+            object_type = returns.arguments[0].name
         if object_type is not None and (
             not isinstance(object_type, str) or not object_type.isidentifier() or returns.name != "Object"
         ):
             raise InteropError("object_type requires an Object return and a valid type name")
+        if returns.name == "Object" and returns.arguments and object_type != returns.arguments[0].name:
+            raise InteropError("object_type must match the Object return's nominal type")
         return cls(name, tuple(parsed), returns, effect, requires, ensures, tuple(exceptions), object_type)
 
  
@@ -519,9 +523,21 @@ class InteropManifest:
             if len({method.name for method in methods}) != len(methods):
                 raise InteropError(f"duplicate method in Object[{object_name}]")
             parsed_objects[object_name] = methods
+        def validate_object_references(contract: ExternalFunctionContract) -> None:
+            specs = [parameter.type for parameter in contract.parameters] + [contract.returns]
+            pending = list(specs)
+            while pending:
+                spec = pending.pop()
+                if spec.name == "Object" and spec.arguments and spec.arguments[0].name not in parsed_objects:
+                    raise InteropError(f"{contract.name} references undeclared object type {spec.arguments[0].name}")
+                pending.extend(spec.arguments)
+            if contract.object_type is not None and contract.object_type not in parsed_objects:
+                raise InteropError(f"function {contract.name} references undeclared object type {contract.object_type}")
         for function in parsed_functions:
-            if function.object_type is not None and function.object_type not in parsed_objects:
-                raise InteropError(f"function {function.name} references undeclared object type {function.object_type}")
+            validate_object_references(function)
+        for methods in parsed_objects.values():
+            for method in methods:
+                validate_object_references(method)
         names = [item.name for item in parsed_functions]
         if len(names) != len(set(names)):
             raise InteropError("external function names must be unique")
