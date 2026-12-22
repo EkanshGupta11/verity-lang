@@ -6,6 +6,7 @@ verify the implementation of an imported Python function or its dependencies.
 from __future__ import annotations
 
 import ast
+import builtins
 import importlib
 import importlib.metadata
 import inspect
@@ -485,9 +486,7 @@ class ExternalPythonFunction:
         except Exception as exc:  # noqa: BLE001 - normalize arbitrary foreign exceptions
             # Only explicitly mapped built-in exception classes cross as stable codes.
             for exception_name, error_code in self.contract.exceptions:
-                exception_type = getattr(__builtins__, exception_name, None)
-                if isinstance(__builtins__, dict):
-                    exception_type = __builtins__.get(exception_name)
+                exception_type = getattr(builtins, exception_name, None)
                 if (isinstance(exception_type, type)
                         and issubclass(exception_type, BaseException)
                         and isinstance(exc, exception_type)):
