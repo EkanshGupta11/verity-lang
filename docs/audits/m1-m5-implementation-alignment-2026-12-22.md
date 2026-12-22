@@ -11,8 +11,8 @@ implemented subsets from milestone exit-gate completion.
 | --- | --- | --- |
 | M1 — Front end | Complete | Typed, source-located front-end subset, diagnostics, token API, and conformance coverage are in place. |
 | M2 — Advanced types | Complete | Structural types, generics, ADTs, refinements, effects, ownership subset, typed IR v0.3, validator, and Python backend passed the documented exit audit. |
-| M3 — Formal verification | In progress | A restricted Int/Bool proof engine and independent evidence/checking foundations exist; the broader soundness/evidence exit gate is not closed. |
-| M4 — Security verification | Prototype components present; milestone not accepted | Security IR v1 and bounded source lowering exist, but the roadmap intentionally gates M4 completion on M3 and the wider architecture prerequisites. |
+| M3 — Formal verification | Complete for accepted restricted profiles | Independent proof reconstruction/checking, modular call obligations, conjunctive ownership evidence, structural ADT recursion, bounded Python translation validation, adversarial regressions, and acceptance reassessment are documented and tested. Unsupported profiles remain UNKNOWN. |
+| M4 — Security verification | Complete for accepted restricted profiles | Security IR v1, bounded source lowering, invariant security types, taint/implicit-flow, sanitizer and sink checks, path/SQL/resource/secret/capability analyses, policy-bound reports, and adversarial tests are accepted. Unsupported constructs remain UNKNOWN. |
 | M5.1–M5.2 | Implemented for documented subset | Explicit manifests, source imports, semantic checking, effects, runtime dispatch, and boundary checks. |
 | M5.3 | Implemented for scalar compiled FFI | Typed IR v0.3 identity-bearing external declarations and generated Python dispatch for Int, Bool, and String. |
 | M5.4 | Implemented for conservative external-contract boundary | Runtime predicates, typed-IR fingerprint/provenance, generated binding checks, and verifier UNKNOWN reporting. External proof obligations are not discharged. |
@@ -61,14 +61,12 @@ Implemented foundations:
 - Independent proof/evidence validation and ownership-trace evidence in
   restricted profiles.
 
-Still open in the roadmap:
-- Broader WP/SMT support for ADTs, generic calls, effects, and ownership-state
-  reasoning, with adversarial soundness regressions.
-- Full independently checkable proof artifacts and the soundness argument for
-  the supported fragment.
-
-Consequently M3 is not to be described as globally complete. Any unsupported
-or untrusted dependency must remain UNKNOWN.
+M3 acceptance is recorded in `docs/verification/m3-acceptance-reassessment.md`.
+The accepted scope is deliberately restricted: ownership and value-state
+obligations are checked as conjunctive evidence rather than one unified SMT
+state; arbitrary effects, unsupported calls, richer recursion, and unsupported
+translation shapes remain UNKNOWN. The post-M3 expansion backlog remains open,
+but it is not an exit-gate blocker for the accepted profiles.
 
 ## M4 — Security analysis
 
@@ -77,11 +75,11 @@ for explicit taint, validation/sanitization, sink, secret, resource, and
 capability/authorization operations. The source frontend deliberately rejects
 or reports UNKNOWN for unsupported constructs.
 
-These are prototype capabilities, not a completed security-verification
-milestone. The roadmap still gates M4 acceptance on the M3 soundness/evidence
-exit gate and the relevant AI-tooling/native-systems prerequisites. In
-particular, annotations or an analyzed IR are not proof that arbitrary Python
-or a whole application is secure.
+M4 acceptance is recorded in `docs/verification/m4-acceptance-reassessment.md`.
+The accepted profile is restricted to explicit supported intrinsics/IR
+operations and documented policy roots. It is not a claim that arbitrary
+Python, dependencies, native code, runtime configuration, or a whole
+application is secure. Unsupported constructs must remain UNKNOWN.
 
 ## M5 — Python interoperability
 
