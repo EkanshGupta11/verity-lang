@@ -147,12 +147,13 @@ class ExternalFunctionContract:
     ensures: tuple[str, ...] = ()
     exceptions: tuple[tuple[str, str], ...] = ()
     object_type: str | None = None
+    async_call: bool = False
 
     @classmethod
     def from_data(cls, data: object) -> ExternalFunctionContract:
         if not isinstance(data, Mapping):
             raise InteropError("function contract must be an object")
-        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures", "exceptions", "object_type"}:
+        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures", "exceptions", "object_type", "async"}:
             raise InteropError("function contract contains unknown fields")
         name = data.get("name")
         params = data.get("parameters")
@@ -210,6 +211,9 @@ class ExternalFunctionContract:
                     )
         returns = TypeSpec.parse(data["returns"])
         object_type = data.get("object_type")
+        async_call = data.get("async", False)
+        if not isinstance(async_call, bool):
+            raise InteropError("async must be a boolean")
         if object_type is None and returns.name == "Object" and returns.arguments:
             object_type = returns.arguments[0].name
         if object_type is not None and (
@@ -218,7 +222,7 @@ class ExternalFunctionContract:
             raise InteropError("object_type requires an Object return and a valid type name")
         if returns.name == "Object" and returns.arguments and object_type != returns.arguments[0].name:
             raise InteropError("object_type must match the Object return's nominal type")
-        return cls(name, tuple(parsed), returns, effect, requires, ensures, tuple(exceptions), object_type)
+        return cls(name, tuple(parsed), returns, effect, requires, ensures, tuple(exceptions), object_type, async_call)
 
  
 _BINARY_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -639,6 +643,8 @@ class ExternalPythonFunction:
         object.__setattr__(self, "_object_types", object_types or {})
 
     def __call__(self, *args: object, **kwargs: object) -> object:
+        if self.contract.async_call:
+            raise InteropError(f"{self.contract.name} is asynchronous; use call_async")
         if len(args) > len(self.contract.parameters):
             raise InteropError(f"{self.contract.name} received too many positional arguments")
         bound: dict[str, object] = {}
@@ -681,6 +687,48 @@ class ExternalPythonFunction:
         _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
         return result
 
+    async def call_async(self, *args: object, **kwargs: object) -> object:
+        """Invoke an explicitly asynchronous external function with checked boundaries."""
+        if not self.contract.async_call:
+            raise InteropError(f"{self.contract.name} is not declared asynchronous")
+        if len(args) > len(self.contract.parameters):
+            raise InteropError(f"{self.contract.name} received too many positional arguments")
+        bound: dict[str, object] = {}
+        for parameter, value in zip(self.contract.parameters, args):
+            bound[parameter.name] = value
+        for key, value in kwargs.items():
+            if key not in {p.name for p in self.contract.parameters} or key in bound:
+                raise InteropError(f"{self.contract.name} received unexpected or duplicate argument {key!r}")
+            bound[key] = value
+        missing = [p.name for p in self.contract.parameters if p.name not in bound]
+        if missing:
+            raise InteropError(f"{self.contract.name} missing argument(s): {', '.join(missing)}")
+        for parameter in self.contract.parameters:
+            _matches(bound[parameter.name], parameter.type, f"{self.contract.name}.{parameter.name}")
+        _check_predicates(self.contract.requires, bound, "precondition", self.contract.name)
+        by_name = {parameter.name: parameter for parameter in self.contract.parameters}
+        converted_args = tuple(_unwrap(value, parameter.type) for value, parameter in zip(args, self.contract.parameters))
+        converted_kwargs = {key: _unwrap(value, by_name[key].type) for key, value in kwargs.items()}
+        try:
+            pending = self._function(*converted_args, **converted_kwargs)
+            if not inspect.isawaitable(pending):
+                raise InteropError(f"{self.contract.name} did not return an awaitable")
+            result = await pending
+        except InteropError:
+            raise
+        except Exception as exc:
+            for exception_name, error_code in self.contract.exceptions:
+                exception_type = getattr(builtins, exception_name, None)
+                if isinstance(exception_type, type) and issubclass(exception_type, Exception) and isinstance(exc, exception_type):
+                    raise ExternalCallError(self.contract.name, error_code) from None
+            raise InteropError(
+                f"external function {self.contract.name!r} raised {type(exc).__name__}"
+            ) from None
+        result = _wrap(result, self.contract.returns, self.trust, self._object_types, self.contract.object_type)
+        _matches(result, self.contract.returns, f"{self.contract.name}.return")
+        _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
+        return result
+
 
 @dataclass(frozen=True, slots=True, init=False)
 class PythonModule:
@@ -707,6 +755,13 @@ class PythonModule:
         except KeyError as exc:
             raise InteropError(f"{name!r} is not declared in the external contract") from exc
         return function(*args, **kwargs)
+
+    async def call_async(self, name: str, *args: object, **kwargs: object) -> object:
+        try:
+            function = self.functions[name]
+        except KeyError as exc:
+            raise InteropError(f"{name!r} is not declared in the external contract") from exc
+        return await function.call_async(*args, **kwargs)
 
 
 def load_python_module(
