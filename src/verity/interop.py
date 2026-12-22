@@ -730,6 +730,11 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
 
 
 def _wrap(value: object, spec: TypeSpec, trust: str, object_types: Mapping[str, tuple[ExternalFunctionContract, ...]] | None = None, object_type: str | None = None) -> object:
+    if spec.name == "Resource":
+        if isinstance(value, PythonResourceHandle):
+            value._borrow()
+            return value
+        return create_python_resource(value)
     if spec.name == "Object":
         selected_type = object_type or (
             spec.arguments[0].name if spec.arguments else "Object"
