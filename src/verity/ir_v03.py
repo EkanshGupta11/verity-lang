@@ -407,6 +407,14 @@ def module_v03_from_data(value: object) -> IRModuleV03:
         }
         if not isinstance(item, dict) or set(item) not in (legacy_keys, external_keys, contract_keys):
             raise ValueError("malformed IR v0.3 function header")
+        if set(item) == contract_keys and (
+            not isinstance(item.get("external_contract_id"), str)
+            or not isinstance(item.get("external_requires"), list)
+            or any(not isinstance(value, str) for value in item["external_requires"])
+            or not isinstance(item.get("external_ensures"), list)
+            or any(not isinstance(value, str) for value in item["external_ensures"])
+        ):
+            raise ValueError("invalid IR v0.3 external contract fields")
         if (
             type(item["id"]) is not int
             or not isinstance(item["name"], str)
