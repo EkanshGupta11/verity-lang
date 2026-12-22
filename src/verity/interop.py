@@ -168,10 +168,19 @@ class ExternalFunctionContract:
             raise InteropError("exceptions must map Python exception class names to stable error codes")
         exceptions: list[tuple[str, str]] = []
         for exception_name, error_code in raw_exceptions.items():
-            if (not isinstance(exception_name, str) or not exception_name.isidentifier()
+            exception_type = (
+                getattr(builtins, exception_name, None)
+                if isinstance(exception_name, str) and exception_name.isidentifier()
+                else None
+            )
+            if (not isinstance(exception_type, type)
+                    or not issubclass(exception_type, Exception)
                     or not isinstance(error_code, str)
                     or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", error_code)):
-                raise InteropError("exception mappings require identifier names and stable uppercase error codes")
+                raise InteropError(
+                    "exception mappings require built-in Exception subclasses "
+                    "and stable uppercase error codes"
+                )
             exceptions.append((exception_name, error_code))
         parameter_names = {item.name for item in parsed}
         for phase, predicates, allowed in (
