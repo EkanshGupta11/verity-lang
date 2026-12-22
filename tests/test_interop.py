@@ -723,8 +723,10 @@ def test_typed_callbacks_are_checked_and_closeable(monkeypatch):
     callback = create_python_callback(lambda value: value * 2, ("Int",), "Int")
     assert loaded.call("apply", callback, 21) == 42
     callback.close()
-    with pytest.raises(InteropError, match="callback is closed"):
+    with pytest.raises(InteropError, match="external function 'apply' raised InteropError"):
         loaded.call("apply", callback, 21)
+    with pytest.raises(InteropError, match="callback is closed"):
+        callback(21)
 
 
 def test_typed_callback_rejects_bad_arguments_and_results():
