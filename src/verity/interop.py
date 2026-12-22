@@ -627,6 +627,64 @@ def create_python_resource(value: object, close: object | None = None) -> Python
     return PythonResourceHandle(value, lambda resource: closer())
 
 
+class PythonResourceScope:
+    """Lexical owner for resources; closes still-owned handles in reverse order.
+
+    A resource transferred with the FFI `consume` contract is no longer owned
+    by this scope and is deliberately skipped. The foreign callee is then
+    responsible for its lifetime. Cleanup attempts every remaining resource;
+    the first cleanup failure is reported only after the rest have been tried.
+    """
+
+    __slots__ = ("_closed", "_resources")
+
+    def __init__(self) -> None:
+        self._resources: list[PythonResourceHandle] = []
+        self._closed = False
+
+    def own(self, resource: PythonResourceHandle) -> PythonResourceHandle:
+        if self._closed:
+            raise InteropError("resource scope is closed")
+        if not isinstance(resource, PythonResourceHandle):
+            raise InteropError("resource scope accepts only PythonResourceHandle values")
+        resource._borrow()
+        if any(item is resource for item in self._resources):
+            raise InteropError("resource is already owned by this scope")
+        self._resources.append(resource)
+        return resource
+
+    def adopt(self, value: object, close: object | None = None) -> PythonResourceHandle:
+        """Wrap and register a newly acquired resource in this lexical scope."""
+        return self.own(create_python_resource(value, close))
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        first_error: Exception | None = None
+        for resource in reversed(self._resources):
+            if resource.state != "owned":
+                continue
+            try:
+                resource.close()
+            except Exception as exc:  # noqa: BLE001 - cleanup must continue
+                if first_error is None:
+                    first_error = exc
+        self._resources.clear()
+        if first_error is not None:
+            raise InteropError(
+                f"resource scope cleanup failed ({type(first_error).__name__})"
+            ) from None
+
+    def __enter__(self) -> Self:
+        if self._closed:
+            raise InteropError("resource scope is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
+
+
 class PythonCallbackHandle:
     """Typed callable crossing into Python with an explicit closeable lifetime."""
 
