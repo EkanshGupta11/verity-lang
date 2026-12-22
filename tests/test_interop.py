@@ -817,3 +817,53 @@ def test_resource_close_is_idempotent_and_consumption_happens_on_failure(monkeyp
     closable.close()
     assert closable.state == "closed"
     assert closed == [True]
+
+
+
+def test_nominal_object_return_rejects_a_different_existing_handle(monkeypatch):
+    from verity.interop import PythonObjectHandle
+
+    module = types.ModuleType("interop_nominal_object_return")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_nominal_object_return", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_nominal_object_return", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Object[Counter]"}],
+            "returns": "Object[Counter]",
+        }],
+        "objects": [
+            {"name": "Counter", "methods": []},
+            {"name": "Account", "methods": []},
+        ],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    account = PythonObjectHandle(object(), "trusted_interface", "Account")
+    with pytest.raises(InteropError, match="expected Object\\[Counter\\], got Object\\[Account\\]"):
+        loaded.call("identity", account)
+
+
+def test_nominal_object_type_is_preserved_for_optional_return(monkeypatch):
+    module = types.ModuleType("interop_optional_nominal_object")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_optional_nominal_object", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_optional_nominal_object", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Optional[Object[Counter]]"}],
+            "returns": "Optional[Object[Counter]]",
+        }],
+        "objects": [{"name": "Counter", "methods": []}],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    from verity.interop import PythonObjectHandle
+
+    counter = PythonObjectHandle(object(), "trusted_interface", "Counter")
+    assert loaded.call("identity", counter) is counter
+    assert loaded.call("identity", None) is None
