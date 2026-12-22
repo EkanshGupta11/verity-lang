@@ -242,7 +242,22 @@ def _evaluate_predicate(node: ast.expr, env: Mapping[str, object]) -> object:
             raise InteropError("contract arithmetic requires matching Int or String operands")
         if isinstance(node.op, (ast.FloorDiv, ast.Mod)) and right == 0:
             raise InteropError("contract expression divides by zero")
-        return _bounded_predicate_value(_BINARY_OPERATORS[type(node.op)](left, right))
+        # Bound allocations before executing operations: checking the result
+        # afterwards is too late for large integer products/string concatenations.
+        if isinstance(node.op, ast.Add) and isinstance(left, str):
+            if len(left) + len(right) > 1_000_000:
+                raise InteropError("contract string exceeds the 1 MiB evaluation limit")
+        if isinstance(node.op, ast.Add) and type(left) is int:
+            if max(left.bit_length(), right.bit_length()) > 4096:
+                raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
+        if isinstance(node.op, ast.Mult) and type(left) is int:
+            if left and right and left.bit_length() + right.bit_length() > 4097:
+                raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
+        try:
+            result = _BINARY_OPERATORS[type(node.op)](left, right)
+        except (ArithmeticError, TypeError, ValueError) as exc:
+            raise InteropError(f"contract arithmetic failed: {type(exc).__name__}") from exc
+        return _bounded_predicate_value(result)
     if isinstance(node, ast.UnaryOp):
         value = _evaluate_predicate(node.operand, env)
         if isinstance(node.op, ast.Not):
@@ -253,10 +268,19 @@ def _evaluate_predicate(node: ast.expr, env: Mapping[str, object]) -> object:
             raise InteropError("contract unary arithmetic requires Int")
         return -value if isinstance(node.op, ast.USub) else value
     if isinstance(node, ast.BoolOp):
-        values = [_evaluate_predicate(item, env) for item in node.values]
-        if any(type(item) is not bool for item in values):
-            raise InteropError("contract boolean operators require Bool operands")
-        return all(values) if isinstance(node.op, ast.And) else any(values)
+        # Match Python's short-circuit semantics. Apart from being surprising,
+        # eager evaluation can turn a valid guarded predicate into a runtime
+        # error (for example: x != 0 and 10 // x > 1).
+        is_and = isinstance(node.op, ast.And)
+        for item in node.values:
+            value = _evaluate_predicate(item, env)
+            if type(value) is not bool:
+                raise InteropError("contract boolean operators require Bool operands")
+            if is_and and not value:
+                return False
+            if not is_and and value:
+                return True
+        return is_and
     if isinstance(node, ast.Compare):
         left = _evaluate_predicate(node.left, env)
         for op, expr in zip(node.ops, node.comparators):
