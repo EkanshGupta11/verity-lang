@@ -73,11 +73,11 @@ M5 core acceptance covers manifest-bound imports, typed calls, runtime FFI bound
   runtime boundaries; preconditions and postconditions; nominal opaque object
   handles and allowlisted runtime methods; normalized built-in exception
   codes; typed callback handles; async runtime dispatch with cancellation
-  propagation; resource borrow/consume, return adoption and explicit close; exact direct
+  propagation; resource borrow/consume, return adoption, explicit close, and lexical `PythonResourceScope` cleanup; exact direct
   dependency lock API; explicit UNVERIFIED provenance.
 - **Not implemented:** source-level object method/attribute syntax; source-level
   callback closures and automatic callback lifetime analysis; source-level
-  async/await and structured task semantics; automatic cleanup proofs; package installation/resolution; transitive
+  async/await and structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); package installation/resolution; transitive
   dependency locks, artifact hashes and platform markers; fully integrated
   source-level typed exception/Result semantics.
 - **Verification rule:** any referenced external Python implementation keeps
