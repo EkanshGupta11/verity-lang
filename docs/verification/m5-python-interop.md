@@ -1,4 +1,6 @@
-# M5 — Python interoperability (foundation)
+# M5 — Python interoperability (core accepted)
+
+**Status:** M5 core is accepted for the bounded profile in the [M5 acceptance audit](../audits/m5-acceptance-audit-2026-12-23.md). This does not mean full Python compatibility. The audit records the accepted requirements, evidence, and explicit expansion backlog.
 
 ## Trust model
 
@@ -64,6 +66,8 @@ not resolve or install packages. None of these features sandboxes imported
 Python or proves external behavior.
 
 ## Current M5 capability boundary
+
+M5 core acceptance covers manifest-bound imports, typed calls, runtime FFI boundaries, external contracts, runtime object/resource/callback/async APIs, dependency constraints/direct locks, and conservative external-code provenance. See the acceptance audit for the exact pass criteria and exclusions.
 
 - **Implemented:** manifest-bound imports and scalar source FFI; typed
   runtime boundaries; preconditions and postconditions; nominal opaque object
