@@ -327,7 +327,6 @@ def test_contract_boolean_operators_short_circuit_like_python(monkeypatch):
     with pytest.raises(InteropError, match="precondition failed"):
         loaded.call("identity", 0)
     assert loaded.call("identity", 2) == 2
-    assert loaded.call("identity", 0) if False else True
 
 
 def test_contract_predicate_short_circuit_skips_unsafe_rhs(monkeypatch):
