@@ -410,3 +410,59 @@ def test_contract_predicate_rejects_oversized_integer_product_before_allocation(
     loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="4096-bit"):
         loaded.call("identity", 1 << 3000)
+
+
+
+def test_declared_external_exceptions_translate_to_stable_codes(monkeypatch):
+    from verity.interop import ExternalCallError
+
+    module = types.ModuleType("interop_typed_exceptions")
+    def lookup():
+        raise KeyError("secret record")
+    module.lookup = lookup
+    monkeypatch.setitem(sys.modules, "interop_typed_exceptions", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_typed_exceptions", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "lookup", "parameters": [], "returns": "String",
+            "exceptions": {"KeyError": "NOT_FOUND"},
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(ExternalCallError) as captured:
+        loaded.call("lookup")
+    assert captured.value.code == "NOT_FOUND"
+    assert "secret record" not in str(captured.value)
+
+
+def test_undeclared_external_exception_stays_generic(monkeypatch):
+    module = types.ModuleType("interop_unmapped_exception")
+    def lookup():
+        raise KeyError("private")
+    module.lookup = lookup
+    monkeypatch.setitem(sys.modules, "interop_unmapped_exception", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_unmapped_exception", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{"name": "lookup", "parameters": [], "returns": "String"}],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="raised KeyError") as captured:
+        loaded.call("lookup")
+    assert "private" not in str(captured.value)
+
+
+def test_external_exception_mapping_rejects_invalid_error_codes():
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "builtins", "trust": "trusted_interface", "dependencies": [],
+        "functions": [{
+            "name": "str", "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "String", "exceptions": {"ValueError": "bad request"},
+        }],
+    }
+    with pytest.raises(InteropError, match="stable uppercase"):
+        InteropManifest.from_data(data)
