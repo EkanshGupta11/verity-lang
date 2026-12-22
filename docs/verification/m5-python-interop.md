@@ -59,7 +59,7 @@ The runtime supports opaque object handles with nominal object types and
 allowlisted method contracts, typed callback handles with explicit closeable
 lifetimes, declared async function dispatch through `call_async`, normalized
 built-in exception mappings, and resource handles with borrow/consume
-ownership transitions. Direct dependency locks pin installed versions but do
+ownership transitions and explicit adoption of externally returned closeable resources. Direct dependency locks pin installed versions but do
 not resolve or install packages. None of these features sandboxes imported
 Python or proves external behavior.
 
@@ -69,12 +69,11 @@ Python or proves external behavior.
   runtime boundaries; preconditions and postconditions; nominal opaque object
   handles and allowlisted runtime methods; normalized built-in exception
   codes; typed callback handles; async runtime dispatch with cancellation
-  propagation; resource borrow/consume and explicit close; exact direct
+  propagation; resource borrow/consume, return adoption and explicit close; exact direct
   dependency lock API; explicit UNVERIFIED provenance.
 - **Not implemented:** source-level object method/attribute syntax; source-level
   callback closures and automatic callback lifetime analysis; source-level
-  async/await and structured task semantics; resource return/adoption and
-  automatic cleanup proofs; package installation/resolution; transitive
+  async/await and structured task semantics; automatic cleanup proofs; package installation/resolution; transitive
   dependency locks, artifact hashes and platform markers; fully integrated
   source-level typed exception/Result semantics.
 - **Verification rule:** any referenced external Python implementation keeps
