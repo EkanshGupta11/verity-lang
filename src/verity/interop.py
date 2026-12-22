@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Self
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
@@ -574,7 +575,7 @@ class PythonCallbackHandle:
     def close(self) -> None:
         self._closed = True
 
-    def __enter__(self) -> PythonCallbackHandle:
+    def __enter__(self) -> Self:
         if self._closed:
             raise InteropError("callback is closed")
         return self
@@ -591,7 +592,7 @@ class PythonCallbackHandle:
             _matches(value, spec, f"callback.arg{index}")
         try:
             result = self._function(*args)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - normalize callback exceptions
             raise InteropError(f"Verity callback raised {type(exc).__name__}") from None
         _matches(result, self.returns, "callback.return")
         return result
@@ -771,7 +772,7 @@ class ExternalPythonFunction:
         converted_kwargs = {key: _unwrap(value, by_name[key].type) for key, value in kwargs.items()}
         try:
             pending = self._function(*converted_args, **converted_kwargs)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - normalize external exceptions
             for exception_name, error_code in self.contract.exceptions:
                 exception_type = getattr(builtins, exception_name, None)
                 if isinstance(exception_type, type) and issubclass(exception_type, Exception) and isinstance(exc, exception_type):
