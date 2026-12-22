@@ -148,7 +148,12 @@ integer, boolean, and string literals; declared names; a restricted set of
 arithmetic operators; comparisons; boolean conjunction/disjunction; and
 unary `not`/sign operators. Calls, attribute access, indexing, comprehensions,
 and arbitrary Python expressions are rejected. Each predicate is limited to
-512 characters. An unknown name, non-Boolean predicate, unsupported operation,
+512 characters. Boolean `and`/`or` use short-circuit evaluation, matching
+Python semantics, so guarded expressions such as `denominator != 0 and
+numerator // denominator > 1` do not evaluate the division when the guard is
+false. Integer and string intermediate values are bounded before potentially
+large multiplication or concatenation allocations, as well as after
+operations. An unknown name, non-Boolean predicate, unsupported operation,
 or false predicate fails the call with `InteropError`.
 
 Example:
