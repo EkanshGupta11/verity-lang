@@ -291,3 +291,21 @@ parameter_types, return_type)` and pass it to a manifest parameter typed
 are redacted at the foreign boundary, and the handle must be closed once the
 Python side no longer retains it. The API does not yet provide source-level
 closure capture, callback registration syntax, or automatic lifetime analysis.
+
+
+## Resource ownership at the runtime boundary
+
+The runtime API provides `PythonResourceHandle` for host-owned resources.
+A manifest parameter typed `Resource` may declare `"ownership": "borrow"`
+(the default) or `"ownership": "consume"`. Borrowed handles remain owned by
+the caller after the call. A consumed handle transitions to `moved` before
+foreign code executes, including when that code raises; the caller can no
+longer borrow or close it. Passing the same resource through multiple
+parameters in one call is rejected. Locally owned handles can be closed
+idempotently or managed with a context manager.
+
+This is runtime enforcement for host-created resource handles. It does not
+provide source-level ownership inference, return-of-resource adoption, async
+resource scopes, or proof that the consuming Python implementation releases
+the resource. The external callee becomes responsible for cleanup after
+consumption.
