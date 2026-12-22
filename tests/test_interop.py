@@ -219,3 +219,74 @@ def test_loaded_python_module_and_contract_bindings_are_immutable(monkeypatch):
         loaded.functions["add"].trust = "unverified_dependency"
     with pytest.raises(AttributeError):
         loaded.functions["add"].contract = loaded.functions["add"].contract
+
+
+def test_external_preconditions_are_checked_before_call(monkeypatch):
+    module = types.ModuleType("interop_preconditions")
+    calls = []
+    module.divide = lambda left, right: calls.append((left, right)) or left // right
+    monkeypatch.setitem(sys.modules, "interop_preconditions", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_preconditions", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "divide",
+            "parameters": [{"name": "left", "type": "Int"}, {"name": "right", "type": "Int"}],
+            "returns": "Int", "effect": "pure", "requires": ["right != 0", "left >= 0"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    assert loaded.call("divide", 8, 2) == 4
+    with pytest.raises(InteropError, match="precondition failed"):
+        loaded.call("divide", 8, 0)
+    assert calls == [(8, 2)]
+
+
+def test_external_postconditions_are_checked_after_call(monkeypatch):
+    module = types.ModuleType("interop_postconditions")
+    module.increment = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_postconditions", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_postconditions", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "increment", "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int", "ensures": ["result == value + 1"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="postcondition failed"):
+        loaded.call("increment", 4)
+
+
+def test_external_contract_rejects_unsafe_predicate_syntax():
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "builtins", "trust": "trusted_interface", "dependencies": [],
+        "functions": [{
+            "name": "abs", "parameters": [{"name": "x", "type": "Int"}],
+            "returns": "Int", "requires": ["__import__('os').system('true') == 0"],
+        }],
+    }
+    with pytest.raises(InteropError, match="unsupported or unsafe"):
+        InteropManifest.from_data(data)
+
+
+def test_external_contract_rejects_unknown_names_at_call_time(monkeypatch):
+    module = types.ModuleType("interop_unknown_contract_name")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_unknown_contract_name", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_unknown_contract_name", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity", "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int", "requires": ["missing > 0"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="unknown name"):
+        loaded.call("identity", 1)
