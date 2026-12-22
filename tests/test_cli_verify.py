@@ -266,3 +266,46 @@ fn constant() -> Int:
 
     assert validation.status == "REJECTED"
     assert "does not match bound IR" in (validation.reason or "")
+
+
+def test_verify_cli_with_python_import_reports_unknown_and_never_verified(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    import types
+
+    python_module = types.ModuleType("cli_external_fixture")
+    python_module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "cli_external_fixture", python_module)
+    source = """module cli_external
+import cli_external_fixture as ext
+
+fn identity(value: Int) -> Int:
+    return ext.identity(value)
+"""
+    manifest_path = tmp_path / "external.verity.json"
+    manifest_path.write_text(json.dumps({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "cli_external_fixture",
+        "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int",
+            "effect": "pure",
+            "requires": ["value >= 0"],
+            "ensures": ["result == value"],
+        }],
+    }), encoding="utf-8")
+    status = _run_cli(
+        tmp_path, monkeypatch, source,
+        "--interop-manifest", f"ext={manifest_path}",
+        "--diagnostics-format", "json",
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert status == 2
+    assert payload["status"] == "UNKNOWN"
+    assert "external Python implementations are outside the verified proof profile" in (
+        payload["functions"][0]["unsupported"][0]
+    )
