@@ -129,6 +129,12 @@ import-time code. This is an explicit external-code trust boundary. Runtime
 calls are dispatched only through manifest-declared functions and retain the
 manifest trust label. No external implementation becomes VERIFIED.
 
+External Python exceptions are normalized to `InteropError` without
+forwarding the original exception message across the boundary; dependency
+messages can contain secrets, filesystem paths, or query data. The current
+error reports the declared function and exception class only. Typed exception
+translation remains future M5 work and requires an explicit interface mapping.
+
 The verifier explicitly returns `UNKNOWN` for a module containing referenced
 external Python functions, even when the interface declares a `pure` effect.
 A declared effect is an interface assumption, not a machine-checked fact about
