@@ -73,7 +73,9 @@ class TypeSpec:
             raise InteropError(f"{name} expects {arities[name]} type argument(s)")
         if name == "Object" and len(args) > 1:
             raise InteropError("Object accepts at most one nominal type argument")
-        if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"}:
+        if name == "Callback" and args:
+            raise InteropError("Callback does not accept type arguments")
+        if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object", "Callback"}:
             raise InteropError(f"unsupported boundary type: {name}")
         if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None"} and args:
             raise InteropError(f"{name} does not accept type arguments")
@@ -95,6 +97,7 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         # Object values cross the boundary only through explicit opaque handles.
         # The wrapped Python object and its invariants remain unverified.
         "Object": lambda v: isinstance(v, PythonObjectHandle),
+        "Callback": lambda v: isinstance(v, PythonCallbackHandle),
     }
     if name == "Object" and spec.arguments:
         if not isinstance(value, PythonObjectHandle) or value.object_type != spec.arguments[0].name:
@@ -548,6 +551,63 @@ class InteropManifest:
         if len(names) != len(set(names)):
             raise InteropError("external function names must be unique")
         return cls("1.0", module, trust, parsed_deps, parsed_functions, MappingProxyType(parsed_objects))
+
+
+class PythonCallbackHandle:
+    """Typed callable crossing into Python with an explicit closeable lifetime."""
+
+    __slots__ = ("_function", "parameters", "returns", "trust", "_closed")
+
+    def __init__(self, function: object, parameters: tuple[TypeSpec, ...], returns: TypeSpec, trust: str):
+        if not callable(function):
+            raise InteropError("callback target must be callable")
+        self._function = function
+        self.parameters = parameters
+        self.returns = returns
+        self.trust = trust
+        self._closed = False
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def close(self) -> None:
+        self._closed = True
+
+    def __enter__(self) -> PythonCallbackHandle:
+        if self._closed:
+            raise InteropError("callback is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
+
+    def __call__(self, *args: object) -> object:
+        if self._closed:
+            raise InteropError("callback is closed")
+        if len(args) != len(self.parameters):
+            raise InteropError("callback received the wrong number of arguments")
+        for index, (value, spec) in enumerate(zip(args, self.parameters)):
+            _matches(value, spec, f"callback.arg{index}")
+        try:
+            result = self._function(*args)
+        except Exception as exc:
+            raise InteropError(f"Verity callback raised {type(exc).__name__}") from None
+        _matches(result, self.returns, "callback.return")
+        return result
+
+
+def create_python_callback(
+    function: object, parameter_types: tuple[str, ...], return_type: str,
+    *, trust: str = "trusted_interface",
+) -> PythonCallbackHandle:
+    """Create a typed callback; the caller must close it after Python stops retaining it."""
+    if trust not in {"trusted_interface", "unverified_dependency"}:
+        raise InteropError("invalid callback trust label")
+    return PythonCallbackHandle(
+        function, tuple(TypeSpec.parse(item) for item in parameter_types),
+        TypeSpec.parse(return_type), trust,
+    )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
