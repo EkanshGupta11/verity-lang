@@ -76,7 +76,9 @@ class TypeSpec:
             raise InteropError("Object accepts at most one nominal type argument")
         if name == "Callback" and args:
             raise InteropError("Callback does not accept type arguments")
-        if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object", "Callback"}:
+        if name == "Resource" and args:
+            raise InteropError("Resource does not accept type arguments")
+        if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object", "Callback", "Resource"}:
             raise InteropError(f"unsupported boundary type: {name}")
         if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None"} and args:
             raise InteropError(f"{name} does not accept type arguments")
@@ -99,6 +101,7 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         # The wrapped Python object and its invariants remain unverified.
         "Object": lambda v: isinstance(v, PythonObjectHandle),
         "Callback": lambda v: isinstance(v, PythonCallbackHandle),
+        "Resource": lambda v: isinstance(v, PythonResourceHandle) and v.state == "owned",
     }
     if name == "Object" and spec.arguments:
         if not isinstance(value, PythonObjectHandle) or value.object_type != spec.arguments[0].name:
@@ -139,6 +142,7 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
 class ParameterContract:
     name: str
     type: TypeSpec
+    ownership: str = "borrow"
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,13 +172,17 @@ class ExternalFunctionContract:
         parsed: list[ParameterContract] = []
         seen: set[str] = set()
         for item in params:
-            if not isinstance(item, Mapping) or set(item) != {"name", "type"}:
-                raise InteropError("each parameter requires exactly name and type")
+            if not isinstance(item, Mapping) or set(item) - {"name", "type", "ownership"} or not {"name", "type"} <= set(item):
+                raise InteropError("each parameter requires name and type, with optional ownership")
             param_name = item["name"]
             if not isinstance(param_name, str) or not param_name.isidentifier() or param_name in seen:
                 raise InteropError("parameter names must be unique Python identifiers")
             seen.add(param_name)
-            parsed.append(ParameterContract(param_name, TypeSpec.parse(item["type"])))
+            param_type = TypeSpec.parse(item["type"])
+            ownership = item.get("ownership", "borrow")
+            if ownership not in {"borrow", "consume"} or (ownership == "consume" and param_type.name != "Resource"):
+                raise InteropError("ownership must be borrow, or consume for Resource parameters")
+            parsed.append(ParameterContract(param_name, param_type, ownership))
         if "returns" not in data:
             raise InteropError("function contract requires a return type")
         effect = data.get("effect", "unknown")
@@ -554,6 +562,60 @@ class InteropManifest:
         return cls("1.0", module, trust, parsed_deps, parsed_functions, MappingProxyType(parsed_objects))
 
 
+class PythonResourceHandle:
+    """Runtime-owned resource with explicit close and single-consumer transfer."""
+
+    __slots__ = ("_closer", "_state", "_value")
+
+    def __init__(self, value: object, closer: object):
+        if not callable(closer):
+            raise InteropError("resource closer must be callable")
+        self._value = value
+        self._closer = closer
+        self._state = "owned"
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    def _borrow(self) -> object:
+        if self._state != "owned":
+            raise InteropError(f"resource is {self._state}")
+        return self._value
+
+    def _move(self) -> None:
+        if self._state != "owned":
+            raise InteropError(f"resource is {self._state}")
+        self._state = "moved"
+
+    def close(self) -> None:
+        if self._state == "closed":
+            return
+        if self._state != "owned":
+            raise InteropError(f"cannot close resource after ownership was {self._state}")
+        try:
+            self._closer(self._value)
+        finally:
+            self._state = "closed"
+
+    def __enter__(self) -> PythonResourceHandle:
+        self._borrow()
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
+
+
+def create_python_resource(value: object, close: object | None = None) -> PythonResourceHandle:
+    """Wrap a resource; consume parameters transfer ownership to the external callee."""
+    closer = close if close is not None else getattr(value, "close", None)
+    if not callable(closer):
+        raise InteropError("resource requires an explicit callable close operation")
+    if close is not None:
+        return PythonResourceHandle(value, close)
+    return PythonResourceHandle(value, lambda resource: closer())
+
+
 class PythonCallbackHandle:
     """Typed callable crossing into Python with an explicit closeable lifetime."""
 
@@ -639,6 +701,9 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
     if spec.name == "Object":
         assert isinstance(value, PythonObjectHandle)
         return value._value
+    if spec.name == "Resource":
+        assert isinstance(value, PythonResourceHandle)
+        return value._borrow()
     if spec.name == "Optional":
         return None if value is None else _unwrap(value, spec.arguments[0])
     if spec.name == "List":
@@ -703,6 +768,20 @@ class ExternalPythonFunction:
         object.__setattr__(self, "trust", trust)
         object.__setattr__(self, "_object_types", object_types or {})
 
+    def _transfer_consumed_resources(self, bound: Mapping[str, object]) -> None:
+        resources = [
+            bound[parameter.name]
+            for parameter in self.contract.parameters
+            if parameter.type.name == "Resource"
+        ]
+        if len({id(item) for item in resources}) != len(resources):
+            raise InteropError("the same resource cannot be passed to multiple parameters")
+        for parameter in self.contract.parameters:
+            if parameter.ownership == "consume":
+                resource = bound[parameter.name]
+                assert isinstance(resource, PythonResourceHandle)
+                resource._move()
+
     def __call__(self, *args: object, **kwargs: object) -> object:
         if self.contract.async_call:
             raise InteropError(f"{self.contract.name} is asynchronous; use call_async")
@@ -730,6 +809,7 @@ class ExternalPythonFunction:
             key: _unwrap(value, parameters_by_name[key].type)
             for key, value in kwargs.items()
         }
+        self._transfer_consumed_resources(bound)
         try:
             result = self._function(*converted_args, **converted_kwargs)
         except Exception as exc:  # noqa: BLE001 - normalize arbitrary foreign exceptions
@@ -770,6 +850,7 @@ class ExternalPythonFunction:
         by_name = {parameter.name: parameter for parameter in self.contract.parameters}
         converted_args = tuple(_unwrap(value, parameter.type) for value, parameter in zip(args, self.contract.parameters))
         converted_kwargs = {key: _unwrap(value, by_name[key].type) for key, value in kwargs.items()}
+        self._transfer_consumed_resources(bound)
         try:
             pending = self._function(*converted_args, **converted_kwargs)
         except Exception as exc:  # noqa: BLE001 - normalize external exceptions
