@@ -13,7 +13,7 @@ import inspect
 import operator
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
@@ -529,7 +529,7 @@ class PythonObjectHandle:
     _value: object
     trust: str
     object_type: str = "Object"
-    _methods: Mapping[str, object] = MappingProxyType({})
+    _methods: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
     def call_method(self, name: str, *args: object, **kwargs: object) -> object:
         """Invoke only a method explicitly declared for this opaque object type."""
@@ -598,6 +598,7 @@ class ExternalPythonFunction:
     _function: object
     contract: ExternalFunctionContract
     trust: str
+    _object_types: Mapping[str, tuple[ExternalFunctionContract, ...]]
 
     def __init__(
         self, function: object, contract: ExternalFunctionContract, trust: str,
