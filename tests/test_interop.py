@@ -865,5 +865,8 @@ def test_nominal_object_type_is_preserved_for_optional_return(monkeypatch):
     from verity.interop import PythonObjectHandle
 
     counter = PythonObjectHandle(object(), "trusted_interface", "Counter")
-    assert loaded.call("identity", counter) is counter
+    returned = loaded.call("identity", counter)
+    assert returned is not counter
+    assert returned._value is counter._value
+    assert returned.object_type == "Counter"
     assert loaded.call("identity", None) is None
