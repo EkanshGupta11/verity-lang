@@ -369,6 +369,7 @@ fn calculate() -> Int:
     assert generated.manifest["verification_status"] == "UNVERIFIED"
     assert generated.manifest["external_contracts"] == [{
         "function_id": external_headers[0].function_id.value,
+        "contract_id": external_headers[0].external_contract_id,
         "alias": "ext",
         "module": "typed_ir_python_fixture",
         "function": "add",
@@ -376,6 +377,9 @@ fn calculate() -> Int:
         "parameter_types": ["Int", "Int"],
         "result_type": "Int",
         "effects": [],
+        "requires": [],
+        "ensures": [],
+        "assumption_provenance": "external_interface_assumption_not_proof",
         "verification_status": "UNVERIFIED",
     }]
     namespace = environment.execution_globals()
@@ -458,3 +462,111 @@ fn calculate(value: Int) -> Int:
         item.external_alias is not None
         for item in lowered.declarations.functions
     )
+
+
+def test_external_contract_predicates_survive_ir_and_bind_generated_runtime(
+    tmp_path, monkeypatch
+) -> None:
+    from verity.interop_source import PythonImportEnvironment
+    from verity.ir_v03_body import deserialize_body_module_v03, serialize_body_module_v03
+    from verity.verification.smt import verify_body_module_v03
+
+    python_module = types.ModuleType("typed_ir_contract_fixture")
+    python_module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, "typed_ir_contract_fixture", python_module)
+    manifest_path = tmp_path / "contract.verity.json"
+    manifest = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "typed_ir_contract_fixture",
+        "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "add",
+            "parameters": [
+                {"name": "left", "type": "Int"},
+                {"name": "right", "type": "Int"},
+            ],
+            "returns": "Int",
+            "effect": "pure",
+            "requires": ["left >= 0", "right >= 0"],
+            "ensures": ["result == left + right"],
+        }],
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    root = parse_ast(
+        """module contract_consumer
+import typed_ir_contract_fixture as ext
+
+fn calculate(left: Int, right: Int) -> Int:
+    return ext.add(left, right)
+"""
+    )
+    environment = PythonImportEnvironment.resolve(
+        root, {"ext": manifest_path}, check_dependencies=False
+    )
+    typed_ir = environment.lower(root)
+    header = next(
+        item for item in typed_ir.declarations.functions
+        if item.external_alias == "ext"
+    )
+    assert header.external_contract_id
+    assert header.external_requires == ("left >= 0", "right >= 0")
+    assert header.external_ensures == ("result == left + right",)
+    assert deserialize_body_module_v03(serialize_body_module_v03(typed_ir)) == typed_ir
+
+    generated = environment.generate(root)
+    contract_metadata = generated.manifest["external_contracts"][0]
+    assert contract_metadata["contract_id"] == header.external_contract_id
+    assert contract_metadata["requires"] == ["left >= 0", "right >= 0"]
+    assert contract_metadata["ensures"] == ["result == left + right"]
+    assert contract_metadata["assumption_provenance"] == (
+        "external_interface_assumption_not_proof"
+    )
+    namespace = environment.execution_globals()
+    exec(compile(generated.code, "<verity-contract>", "exec"), namespace)  # noqa: S102
+    assert namespace["calculate"](3, 4) == 7
+    with pytest.raises(Exception, match="precondition failed"):
+        namespace["calculate"](-1, 4)
+
+    altered = json.loads(json.dumps(manifest))
+    altered["functions"][0]["ensures"] = ["result == left - right"]
+    altered_path = tmp_path / "altered.verity.json"
+    altered_path.write_text(json.dumps(altered), encoding="utf-8")
+    altered_environment = PythonImportEnvironment.resolve(
+        root, {"ext": altered_path}, check_dependencies=False
+    )
+    with pytest.raises(RuntimeError, match="postcondition contract mismatch"):
+        exec(  # noqa: S102
+            compile(generated.code, "<verity-altered-contract>", "exec"),
+            altered_environment.execution_globals(),
+        )
+
+    report = verify_body_module_v03(typed_ir)
+    assert report.status == "UNKNOWN"
+    assert all(
+        "external Python implementations are outside the verified proof profile"
+        in reason
+        for item in report.functions
+        for reason in item.unsupported
+    )
+
+
+def test_external_manifest_rejects_contract_names_outside_signature():
+    from verity.interop import InteropError, InteropManifest
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "contract_names",
+        "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int",
+            "requires": ["missing > 0"],
+        }],
+    }
+    with pytest.raises(InteropError, match="unknown name"):
+        InteropManifest.from_data(data)
