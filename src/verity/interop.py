@@ -152,6 +152,18 @@ class ExternalFunctionContract:
             raise InteropError("effect must be pure, io, state, or unknown")
         requires = _parse_predicates(data.get("requires", []), "requires")
         ensures = _parse_predicates(data.get("ensures", []), "ensures")
+        parameter_names = {item.name for item in parsed}
+        for phase, predicates, allowed in (
+            ("requires", requires, parameter_names),
+            ("ensures", ensures, parameter_names | {"result"}),
+        ):
+            for expression in predicates:
+                names = _predicate_names(ast.parse(expression, mode="eval").body)
+                unknown = names - allowed
+                if unknown:
+                    raise InteropError(
+                        f"{phase} expression references unknown name(s): {', '.join(sorted(unknown))}"
+                    )
         return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect, requires, ensures)
 
  
@@ -173,6 +185,16 @@ def _parse_predicates(value: object, field: str) -> tuple[str, ...]:
         _validate_predicate_node(node)
         result.append(expression)
     return tuple(result)
+
+
+def _predicate_names(node: ast.expr) -> set[str]:
+    if isinstance(node, ast.Name):
+        return {node.id}
+    names: set[str] = set()
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.expr):
+            names.update(_predicate_names(child))
+    return names
 
 
 def _validate_predicate_node(node: ast.expr) -> None:
