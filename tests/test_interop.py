@@ -560,9 +560,14 @@ def test_opaque_object_exposes_only_manifest_declared_methods(monkeypatch):
         "functions": [{
             "name": "create_counter",
             "parameters": [],
-            "returns": "Object",
+            "returns": "Object[Counter]",
             "object_type": "Counter",
             "effect": "state",
+        }, {
+            "name": "read_counter",
+            "parameters": [{"name": "counter", "type": "Object[Counter]"}],
+            "returns": "Int",
+            "effect": "pure",
         }],
         "objects": [{
             "name": "Counter",
@@ -576,10 +581,13 @@ def test_opaque_object_exposes_only_manifest_declared_methods(monkeypatch):
     }
     module = types.ModuleType("interop_object_methods")
     module.create_counter = Counter
+    module.read_counter = lambda counter: counter.value
     monkeypatch.setitem(sys.modules, "interop_object_methods", module)
     loaded = load_python_module(InteropManifest.from_data(data))
     handle = loaded.call("create_counter")
+    assert loaded.call("read_counter", handle) == 0
     assert handle.call_method("increment", 3) == 3
+    assert loaded.call("read_counter", handle) == 3
     assert handle.call_method("increment", amount=4) == 7
     with pytest.raises(InteropError, match="not declared"):
         handle.call_method("reset")
