@@ -204,6 +204,29 @@ def test_external_exception_is_reported_as_interop_failure(monkeypatch):
         loaded.call("explode")
 
 
+def test_external_exception_message_does_not_cross_interop_boundary(monkeypatch):
+    module = types.ModuleType("interop_exception_redaction")
+
+    def explode():
+        raise RuntimeError("password=hunter2; /srv/private/config.toml")
+
+    module.explode = explode
+    monkeypatch.setitem(sys.modules, "interop_exception_redaction", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_exception_redaction", "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{"name": "explode", "parameters": [], "returns": "None"}],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError) as captured:
+        loaded.call("explode")
+
+    assert str(captured.value) == "external function 'explode' raised RuntimeError"
+    assert "hunter2" not in str(captured.value)
+    assert "/srv/private" not in str(captured.value)
+
+
 
 def test_loaded_python_module_and_contract_bindings_are_immutable(monkeypatch):
     module = types.ModuleType("interop_immutable")
