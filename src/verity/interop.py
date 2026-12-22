@@ -357,6 +357,105 @@ class PythonDependency:
 
 
 @dataclass(frozen=True, slots=True)
+class PythonDependencyLock:
+    """Deterministic exact-version lock for one manifest's declared distributions."""
+
+    module: str
+    dependencies: tuple[PythonDependency, ...]
+
+    @classmethod
+    def from_data(cls, data: object) -> "PythonDependencyLock":
+        if not isinstance(data, Mapping) or set(data) != {
+            "schema", "schema_version", "module", "dependencies"
+        }:
+            raise InteropError("dependency lock has an invalid shape")
+        if data.get("schema") != "verity-python-lock" or data.get("schema_version") != "1.0":
+            raise InteropError("unsupported Python dependency lock schema")
+        module = data.get("module")
+        raw_dependencies = data.get("dependencies")
+        if (not isinstance(module, str)
+                or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", module)
+                or not isinstance(raw_dependencies, list)):
+            raise InteropError("dependency lock module or dependencies are invalid")
+        dependencies = tuple(PythonDependency.from_data(item) for item in raw_dependencies)
+        if any(not item.version.startswith("==") for item in dependencies):
+            raise InteropError("dependency lock entries must pin exact versions with ==")
+        if any(item.module != module for item in dependencies):
+            raise InteropError("dependency lock entries must match the locked module")
+        keys = [(item.distribution.casefold(), item.module) for item in dependencies]
+        if len(keys) != len(set(keys)):
+            raise InteropError("dependency lock contains duplicate distributions")
+        if tuple(sorted(dependencies, key=lambda item: (item.distribution.casefold(), item.module))) != dependencies:
+            raise InteropError("dependency lock entries must be sorted deterministically")
+        return cls(module, dependencies)
+
+    def to_data(self) -> dict[str, object]:
+        return {
+            "schema": "verity-python-lock",
+            "schema_version": "1.0",
+            "module": self.module,
+            "dependencies": [
+                {"distribution": item.distribution, "version": item.version, "module": item.module}
+                for item in self.dependencies
+            ],
+        }
+
+
+def create_dependency_lock(manifest: "InteropManifest") -> PythonDependencyLock:
+    """Pin each declared distribution to its installed version; never resolves or installs packages."""
+    pinned: list[PythonDependency] = []
+    for dependency in manifest.dependencies:
+        try:
+            installed = importlib.metadata.version(dependency.distribution)
+        except importlib.metadata.PackageNotFoundError as exc:
+            raise InteropError(
+                f"dependency {dependency.distribution!r} is not installed"
+            ) from exc
+        if installed not in SpecifierSet(dependency.version):
+            raise InteropError(
+                f"dependency {dependency.distribution} {installed} does not satisfy {dependency.version}"
+            )
+        pinned.append(PythonDependency(dependency.distribution, f"=={installed}", dependency.module))
+    pinned.sort(key=lambda item: (item.distribution.casefold(), item.module))
+    return PythonDependencyLock(manifest.module, tuple(pinned))
+
+
+def _check_dependency_lock(
+    manifest: "InteropManifest", lock: PythonDependencyLock
+) -> None:
+    if lock.module != manifest.module:
+        raise InteropError("dependency lock module does not match the interop manifest")
+    expected = {
+        (item.distribution.casefold(), item.module): item.version
+        for item in manifest.dependencies
+    }
+    actual = {
+        (item.distribution.casefold(), item.module): item.version
+        for item in lock.dependencies
+    }
+    if set(expected) != set(actual):
+        raise InteropError("dependency lock entries do not match the interop manifest")
+    for dependency in manifest.dependencies:
+        key = (dependency.distribution.casefold(), dependency.module)
+        locked_version = actual[key]
+        exact_version = locked_version[2:]
+        if not locked_version.startswith("==") or exact_version not in SpecifierSet(dependency.version):
+            raise InteropError(
+                f"locked version for {dependency.distribution} violates manifest constraint"
+            )
+        try:
+            installed = importlib.metadata.version(dependency.distribution)
+        except importlib.metadata.PackageNotFoundError as exc:
+            raise InteropError(
+                f"dependency {dependency.distribution!r} is not installed"
+            ) from exc
+        if installed != exact_version:
+            raise InteropError(
+                f"dependency {dependency.distribution} {installed} does not match locked version {exact_version}"
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class InteropManifest:
     schema_version: str
     module: str
@@ -536,7 +635,7 @@ class PythonModule:
         return function(*args, **kwargs)
 
 
-def load_python_module(manifest: InteropManifest, *, check_dependencies: bool = True) -> PythonModule:
+def load_python_module(\n    manifest: InteropManifest,\n    *,\n    check_dependencies: bool = True,\n    dependency_lock: PythonDependencyLock | None = None,\n) -> PythonModule:
     """Import the declared module. Import execution itself is an external trust boundary."""
     if check_dependencies:
         for dependency in manifest.dependencies:
