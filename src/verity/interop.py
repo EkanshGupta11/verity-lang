@@ -711,11 +711,18 @@ class ExternalPythonFunction:
         converted_kwargs = {key: _unwrap(value, by_name[key].type) for key, value in kwargs.items()}
         try:
             pending = self._function(*converted_args, **converted_kwargs)
-            if not inspect.isawaitable(pending):
-                raise InteropError(f"{self.contract.name} did not return an awaitable")
+        except Exception as exc:
+            for exception_name, error_code in self.contract.exceptions:
+                exception_type = getattr(builtins, exception_name, None)
+                if isinstance(exception_type, type) and issubclass(exception_type, Exception) and isinstance(exc, exception_type):
+                    raise ExternalCallError(self.contract.name, error_code) from None
+            raise InteropError(
+                f"external function {self.contract.name!r} raised {type(exc).__name__}"
+            ) from None
+        if not inspect.isawaitable(pending):
+            raise InteropError(f"{self.contract.name} did not return an awaitable")
+        try:
             result = await pending
-        except InteropError:
-            raise
         except Exception as exc:
             for exception_name, error_code in self.contract.exceptions:
                 exception_type = getattr(builtins, exception_name, None)
