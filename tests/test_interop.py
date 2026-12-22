@@ -694,3 +694,44 @@ def test_async_python_exception_mapping_is_redacted(monkeypatch):
         asyncio.run(loaded.call_async("fetch"))
     assert error.value.code == "NOT_FOUND"
     assert "sensitive payload" not in str(error.value)
+
+
+
+def test_typed_callbacks_are_checked_and_closeable(monkeypatch):
+    from verity.interop import create_python_callback
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_callback_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "apply",
+            "parameters": [
+                {"name": "callback", "type": "Callback"},
+                {"name": "value", "type": "Int"},
+            ],
+            "returns": "Int",
+            "effect": "unknown",
+        }],
+    }
+    module = types.ModuleType("interop_callback_fixture")
+    module.apply = lambda callback, value: callback(value)
+    monkeypatch.setitem(sys.modules, "interop_callback_fixture", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    callback = create_python_callback(lambda value: value * 2, ("Int",), "Int")
+    assert loaded.call("apply", callback, 21) == 42
+    callback.close()
+    with pytest.raises(InteropError, match="callback is closed"):
+        loaded.call("apply", callback, 21)
+
+
+def test_typed_callback_rejects_bad_arguments_and_results():
+    from verity.interop import create_python_callback
+
+    callback = create_python_callback(lambda value: "not an int", ("Int",), "Int")
+    with pytest.raises(InteropError, match="return expected Int"):
+        callback(1)
+    with pytest.raises(InteropError, match="expected Int"):
+        callback(True)
