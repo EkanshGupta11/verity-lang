@@ -68,9 +68,11 @@ class TypeSpec:
                 if depth != 0:
                     raise InteropError("unbalanced generic type brackets")
                 args.append(cls.parse(body[start:].strip()))
-        arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1, "Object": 1}
+        arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1}
         if name in arities and len(args) != arities[name]:
             raise InteropError(f"{name} expects {arities[name]} type argument(s)")
+        if name == "Object" and len(args) > 1:
+            raise InteropError("Object accepts at most one nominal type argument")
         if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"}:
             raise InteropError(f"unsupported boundary type: {name}")
         if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None"} and args:
