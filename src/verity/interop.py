@@ -724,11 +724,17 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
 
 def _wrap(value: object, spec: TypeSpec, trust: str, object_types: Mapping[str, tuple[ExternalFunctionContract, ...]] | None = None, object_type: str | None = None) -> object:
     if spec.name == "Object":
+        selected_type = object_type or (
+            spec.arguments[0].name if spec.arguments else "Object"
+        )
         if isinstance(value, PythonObjectHandle):
+            if selected_type != "Object" and value.object_type != selected_type:
+                raise InteropError(
+                    f"expected Object[{selected_type}], got Object[{value.object_type}]"
+                )
             return value
         if value is None:
             raise InteropError("Python Object return cannot be None; declare Optional[Object]")
-        selected_type = object_type or "Object"
         methods: dict[str, object] = {}
         for method_contract in (object_types or {}).get(selected_type, ()):
             method_value = getattr(value, method_contract.name, None)
