@@ -644,7 +644,7 @@ def test_async_python_calls_enforce_contracts_and_require_async_dispatch(monkeyp
             "returns": "Int",
             "effect": "io",
             "async": True,
-            "requires": ["len(key) > 0"],
+            "requires": ["key != \"\""],
             "ensures": ["result >= 0"],
         }],
     }
