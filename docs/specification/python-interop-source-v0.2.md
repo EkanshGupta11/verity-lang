@@ -129,3 +129,45 @@ The verifier explicitly returns `UNKNOWN` for a module containing referenced
 external Python functions, even when the interface declares a `pure` effect.
 A declared effect is an interface assumption, not a machine-checked fact about
 the implementation. Generated Python also remains `UNVERIFIED`.
+
+
+## External preconditions and postconditions (M5.4 runtime slice)
+
+Function manifest entries may include optional `requires` and `ensures`
+arrays. Each entry is a bounded expression over declared parameter names;
+postconditions may additionally refer to `result`. Preconditions are checked
+after argument type validation and before calling Python. Postconditions are
+checked after the returned value has passed the declared return-type boundary.
+
+The expression evaluator is deliberately not Python `eval`. It accepts only
+integer, boolean, and string literals; declared names; a restricted set of
+arithmetic operators; comparisons; boolean conjunction/disjunction; and
+unary `not`/sign operators. Calls, attribute access, indexing, comprehensions,
+and arbitrary Python expressions are rejected. Each predicate is limited to
+512 characters. An unknown name, non-Boolean predicate, unsupported operation,
+or false predicate fails the call with `InteropError`.
+
+Example:
+
+```json
+{
+  "name": "divide",
+  "parameters": [
+    {"name": "numerator", "type": "Int"},
+    {"name": "denominator", "type": "Int"}
+  ],
+  "returns": "Int",
+  "effect": "pure",
+  "requires": ["denominator != 0"],
+  "ensures": ["result * denominator == numerator"]
+}
+```
+
+**Trust and proof boundary:** runtime predicate checks constrain observed calls;
+they do not prove the external implementation, establish total correctness,
+prove purity, or justify a Verity `VERIFIED` result. In particular, an
+`ensures` clause is a runtime-checked interface promise, not a theorem about
+all executions. The verifier continues to treat referenced Python
+implementations conservatively as external/unverified. Static proof obligations,
+contract identity in typed IR, and explicit assumption provenance remain
+necessary before external contracts can participate in modular proofs.
