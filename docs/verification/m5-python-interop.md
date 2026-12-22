@@ -53,7 +53,29 @@ effects; use only dependencies obtained from sources you trust. A declared
 
 This is the M5 runtime/manifest foundation, not complete language-level
 interop. The current parser and typed IR do not yet represent import
-declarations or foreign calls. There is no Python object method dispatch,
-async bridge, callback bridge, exception/effect translation, package resolver,
-lockfile generator, sandbox, or proof of external behavior. These are later
-M5 increments. No arbitrary Python module is considered verified.
+declarations or foreign calls. There is no source-level Python object method syntax, async bridge, callback
+bridge, package resolver/installer, sandbox, or proof of external behavior.
+Runtime opaque handles preserve Python object identity and can be passed back to
+explicitly contracted module-level adapter functions; they do not expose
+attributes or methods directly. Manifest-declared built-in exception mappings
+can normalize selected failures to stable error codes, and the runtime API can
+create/enforce exact direct-dependency lockfiles. The lock format does not yet
+capture transitive dependencies, artifact hashes, or platform markers. These
+are bounded interoperability capabilities, not a claim that arbitrary Python
+modules are verified.
+
+
+## Current M5 capability boundary
+
+- **Implemented:** manifest-bound imports and scalar source FFI; checked runtime
+  boundaries for nested values and opaque object handles; runtime preconditions
+  and postconditions; stable exception-code mappings for built-in exception
+  classes; exact direct-dependency lockfile API; explicit UNVERIFIED provenance.
+- **Not implemented:** source-level object methods/attribute access, callback
+  registration and lifetime rules, async/cancellation semantics, resource
+  transfer/close protocols, package installation/resolution, transitive
+  lockfiles and artifact hashes, and a fully integrated source-level typed
+  error/Result model.
+- **Verification rule:** any referenced external Python implementation keeps
+  the containing verification result at UNKNOWN. Runtime contracts and
+  dependency locks do not prove implementation behavior, purity, or safety.
