@@ -97,9 +97,13 @@ and `execute(root)` runs it with the resolved runtime bindings. The direct
 
 Each referenced manifest function becomes an external function header in
 typed IR v0.3 with a deterministic module-local `FunctionId`, alias, Python
-module and symbol, signature, effect set, and trust label. A normal identity-
-based `IRV03Call` targets that header. The header is serialized with the IR;
-the external implementation is never represented as a Verity function body.
+module and symbol, signature, effect set, trust label, and (for M5.4
+contracts) a SHA-256 contract fingerprint. The fingerprint binds the module,
+alias, symbol, trust label, signature, effects, and exact ordered
+precondition/postcondition expressions. A normal identity-based
+`IRV03Call` targets that header. The header and contract predicates are
+serialized with the IR; the external implementation is never represented as
+a Verity function body.
 
 The Python backend requires the caller to inject a
 `__verity_externals` dictionary of `PythonModule` objects. At module
@@ -171,3 +175,42 @@ all executions. The verifier continues to treat referenced Python
 implementations conservatively as external/unverified. Static proof obligations,
 contract identity in typed IR, and explicit assumption provenance remain
 necessary before external contracts can participate in modular proofs.
+
+
+## M5.4 contract identity and proof-report semantics
+
+The manifest-level `requires` and `ensures` predicates are preserved in the
+external function header as `external_requires` and `external_ensures`.
+Each referenced external declaration carries `external_contract_id`, a
+SHA-256 fingerprint over its canonical interface metadata. The IR validator
+recomputes the fingerprint and rejects altered predicates or metadata.
+Deserialization rejects malformed contract fields. Older IR v0.3 headers
+without M5.4 metadata remain readable; newly lowered external declarations
+always carry the complete fingerprint and predicate tuples.
+
+Generated Python checks that the injected `PythonModule` matches the complete
+interface: module identity, trust, parameter and return types, effects, and
+exact precondition/postcondition tuples. The generated artifact manifest
+records the fingerprint, predicates, and
+`external_interface_assumption_not_proof` provenance. A runtime manifest
+whose predicates differ from the compiled IR is rejected before user code
+runs.
+
+`verity verify` accepts the same `--interop-manifest ALIAS=PATH` bindings
+as `analyze`, `ir`, and `compile`. When a referenced external declaration
+is present, verification returns `UNKNOWN` and includes an
+`external_assumptions` record with the contract identity, trust, effects,
+preconditions, postconditions, and explicit states:
+
+- `caller_preconditions: NOT_DISCHARGED`
+- `callee_guarantees: ASSUMED_NOT_PROVED`
+- `implementation_status: UNVERIFIED`
+
+This is intentionally conservative. The current verifier does not use
+external postconditions as axioms, does not discharge caller obligations, and
+does not claim to prove Python implementations. The record is an auditable
+assumption ledger, not proof evidence. Modular external-contract reasoning
+must remain disabled until the verifier has a sound rule for caller obligations,
+assumption provenance, and proof composition. This preserves the M3 rule that
+an unsupported or untrusted proof dependency yields `UNKNOWN`, never
+`VERIFIED`.
