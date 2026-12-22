@@ -541,13 +541,6 @@ class InteropManifest:
         names = [item.name for item in parsed_functions]
         if len(names) != len(set(names)):
             raise InteropError("external function names must be unique")
-        if any(
-            module != dependency.module and not module.startswith(dependency.module + ".")
-            for dependency in parsed_deps
-        ):
-            raise InteropError(
-                "each dependency import module must be the declared module or one of its parents"
-            )
         return cls("1.0", module, trust, parsed_deps, parsed_functions, MappingProxyType(parsed_objects))
 
 
