@@ -5,10 +5,10 @@ verify the implementation of an imported Python function or its dependencies.
 """
 from __future__ import annotations
 
+import ast
 import importlib
 import importlib.metadata
 import inspect
-import ast
 import operator
 import re
 from collections.abc import Mapping
