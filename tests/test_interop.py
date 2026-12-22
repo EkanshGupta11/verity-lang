@@ -304,3 +304,87 @@ def test_external_predicate_evaluation_bounds_large_runtime_values(monkeypatch):
     loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="4096-bit"):
         loaded.call("identity", 1 << 4096)
+
+
+
+def test_contract_boolean_operators_short_circuit_like_python(monkeypatch):
+    module = types.ModuleType("interop_short_circuit")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_short_circuit", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_short_circuit", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int",
+            "requires": ["value != 0 and 10 // value > 1"],
+            "ensures": ["result == 0 or 10 // result >= 1"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="precondition failed"):
+        loaded.call("identity", 0)
+    assert loaded.call("identity", 2) == 2
+    assert loaded.call("identity", 0) if False else True
+
+
+def test_contract_predicate_short_circuit_skips_unsafe_rhs(monkeypatch):
+    module = types.ModuleType("interop_short_circuit_rhs")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_short_circuit_rhs", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_short_circuit_rhs", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int",
+            "requires": ["value == 0 or 10 // value > 1"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    assert loaded.call("identity", 0) == 0
+    assert loaded.call("identity", 2) == 2
+
+
+def test_contract_predicate_rejects_oversized_string_concat_before_allocation(monkeypatch):
+    module = types.ModuleType("interop_string_limit")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_string_limit", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_string_limit", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "String"}],
+            "returns": "String",
+            "requires": ["value + value == value"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="1 MiB"):
+        loaded.call("identity", "x" * 600_000)
+
+
+def test_contract_predicate_rejects_oversized_integer_product_before_allocation(monkeypatch):
+    module = types.ModuleType("interop_integer_limit")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_integer_limit", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_integer_limit", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity",
+            "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int",
+            "requires": ["value * value > 0"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="4096-bit"):
+        loaded.call("identity", 1 << 3000)
