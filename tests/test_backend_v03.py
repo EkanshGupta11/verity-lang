@@ -422,6 +422,12 @@ fn calculate() -> Int:
         for item in report.functions
         for reason in item.unsupported
     )
+    assert len(report.external_assumptions) == 1
+    assumption = report.to_data()["external_assumptions"][0]
+    assert assumption["contract_id"] == external_headers[0].external_contract_id
+    assert assumption["caller_preconditions"] == "NOT_DISCHARGED"
+    assert assumption["callee_guarantees"] == "ASSUMED_NOT_PROVED"
+    assert assumption["implementation_status"] == "UNVERIFIED"
 
 
 def test_unused_manifest_functions_do_not_expand_typed_ir_boundary(
