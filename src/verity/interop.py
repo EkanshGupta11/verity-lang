@@ -133,12 +133,13 @@ class ExternalFunctionContract:
     requires: tuple[str, ...] = ()
     ensures: tuple[str, ...] = ()
     exceptions: tuple[tuple[str, str], ...] = ()
+    object_type: str | None = None
 
     @classmethod
     def from_data(cls, data: object) -> ExternalFunctionContract:
         if not isinstance(data, Mapping):
             raise InteropError("function contract must be an object")
-        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures", "exceptions"}:
+        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures", "exceptions", "object_type"}:
             raise InteropError("function contract contains unknown fields")
         name = data.get("name")
         params = data.get("parameters")
@@ -194,7 +195,13 @@ class ExternalFunctionContract:
                     raise InteropError(
                         f"{phase} expression references unknown name(s): {', '.join(sorted(unknown))}"
                     )
-        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect, requires, ensures, tuple(exceptions))
+        returns = TypeSpec.parse(data["returns"])
+        object_type = data.get("object_type")
+        if object_type is not None and (
+            not isinstance(object_type, str) or not object_type.isidentifier() or returns.name != "Object"
+        ):
+            raise InteropError("object_type requires an Object return and a valid type name")
+        return cls(name, tuple(parsed), returns, effect, requires, ensures, tuple(exceptions), object_type)
 
  
 _BINARY_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -462,12 +469,13 @@ class InteropManifest:
     trust: str
     dependencies: tuple[PythonDependency, ...]
     functions: tuple[ExternalFunctionContract, ...]
+    objects: Mapping[str, tuple[ExternalFunctionContract, ...]]
 
     @classmethod
     def from_data(cls, data: object) -> InteropManifest:
         if not isinstance(data, Mapping):
             raise InteropError("interop manifest must be an object")
-        allowed = {"schema", "schema_version", "module", "trust", "dependencies", "functions"}
+        allowed = {"schema", "schema_version", "module", "trust", "dependencies", "functions", "objects"}
         if set(data) - allowed:
             raise InteropError("interop manifest contains unknown fields")
         if data.get("schema") != "verity-python-interop":
@@ -482,16 +490,33 @@ class InteropManifest:
             raise InteropError("trust must be trusted_interface or unverified_dependency")
         dependencies = data.get("dependencies", [])
         functions = data.get("functions")
-        if not isinstance(dependencies, list) or not isinstance(functions, list):
-            raise InteropError("dependencies and functions must be lists")
+        objects = data.get("objects", [])
+        if not isinstance(dependencies, list) or not isinstance(functions, list) or not isinstance(objects, list):
+            raise InteropError("dependencies, functions, and objects must be lists")
         parsed_deps = tuple(PythonDependency.from_data(item) for item in dependencies)
         parsed_functions = tuple(ExternalFunctionContract.from_data(item) for item in functions)
+        parsed_objects: dict[str, tuple[ExternalFunctionContract, ...]] = {}
+        for raw_object in objects:
+            if not isinstance(raw_object, Mapping) or set(raw_object) != {"name", "methods"}:
+                raise InteropError("each object contract requires exactly name and methods")
+            object_name, raw_methods = raw_object["name"], raw_object["methods"]
+            if not isinstance(object_name, str) or not object_name.isidentifier() or object_name in parsed_objects:
+                raise InteropError("object contract names must be unique identifiers")
+            if not isinstance(raw_methods, list):
+                raise InteropError("object methods must be a list")
+            methods = tuple(ExternalFunctionContract.from_data(item) for item in raw_methods)
+            if len({method.name for method in methods}) != len(methods):
+                raise InteropError(f"duplicate method in Object[{object_name}]")
+            parsed_objects[object_name] = methods
+        for function in parsed_functions:
+            if function.object_type is not None and function.object_type not in parsed_objects:
+                raise InteropError(f"function {function.name} references undeclared object type {function.object_type}")
         names = [item.name for item in parsed_functions]
         if len(names) != len(set(names)):
             raise InteropError("external function names must be unique")
         if any(item.module != module for item in parsed_deps):
             raise InteropError("each dependency module must match the declared module")
-        return cls("1.0", module, trust, parsed_deps, parsed_functions)
+        return cls("1.0", module, trust, parsed_deps, parsed_functions, MappingProxyType(parsed_objects))
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -503,9 +528,19 @@ class PythonObjectHandle:
     """
     _value: object
     trust: str
+    object_type: str = "Object"
+    _methods: Mapping[str, object] = MappingProxyType({})
+
+    def call_method(self, name: str, *args: object, **kwargs: object) -> object:
+        """Invoke only a method explicitly declared for this opaque object type."""
+        try:
+            method = self._methods[name]
+        except KeyError as exc:
+            raise InteropError(f"method {name!r} is not declared for Object[{self.object_type}]") from exc
+        return method(*args, **kwargs)
 
     def __repr__(self) -> str:
-        return f"PythonObjectHandle(trust={self.trust!r})"
+        return f"PythonObjectHandle(type={self.object_type!r}, trust={self.trust!r})"
 
 
 def _unwrap(value: object, spec: TypeSpec) -> object:
@@ -526,22 +561,31 @@ def _unwrap(value: object, spec: TypeSpec) -> object:
     return value
 
 
-def _wrap(value: object, spec: TypeSpec, trust: str) -> object:
+def _wrap(value: object, spec: TypeSpec, trust: str, object_types: Mapping[str, tuple[ExternalFunctionContract, ...]] | None = None, object_type: str | None = None) -> object:
     if spec.name == "Object":
         if isinstance(value, PythonObjectHandle):
             return value
         if value is None:
             raise InteropError("Python Object return cannot be None; declare Optional[Object]")
-        return PythonObjectHandle(value, trust)
+        selected_type = object_type or "Object"
+        methods: dict[str, object] = {}
+        for method_contract in (object_types or {}).get(selected_type, ()):
+            method_value = getattr(value, method_contract.name, None)
+            if not callable(method_value):
+                raise InteropError(f"external object lacks declared method {method_contract.name!r}")
+            methods[method_contract.name] = ExternalPythonFunction(
+                method_value, method_contract, trust, object_types
+            )
+        return PythonObjectHandle(value, trust, selected_type, MappingProxyType(methods))
     if spec.name == "Optional":
-        return None if value is None else _wrap(value, spec.arguments[0], trust)
+        return None if value is None else _wrap(value, spec.arguments[0], trust, object_types)
     if spec.name == "List":
-        return [_wrap(item, spec.arguments[0], trust) for item in value]
+        return [_wrap(item, spec.arguments[0], trust, object_types) for item in value]
     if spec.name == "Tuple":
-        return tuple(_wrap(item, spec.arguments[0], trust) for item in value)
+        return tuple(_wrap(item, spec.arguments[0], trust, object_types) for item in value)
     if spec.name == "Dict":
         return {
-            _wrap(key, spec.arguments[0], trust): _wrap(item, spec.arguments[1], trust)
+            _wrap(key, spec.arguments[0], trust, object_types): _wrap(item, spec.arguments[1], trust, object_types)
             for key, item in value.items()
         }
     return value
@@ -556,13 +600,15 @@ class ExternalPythonFunction:
     trust: str
 
     def __init__(
-        self, function: object, contract: ExternalFunctionContract, trust: str
+        self, function: object, contract: ExternalFunctionContract, trust: str,
+        object_types: Mapping[str, tuple[ExternalFunctionContract, ...]] | None = None,
     ) -> None:
         if not callable(function):
             raise InteropError(f"external symbol {contract.name!r} is not callable")
         object.__setattr__(self, "_function", function)
         object.__setattr__(self, "contract", contract)
         object.__setattr__(self, "trust", trust)
+        object.__setattr__(self, "_object_types", object_types or {})
 
     def __call__(self, *args: object, **kwargs: object) -> object:
         if len(args) > len(self.contract.parameters):
@@ -602,7 +648,7 @@ class ExternalPythonFunction:
             raise InteropError(
                 f"external function {self.contract.name!r} raised {type(exc).__name__}"
             ) from None
-        result = _wrap(result, self.contract.returns, self.trust)
+        result = _wrap(result, self.contract.returns, self.trust, self._object_types, self.contract.object_type)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
         _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
         return result
@@ -619,7 +665,7 @@ class PythonModule:
     def __init__(self, manifest: InteropManifest, module_object: object) -> None:
         functions = {
             contract.name: ExternalPythonFunction(
-                getattr(module_object, contract.name, None), contract, manifest.trust
+                getattr(module_object, contract.name, None), contract, manifest.trust, manifest.objects
             )
             for contract in manifest.functions
         }
