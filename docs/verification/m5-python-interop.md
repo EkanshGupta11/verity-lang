@@ -49,34 +49,35 @@ The loader executes Python import machinery. Import-time code can have side
 effects; use only dependencies obtained from sources you trust. A declared
 `pure` effect is an external contract claim, not dynamically enforced purity.
 
-## Deliberate limits of this first slice
+## Deliberate limits of this runtime slice
 
-This is the M5 runtime/manifest foundation, not complete language-level
-interop. The current parser and typed IR do not yet represent import
-declarations or foreign calls. There is no source-level Python object method syntax, async bridge, callback
-bridge, package resolver/installer, sandbox, or proof of external behavior.
-Runtime opaque handles preserve Python object identity and can be passed back to
-explicitly contracted functions. Manifests can additionally declare nominal
-object types and allowlisted method contracts; the runtime exposes those through
-`handle.call_method(...)`, not arbitrary attribute forwarding. Manifest-declared built-in exception mappings
-can normalize selected failures to stable error codes, and the runtime API can
-create/enforce exact direct-dependency lockfiles. The lock format does not yet
-capture transitive dependencies, artifact hashes, or platform markers. These
-are bounded interoperability capabilities, not a claim that arbitrary Python
-modules are verified.
+The parser, semantic analyzer, typed IR and backend support manifest-bound
+module imports and scalar foreign function calls. The richer capabilities
+below are runtime APIs; they do not all have equivalent source-language syntax.
 
+The runtime supports opaque object handles with nominal object types and
+allowlisted method contracts, typed callback handles with explicit closeable
+lifetimes, declared async function dispatch through `call_async`, normalized
+built-in exception mappings, and resource handles with borrow/consume
+ownership transitions. Direct dependency locks pin installed versions but do
+not resolve or install packages. None of these features sandboxes imported
+Python or proves external behavior.
 
 ## Current M5 capability boundary
 
-- **Implemented:** manifest-bound imports and scalar source FFI; checked runtime
-  boundaries for nested values and opaque object handles; runtime preconditions
-  and postconditions; stable exception-code mappings for built-in exception
-  classes; exact direct-dependency lockfile API; explicit UNVERIFIED provenance.
-- **Not implemented:** source-level object methods/attribute access, callback
-  registration and lifetime rules, async/cancellation semantics, resource
-  transfer/close protocols, package installation/resolution, transitive
-  lockfiles and artifact hashes, and a fully integrated source-level typed
-  error/Result model.
+- **Implemented:** manifest-bound imports and scalar source FFI; typed
+  runtime boundaries; preconditions and postconditions; nominal opaque object
+  handles and allowlisted runtime methods; normalized built-in exception
+  codes; typed callback handles; async runtime dispatch with cancellation
+  propagation; resource borrow/consume and explicit close; exact direct
+  dependency lock API; explicit UNVERIFIED provenance.
+- **Not implemented:** source-level object method/attribute syntax; source-level
+  callback closures and automatic callback lifetime analysis; source-level
+  async/await and structured task semantics; resource return/adoption and
+  automatic cleanup proofs; package installation/resolution; transitive
+  dependency locks, artifact hashes and platform markers; fully integrated
+  source-level typed exception/Result semantics.
 - **Verification rule:** any referenced external Python implementation keeps
-  the containing verification result at UNKNOWN. Runtime contracts, callback handles, async dispatch and dependency locks do
+  the containing verification result at UNKNOWN. Runtime contracts, callback
+  handles, async dispatch, resource ownership checks and dependency locks do
   not prove implementation behavior, purity, or safety.
