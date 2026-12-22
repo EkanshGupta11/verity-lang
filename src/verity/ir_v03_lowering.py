@@ -43,6 +43,7 @@ from verity.ir_v03 import (
     IRConstructorHeaderV03,
     IRFunctionHeaderV03,
     IRModuleV03,
+    external_contract_fingerprint,
 )
 from verity.ir_v03_body import (
     IRV03Assert,
@@ -919,6 +920,13 @@ def lower_ast_v03(
                 alias,
                 contract.name,
                 manifest.trust,
+                external_contract_fingerprint(
+                    manifest.module, alias, contract.name, manifest.trust,
+                    parameter_types, result_type, effects,
+                    tuple(contract.requires), tuple(contract.ensures),
+                ),
+                tuple(contract.requires),
+                tuple(contract.ensures),
             )
             external_id += 1
             external_headers.append(header)
