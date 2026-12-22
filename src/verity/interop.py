@@ -244,15 +244,12 @@ def _evaluate_predicate(node: ast.expr, env: Mapping[str, object]) -> object:
             raise InteropError("contract expression divides by zero")
         # Bound allocations before executing operations: checking the result
         # afterwards is too late for large integer products/string concatenations.
-        if isinstance(node.op, ast.Add) and isinstance(left, str):
-            if len(left) + len(right) > 1_000_000:
-                raise InteropError("contract string exceeds the 1 MiB evaluation limit")
-        if isinstance(node.op, ast.Add) and type(left) is int:
-            if max(left.bit_length(), right.bit_length()) > 4096:
-                raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
-        if isinstance(node.op, ast.Mult) and type(left) is int:
-            if left and right and left.bit_length() + right.bit_length() > 4097:
-                raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
+        if isinstance(node.op, ast.Add) and isinstance(left, str) and len(left) + len(right) > 1_000_000:
+            raise InteropError("contract string exceeds the 1 MiB evaluation limit")
+        if isinstance(node.op, ast.Add) and type(left) is int and max(left.bit_length(), right.bit_length()) > 4096:
+            raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
+        if isinstance(node.op, ast.Mult) and type(left) is int and left and right and left.bit_length() + right.bit_length() > 4097:
+            raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
         try:
             result = _BINARY_OPERATORS[type(node.op)](left, right)
         except (ArithmeticError, TypeError, ValueError) as exc:
