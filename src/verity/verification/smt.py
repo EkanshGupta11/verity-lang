@@ -379,12 +379,41 @@ class VerificationReport:
 
 
 @dataclass(frozen=True, slots=True)
+class ExternalAssumptionReport:
+    contract_id: str
+    alias: str
+    module: str
+    function: str
+    trust: str
+    effects: tuple[str, ...]
+    requires: tuple[str, ...]
+    ensures: tuple[str, ...]
+
+    def to_data(self) -> dict[str, object]:
+        return {
+            "contract_id": self.contract_id,
+            "alias": self.alias,
+            "module": self.module,
+            "function": self.function,
+            "trust": self.trust,
+            "effects": list(self.effects),
+            "requires": list(self.requires),
+            "ensures": list(self.ensures),
+            "assumption_provenance": "external_interface_assumption_not_proof",
+            "caller_preconditions": "NOT_DISCHARGED",
+            "callee_guarantees": "ASSUMED_NOT_PROVED",
+            "implementation_status": "UNVERIFIED",
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class ModuleVerificationReport:
     status: str
     functions: tuple[VerificationReport, ...]
     solver_version: str | None = None
     timeout_ms: int = 5_000
     ir_version: str = "0.2"
+    external_assumptions: tuple[ExternalAssumptionReport, ...] = ()
 
     def to_data(self) -> dict[str, object]:
         return {
@@ -395,6 +424,9 @@ class ModuleVerificationReport:
             "timeout_ms": self.timeout_ms,
             "ir_version": self.ir_version,
             "functions": [item.to_data() for item in self.functions],
+            "external_assumptions": [
+                item.to_data() for item in self.external_assumptions
+            ],
         }
 
 
@@ -1414,8 +1446,22 @@ def verify_body_module_v03(
             )
             for body in module.bodies
         )
+        assumptions = tuple(
+            ExternalAssumptionReport(
+                item.external_contract_id or "",
+                item.external_alias or "",
+                item.external_module or "",
+                item.external_name or "",
+                item.external_trust or "",
+                tuple(sorted(item.effects)),
+                item.external_requires or (),
+                item.external_ensures or (),
+            )
+            for item in external_headers
+        )
         return ModuleVerificationReport(
-            "UNKNOWN", reports, timeout_ms=timeout_ms, ir_version="0.3"
+            "UNKNOWN", reports, timeout_ms=timeout_ms, ir_version="0.3",
+            external_assumptions=assumptions,
         )
     if not module.bodies:
         return ModuleVerificationReport(
