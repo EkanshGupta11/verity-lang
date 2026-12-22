@@ -22,6 +22,15 @@ class InteropError(ValueError):
     """Invalid external contract or failed Python boundary check."""
 
 
+class ExternalCallError(InteropError):
+    """A declared, normalized failure returned by an external Python call."""
+
+    def __init__(self, function: str, code: str):
+        self.function = function
+        self.code = code
+        super().__init__(f"external function {function!r} failed with declared error {code!r}")
+
+
 @dataclass(frozen=True, slots=True)
 class TypeSpec:
     name: str
@@ -122,12 +131,13 @@ class ExternalFunctionContract:
     effect: str = "unknown"
     requires: tuple[str, ...] = ()
     ensures: tuple[str, ...] = ()
+    exceptions: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def from_data(cls, data: object) -> ExternalFunctionContract:
         if not isinstance(data, Mapping):
             raise InteropError("function contract must be an object")
-        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures"}:
+        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures", "exceptions"}:
             raise InteropError("function contract contains unknown fields")
         name = data.get("name")
         params = data.get("parameters")
@@ -152,6 +162,16 @@ class ExternalFunctionContract:
             raise InteropError("effect must be pure, io, state, or unknown")
         requires = _parse_predicates(data.get("requires", []), "requires")
         ensures = _parse_predicates(data.get("ensures", []), "ensures")
+        raw_exceptions = data.get("exceptions", {})
+        if not isinstance(raw_exceptions, Mapping):
+            raise InteropError("exceptions must map Python exception class names to stable error codes")
+        exceptions: list[tuple[str, str]] = []
+        for exception_name, error_code in raw_exceptions.items():
+            if (not isinstance(exception_name, str) or not exception_name.isidentifier()
+                    or not isinstance(error_code, str)
+                    or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", error_code)):
+                raise InteropError("exception mappings require identifier names and stable uppercase error codes")
+            exceptions.append((exception_name, error_code))
         parameter_names = {item.name for item in parsed}
         for phase, predicates, allowed in (
             ("requires", requires, parameter_names),
@@ -164,7 +184,7 @@ class ExternalFunctionContract:
                     raise InteropError(
                         f"{phase} expression references unknown name(s): {', '.join(sorted(unknown))}"
                     )
-        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect, requires, ensures)
+        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect, requires, ensures, tuple(exceptions))
 
  
 _BINARY_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -463,13 +483,17 @@ class ExternalPythonFunction:
         try:
             result = self._function(*converted_args, **converted_kwargs)
         except Exception as exc:  # noqa: BLE001 - normalize arbitrary foreign exceptions
-            # Do not leak arbitrary dependency exception messages across the
-            # boundary: they may contain secrets, paths, query fragments, or
-            # other implementation details. Typed translation is a later
-            # M5 feature and must be explicitly declared by the interface.
+            # Only explicitly mapped built-in exception classes cross as stable codes.
+            for exception_name, error_code in self.contract.exceptions:
+                exception_type = getattr(__builtins__, exception_name, None)
+                if isinstance(__builtins__, dict):
+                    exception_type = __builtins__.get(exception_name)
+                if (isinstance(exception_type, type)
+                        and issubclass(exception_type, BaseException)
+                        and isinstance(exc, exception_type)):
+                    raise ExternalCallError(self.contract.name, error_code) from None
             raise InteropError(
-                f"external function {self.contract.name!r} raised "
-                f"{type(exc).__name__}"
+                f"external function {self.contract.name!r} raised {type(exc).__name__}"
             ) from None
         result = _wrap(result, self.contract.returns, self.trust)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
