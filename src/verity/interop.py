@@ -598,7 +598,7 @@ class PythonResourceHandle:
         finally:
             self._state = "closed"
 
-    def __enter__(self) -> PythonResourceHandle:
+    def __enter__(self) -> Self:
         self._borrow()
         return self
 
