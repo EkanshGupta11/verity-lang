@@ -221,20 +221,28 @@ def _validate_predicate_node(node: ast.expr) -> None:
     raise InteropError("contract expression uses an unsupported or unsafe operation")
 
 
+def _bounded_predicate_value(value: object) -> object:
+    if type(value) is int and value.bit_length() > 4096:
+        raise InteropError("contract integer exceeds the 4096-bit evaluation limit")
+    if isinstance(value, str) and len(value) > 1_000_000:
+        raise InteropError("contract string exceeds the 1 MiB evaluation limit")
+    return value
+
+
 def _evaluate_predicate(node: ast.expr, env: Mapping[str, object]) -> object:
     if isinstance(node, ast.Constant):
-        return node.value
+        return _bounded_predicate_value(node.value)
     if isinstance(node, ast.Name):
         if node.id not in env:
             raise InteropError(f"contract expression references unknown name {node.id!r}")
-        return env[node.id]
+        return _bounded_predicate_value(env[node.id])
     if isinstance(node, ast.BinOp):
         left, right = _evaluate_predicate(node.left, env), _evaluate_predicate(node.right, env)
         if type(left) not in {int, str} or type(right) is not type(left):
             raise InteropError("contract arithmetic requires matching Int or String operands")
         if isinstance(node.op, (ast.FloorDiv, ast.Mod)) and right == 0:
             raise InteropError("contract expression divides by zero")
-        return _BINARY_OPERATORS[type(node.op)](left, right)
+        return _bounded_predicate_value(_BINARY_OPERATORS[type(node.op)](left, right))
     if isinstance(node, ast.UnaryOp):
         value = _evaluate_predicate(node.operand, env)
         if isinstance(node.op, ast.Not):
