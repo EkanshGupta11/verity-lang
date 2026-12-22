@@ -462,7 +462,7 @@ class ExternalPythonFunction:
         }
         try:
             result = self._function(*converted_args, **converted_kwargs)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - normalize arbitrary foreign exceptions
             # Do not leak arbitrary dependency exception messages across the
             # boundary: they may contain secrets, paths, query fragments, or
             # other implementation details. Typed translation is a later
