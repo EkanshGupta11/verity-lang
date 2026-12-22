@@ -463,10 +463,14 @@ class ExternalPythonFunction:
         try:
             result = self._function(*converted_args, **converted_kwargs)
         except Exception as exc:
+            # Do not leak arbitrary dependency exception messages across the
+            # boundary: they may contain secrets, paths, query fragments, or
+            # other implementation details. Typed translation is a later
+            # M5 feature and must be explicitly declared by the interface.
             raise InteropError(
                 f"external function {self.contract.name!r} raised "
-                f"{type(exc).__name__}: {exc}"
-            ) from exc
+                f"{type(exc).__name__}"
+            ) from None
         result = _wrap(result, self.contract.returns, self.trust)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
         _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
