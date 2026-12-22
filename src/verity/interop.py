@@ -364,7 +364,7 @@ class PythonDependencyLock:
     dependencies: tuple[PythonDependency, ...]
 
     @classmethod
-    def from_data(cls, data: object) -> "PythonDependencyLock":
+    def from_data(cls, data: object) -> PythonDependencyLock:
         if not isinstance(data, Mapping) or set(data) != {
             "schema", "schema_version", "module", "dependencies"
         }:
@@ -401,7 +401,7 @@ class PythonDependencyLock:
         }
 
 
-def create_dependency_lock(manifest: "InteropManifest") -> PythonDependencyLock:
+def create_dependency_lock(manifest: InteropManifest) -> PythonDependencyLock:
     """Pin each declared distribution to its installed version; never resolves or installs packages."""
     pinned: list[PythonDependency] = []
     for dependency in manifest.dependencies:
@@ -421,7 +421,7 @@ def create_dependency_lock(manifest: "InteropManifest") -> PythonDependencyLock:
 
 
 def _check_dependency_lock(
-    manifest: "InteropManifest", lock: PythonDependencyLock
+    manifest: InteropManifest, lock: PythonDependencyLock
 ) -> None:
     if lock.module != manifest.module:
         raise InteropError("dependency lock module does not match the interop manifest")
