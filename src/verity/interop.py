@@ -101,11 +101,15 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         # The wrapped Python object and its invariants remain unverified.
         "Object": lambda v: isinstance(v, PythonObjectHandle),
         "Callback": lambda v: isinstance(v, PythonCallbackHandle),
-        "Resource": lambda v: isinstance(v, PythonResourceHandle) and v.state == "owned",
     }
     if name == "Object" and spec.arguments:
         if not isinstance(value, PythonObjectHandle) or value.object_type != spec.arguments[0].name:
             raise InteropError(f"{path} expected Object[{spec.arguments[0].name}]")
+        return
+    if name == "Resource":
+        if not isinstance(value, PythonResourceHandle):
+            raise InteropError(f"{path} expected Resource, got {type(value).__name__}")
+        value._borrow()
         return
     if name in valid:
         if not valid[name](value):
