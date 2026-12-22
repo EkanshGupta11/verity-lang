@@ -274,10 +274,7 @@ def test_external_contract_rejects_unsafe_predicate_syntax():
         InteropManifest.from_data(data)
 
 
-def test_external_contract_rejects_unknown_names_at_call_time(monkeypatch):
-    module = types.ModuleType("interop_unknown_contract_name")
-    module.identity = lambda value: value
-    monkeypatch.setitem(sys.modules, "interop_unknown_contract_name", module)
+def test_external_contract_rejects_unknown_names_at_manifest_load():
     data = {
         "schema": "verity-python-interop", "schema_version": "1.0",
         "module": "interop_unknown_contract_name", "trust": "trusted_interface",
@@ -287,6 +284,5 @@ def test_external_contract_rejects_unknown_names_at_call_time(monkeypatch):
             "returns": "Int", "requires": ["missing > 0"],
         }],
     }
-    loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="unknown name"):
-        loaded.call("identity", 1)
+        InteropManifest.from_data(data)
