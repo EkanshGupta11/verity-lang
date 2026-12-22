@@ -466,3 +466,72 @@ def test_external_exception_mapping_rejects_invalid_error_codes():
     }
     with pytest.raises(InteropError, match="stable uppercase"):
         InteropManifest.from_data(data)
+
+
+
+def test_dependency_lock_pins_manifest_dependencies_deterministically(monkeypatch):
+    from verity.interop import create_dependency_lock
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_locked",
+        "trust": "unverified_dependency",
+        "dependencies": [
+            {"distribution": "sample-pkg", "version": ">=1.0", "module": "interop_locked"},
+        ],
+        "functions": [],
+    }
+    contract = InteropManifest.from_data(data)
+    monkeypatch.setattr("verity.interop.importlib.metadata.version", lambda name: "1.4.2")
+    lock = create_dependency_lock(contract)
+    assert lock.to_data() == {
+        "schema": "verity-python-lock",
+        "schema_version": "1.0",
+        "module": "interop_locked",
+        "dependencies": [
+            {"distribution": "sample-pkg", "version": "==1.4.2", "module": "interop_locked"},
+        ],
+    }
+
+
+def test_dependency_lock_is_enforced_before_import(monkeypatch):
+    from verity.interop import PythonDependencyLock
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_locked_runtime",
+        "trust": "unverified_dependency",
+        "dependencies": [
+            {"distribution": "sample-pkg", "version": ">=1.0", "module": "interop_locked_runtime"},
+        ],
+        "functions": [],
+    }
+    contract = InteropManifest.from_data(data)
+    lock = PythonDependencyLock.from_data({
+        "schema": "verity-python-lock",
+        "schema_version": "1.0",
+        "module": "interop_locked_runtime",
+        "dependencies": [
+            {"distribution": "sample-pkg", "version": "==1.4.2", "module": "interop_locked_runtime"},
+        ],
+    })
+    monkeypatch.setattr("verity.interop.importlib.metadata.version", lambda name: "1.4.3")
+    with pytest.raises(InteropError, match="does not match locked version"):
+        load_python_module(contract, dependency_lock=lock)
+
+
+def test_dependency_lock_rejects_non_exact_or_unsorted_entries():
+    from verity.interop import PythonDependencyLock
+
+    base = {
+        "schema": "verity-python-lock",
+        "schema_version": "1.0",
+        "module": "interop_locked",
+        "dependencies": [
+            {"distribution": "sample-pkg", "version": ">=1.0", "module": "interop_locked"},
+        ],
+    }
+    with pytest.raises(InteropError, match="exact versions"):
+        PythonDependencyLock.from_data(base)
