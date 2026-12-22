@@ -508,6 +508,18 @@ class _Emitter:
                 self.emit(
                     "    raise RuntimeError('external function trust mismatch')"
                 )
+                self.emit(
+                    f"if __verity_callable.contract.requires != {header.external_requires!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external precondition contract mismatch')"
+                )
+                self.emit(
+                    f"if __verity_callable.contract.ensures != {header.external_ensures!r}:"
+                )
+                self.emit(
+                    "    raise RuntimeError('external postcondition contract mismatch')"
+                )
         self.emit("from dataclasses import dataclass as __verity_dataclass")
         self.emit("")
         self.emit("class _VerityBorrowHandle:")
@@ -602,6 +614,7 @@ class _Emitter:
             "external_contracts": [
                 {
                     "function_id": item.function_id.value,
+                    "contract_id": item.external_contract_id,
                     "alias": item.external_alias,
                     "module": item.external_module,
                     "function": item.external_name,
@@ -614,6 +627,9 @@ class _Emitter:
                         item.result_type, "name", str(item.result_type)
                     ),
                     "effects": sorted(item.effects),
+                    "requires": list(item.external_requires or ()),
+                    "ensures": list(item.external_ensures or ()),
+                    "assumption_provenance": "external_interface_assumption_not_proof",
                     "verification_status": "UNVERIFIED",
                 }
                 for item in self.module.declarations.functions
