@@ -88,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--timeout-ms", type=int, default=5_000)
     verify.add_argument("--diagnostics-format", choices=("text", "json"), default="text")
     verify.add_argument(
+        "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
+        help="bind a Python import alias to its explicit Verity interop JSON manifest",
+    )
+    verify.add_argument(
         "--evidence",
         help="write a hash-bound v0.3 evidence envelope with restricted independent proof checks",
     )
@@ -363,11 +367,32 @@ def main() -> int:
         if args.command == "verify":
             try:
                 if args.ir_version == "0.3":
-                    module = lower_ast_v03(tree)
+                    if args.interop_manifest:
+                        bindings = {}
+                        for item in args.interop_manifest:
+                            if "=" not in item:
+                                raise ValueError("--interop-manifest must use ALIAS=PATH")
+                            alias, manifest_path = item.split("=", 1)
+                            if not alias or not manifest_path or alias in bindings:
+                                raise ValueError(
+                                    "interop manifest aliases and paths must be non-empty "
+                                    "and aliases unique"
+                                )
+                            bindings[alias] = manifest_path
+                        from verity.interop_source import PythonImportEnvironment
+
+                        environment = PythonImportEnvironment.resolve(
+                            tree, bindings, check_dependencies=True
+                        )
+                        module = environment.lower(tree)
+                    else:
+                        module = lower_ast_v03(tree)
                     report = verify_body_module_v03(
                         module, timeout_ms=args.timeout_ms
                     )
                 else:
+                    if args.interop_manifest:
+                        raise ValueError("Python interop manifests require typed IR v0.3")
                     module = lower_ast(tree, filename=args.file)
                     report = verify_module(module, timeout_ms=args.timeout_ms)
             except (
