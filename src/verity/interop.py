@@ -103,8 +103,15 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         "Callback": lambda v: isinstance(v, PythonCallbackHandle),
     }
     if name == "Object" and spec.arguments:
-        if not isinstance(value, PythonObjectHandle) or value.object_type != spec.arguments[0].name:
-            raise InteropError(f"{path} expected Object[{spec.arguments[0].name}]")
+        if not isinstance(value, PythonObjectHandle):
+            raise InteropError(
+                f"{path} expected Object[{spec.arguments[0].name}], got {type(value).__name__}"
+            )
+        if value.object_type != spec.arguments[0].name:
+            raise InteropError(
+                f"{path} expected Object[{spec.arguments[0].name}], "
+                f"got Object[{value.object_type}]"
+            )
         return
     if name == "Resource":
         if not isinstance(value, PythonResourceHandle):
