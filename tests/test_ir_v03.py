@@ -12,6 +12,7 @@ from verity.ir_v03 import (
     deserialize_module_v03,
     serialize_module_v03,
     validate_module_v03,
+    external_contract_fingerprint,
 )
 from verity.types import INT, AppliedType, TypeConstructorInfo, TypeVariable
 
@@ -125,4 +126,50 @@ def test_ir_v03_deserializer_rejects_invalid_source_spans() -> None:
     data = json.loads(serialize_module_v03(module))
     data["functions"][0]["span"]["start_line"] = 0
     with pytest.raises(ValueError, match="source span"):
+        deserialize_module_v03(json.dumps(data))
+
+
+def test_external_contract_metadata_is_identity_bound_and_round_trips():
+    requires = ("right != 0",)
+    ensures = ("result >= 0",)
+    contract_id = external_contract_fingerprint(
+        "math", "m", "gcd", "trusted_interface",
+        (INT, INT), INT, frozenset(), requires, ensures,
+    )
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "__verity_external_0", (), (INT, INT), INT,
+        frozenset(), SPAN, "math", "m", "gcd", "trusted_interface",
+        contract_id, requires, ensures,
+    )
+    module = IRModuleV03("consumer", (), (), (header,))
+    assert validate_module_v03(module) == ()
+    assert deserialize_module_v03(serialize_module_v03(module)) == module
+
+    data = json.loads(serialize_module_v03(module))
+    data["functions"][0]["external_ensures"] = ["result == 0"]
+    with pytest.raises(ValueError, match="fingerprint"):
+        deserialize_module_v03(json.dumps(data))
+
+
+def test_external_contract_ir_rejects_malformed_contract_fields():
+    data = {
+        "schema_version": "0.3",
+        "name": "consumer",
+        "type_constructors": [],
+        "data_constructors": [],
+        "functions": [{
+            "id": 0, "name": "__verity_external_0", "type_parameters": [],
+            "parameter_types": [{"kind": "primitive", "name": "Int"}],
+            "result_type": {"kind": "primitive", "name": "Int"},
+            "effects": [], "span": {
+                "start_line": 1, "start_column": 1, "end_line": 1,
+                "end_column": 2, "start_offset": 0, "end_offset": 1,
+            },
+            "external_module": "math", "external_alias": "m",
+            "external_name": "gcd", "external_trust": "trusted_interface",
+            "external_contract_id": "0" * 64,
+            "external_requires": "not-a-list", "external_ensures": [],
+        }],
+    }
+    with pytest.raises(ValueError, match="external contract fields"):
         deserialize_module_v03(json.dumps(data))
