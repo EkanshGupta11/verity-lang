@@ -255,3 +255,22 @@ resolve, download, or install packages. A lockfile is not a full transitive
 environment lock: transitive dependencies must be declared/locked by the
 deployment's package manager, and artifact hashes/platform markers are not
 currently represented.
+
+
+## Opaque object method contracts (runtime API)
+
+A manifest may declare nominal object types and the methods that are exposed
+for values returned by a factory function. A factory declares
+`"returns": "Object[Counter]"`; the object table declares only the permitted
+methods and their parameter, result, effect, and predicate contracts. The
+runtime wraps the returned value in an opaque handle. Callers use
+`handle.call_method("increment", 1)`; undeclared methods are inaccessible,
+and each method call receives the same boundary checks as a module-level
+external function. Object identity is preserved by the handle, and passing
+`Object[Counter]` to another contracted function unwraps the same underlying
+Python object.
+
+This is a runtime API, not source-language attribute or method syntax. Verity
+source still cannot write `counter.increment(1)`. Mutation performed by
+external methods is an external side effect and is not verified by the
+contract. The method surface is an allowlist, not a sandbox.
