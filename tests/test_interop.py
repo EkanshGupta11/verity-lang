@@ -956,7 +956,7 @@ def test_external_module_import_failure_redacts_exception_message(monkeypatch):
 
 
 def test_resource_scope_closes_in_reverse_order_and_skips_consumed_handles():
-    from verity.interop import PythonResourceScope, create_python_resource
+    from verity.interop import PythonResourceScope
 
     closed = []
     scope = PythonResourceScope()
