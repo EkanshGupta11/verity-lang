@@ -535,3 +535,86 @@ def test_dependency_lock_rejects_non_exact_or_unsorted_entries():
     }
     with pytest.raises(InteropError, match="exact versions"):
         PythonDependencyLock.from_data(base)
+
+
+
+def test_opaque_object_exposes_only_manifest_declared_methods(monkeypatch):
+    class Counter:
+        def __init__(self):
+            self.value = 0
+
+        def increment(self, amount):
+            self.value += amount
+            return self.value
+
+        def reset(self):
+            self.value = 0
+            return self.value
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_object_methods",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "create_counter",
+            "parameters": [],
+            "returns": "Object",
+            "object_type": "Counter",
+            "effect": "state",
+        }],
+        "objects": [{
+            "name": "Counter",
+            "methods": [{
+                "name": "increment",
+                "parameters": [{"name": "amount", "type": "Int"}],
+                "returns": "Int",
+                "effect": "state",
+            }],
+        }],
+    }
+    module = types.ModuleType("interop_object_methods")
+    module.create_counter = Counter
+    monkeypatch.setitem(sys.modules, "interop_object_methods", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    handle = loaded.call("create_counter")
+    assert handle.call_method("increment", 3) == 3
+    assert handle.call_method("increment", amount=4) == 7
+    with pytest.raises(InteropError, match="not declared"):
+        handle.call_method("reset")
+    with pytest.raises(InteropError, match="expected Int"):
+        handle.call_method("increment", True)
+
+
+def test_opaque_object_rejects_missing_declared_method(monkeypatch):
+    class Counter:
+        pass
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_missing_method",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "create",
+            "parameters": [],
+            "returns": "Object",
+            "object_type": "Counter",
+        }],
+        "objects": [{
+            "name": "Counter",
+            "methods": [{
+                "name": "increment",
+                "parameters": [],
+                "returns": "Int",
+            }],
+        }],
+    }
+    module = types.ModuleType("interop_missing_method")
+    module.create = Counter
+    monkeypatch.setitem(sys.modules, "interop_missing_method", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="lacks declared method"):
+        loaded.call("create")
