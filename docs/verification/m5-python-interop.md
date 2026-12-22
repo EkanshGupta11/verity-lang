@@ -56,8 +56,9 @@ interop. The current parser and typed IR do not yet represent import
 declarations or foreign calls. There is no source-level Python object method syntax, async bridge, callback
 bridge, package resolver/installer, sandbox, or proof of external behavior.
 Runtime opaque handles preserve Python object identity and can be passed back to
-explicitly contracted module-level adapter functions; they do not expose
-attributes or methods directly. Manifest-declared built-in exception mappings
+explicitly contracted functions. Manifests can additionally declare nominal
+object types and allowlisted method contracts; the runtime exposes those through
+`handle.call_method(...)`, not arbitrary attribute forwarding. Manifest-declared built-in exception mappings
 can normalize selected failures to stable error codes, and the runtime API can
 create/enforce exact direct-dependency lockfiles. The lock format does not yet
 capture transitive dependencies, artifact hashes, or platform markers. These
