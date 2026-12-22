@@ -956,8 +956,11 @@ def load_python_module(
                 )
     try:
         module = importlib.import_module(manifest.module)
-    except Exception as exc:
-        raise InteropError(f"failed to import external module {manifest.module!r}: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - imported code is an untrusted boundary
+        raise InteropError(
+            f"failed to import external module {manifest.module!r} "
+            f"({type(exc).__name__})"
+        ) from None
     return PythonModule(manifest, module)
 
 
