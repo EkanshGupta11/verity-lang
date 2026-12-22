@@ -274,3 +274,20 @@ This is a runtime API, not source-language attribute or method syntax. Verity
 source still cannot write `counter.increment(1)`. Mutation performed by
 external methods is an external side effect and is not verified by the
 contract. The method surface is an allowlist, not a sandbox.
+
+
+## Async calls and callbacks (runtime API)
+
+Manifest functions may set `"async": true`. Such functions are callable only
+through `await PythonModule.call_async(name, ...)`; synchronous dispatch rejects
+them. Argument checks and preconditions run before invocation, result checks and
+postconditions run after awaiting, declared exception codes are normalized, and
+task cancellation is allowed to propagate. This does not add `await` syntax to
+Verity source or make async external code verified.
+
+A host may create a typed callback with `create_python_callback(function,
+parameter_types, return_type)` and pass it to a manifest parameter typed
+`Callback`. Callback arguments and results are checked, callback exceptions
+are redacted at the foreign boundary, and the handle must be closed once the
+Python side no longer retains it. The API does not yet provide source-level
+closure capture, callback registration syntax, or automatic lifetime analysis.
