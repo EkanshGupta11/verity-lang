@@ -635,9 +635,16 @@ class PythonModule:
         return function(*args, **kwargs)
 
 
-def load_python_module(\n    manifest: InteropManifest,\n    *,\n    check_dependencies: bool = True,\n    dependency_lock: PythonDependencyLock | None = None,\n) -> PythonModule:
+def load_python_module(
+    manifest: InteropManifest,
+    *,
+    check_dependencies: bool = True,
+    dependency_lock: PythonDependencyLock | None = None,
+) -> PythonModule:
     """Import the declared module. Import execution itself is an external trust boundary."""
-    if check_dependencies:
+    if dependency_lock is not None:
+        _check_dependency_lock(manifest, dependency_lock)
+    elif check_dependencies:
         for dependency in manifest.dependencies:
             try:
                 installed = importlib.metadata.version(dependency.distribution)
