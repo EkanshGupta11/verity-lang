@@ -737,3 +737,83 @@ def test_typed_callback_rejects_bad_arguments_and_results():
         callback(1)
     with pytest.raises(InteropError, match="expected Int"):
         callback(True)
+
+
+
+def test_resource_borrow_and_consume_enforce_ownership(monkeypatch):
+    from verity.interop import create_python_resource
+
+    class Resource:
+        def __init__(self):
+            self.value = 17
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_resource_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "read",
+            "parameters": [{"name": "resource", "type": "Resource", "ownership": "borrow"}],
+            "returns": "Int",
+            "effect": "pure",
+        }, {
+            "name": "take",
+            "parameters": [{"name": "resource", "type": "Resource", "ownership": "consume"}],
+            "returns": "None",
+            "effect": "state",
+        }],
+    }
+    module = types.ModuleType("interop_resource_fixture")
+    module.read = lambda resource: resource.value
+    module.take = lambda resource: None
+    monkeypatch.setitem(sys.modules, "interop_resource_fixture", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    closed = []
+    handle = create_python_resource(Resource(), lambda resource: closed.append(resource.value))
+    assert loaded.call("read", handle) == 17
+    assert handle.state == "owned"
+    loaded.call("take", handle)
+    assert handle.state == "moved"
+    with pytest.raises(InteropError, match="resource is moved"):
+        loaded.call("read", handle)
+    with pytest.raises(InteropError, match="ownership was moved"):
+        handle.close()
+    assert closed == []
+
+
+def test_resource_close_is_idempotent_and_consumption_happens_on_failure(monkeypatch):
+    from verity.interop import create_python_resource
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_resource_failure",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "fail_after_take",
+            "parameters": [{"name": "resource", "type": "Resource", "ownership": "consume"}],
+            "returns": "None",
+            "effect": "state",
+        }],
+    }
+    module = types.ModuleType("interop_resource_failure")
+
+    def fail_after_take(resource):
+        raise RuntimeError("sensitive")
+
+    module.fail_after_take = fail_after_take
+    monkeypatch.setitem(sys.modules, "interop_resource_failure", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    closed = []
+    handle = create_python_resource(object(), lambda resource: closed.append(True))
+    with pytest.raises(InteropError, match="raised RuntimeError"):
+        loaded.call("fail_after_take", handle)
+    assert handle.state == "moved"
+    closable = create_python_resource(object(), lambda resource: closed.append(True))
+    closable.close()
+    closable.close()
+    assert closable.state == "closed"
+    assert closed == [True]
