@@ -933,3 +933,23 @@ def test_optional_external_resource_return_preserves_none_and_adopts_values(monk
     handle = loaded.call("open_resource", True)
     handle.close()
     assert raw.closed
+
+
+
+def test_external_module_import_failure_redacts_exception_message(monkeypatch):
+    def fail_import(name):
+        raise RuntimeError("token=secret-value /private/config.json")
+
+    monkeypatch.setattr("verity.interop.importlib.import_module", fail_import)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_import_failure", "trust": "unverified_dependency",
+        "dependencies": [], "functions": [],
+    }
+    with pytest.raises(InteropError) as captured:
+        load_python_module(InteropManifest.from_data(data))
+    assert str(captured.value) == (
+        "failed to import external module 'interop_import_failure' (RuntimeError)"
+    )
+    assert "secret-value" not in str(captured.value)
+    assert "/private/config.json" not in str(captured.value)
