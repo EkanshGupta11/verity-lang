@@ -135,7 +135,7 @@ complete. The sequencing requirement is documented in
 
 **Priority: Very High**
 
-**Status: runtime/manifest foundation, source-level typed imports, and scalar typed-IR/codegen integration implemented; broader FFI semantics remain in progress (2026-12-22).**
+**Status: M5.2, scalar M5.3, and M5.4 external contract boundary implemented; broader FFI semantics remain in progress (2026-12-22).**
 
 ### Implemented foundation
 
@@ -187,7 +187,7 @@ gate, not a completed capability.
 
 - [x] Preserve each referenced foreign function as an identity-bearing
   external function header in typed IR v0.3, including alias, module, symbol,
-  signature, effects, and trust label.
+  signature, effects, trust label, and M5.4 contract fingerprint/predicates.
 - [x] Represent source foreign calls as identity-based typed IR calls targeting
   those external headers; validate argument/result types and effect inclusion.
 - [x] Serialize and deserialize external interface metadata with typed IR.
@@ -219,23 +219,34 @@ or sandbox. FFI source types are currently limited to `Int`, `Bool`, and
 
 ### M5.4 — External contract semantics
 
-**Status: runtime contract-checking slice implemented; static proof integration remains open.**
+**Status: implemented for runtime enforcement, typed-IR provenance, generated binding, and fail-closed verifier reporting (2026-12-22).**
 
 - [x] Add bounded, non-evaluating manifest predicates for preconditions and
   postconditions, including a distinguished `result` name.
 - [x] Reject calls violating preconditions and reject returned values violating
   postconditions after ordinary runtime type checks.
 - [x] Reject unsafe expression forms such as calls, attributes, and indexing.
-- [x] Test successful and failing contracts, unknown names, and unsafe syntax.
-- [ ] Carry contract IDs, predicates, and trust provenance through typed IR,
-  serialization, code generation, and artifact manifests.
-- [ ] Add sound modular proof rules that expose caller obligations and
-  explicitly labelled external assumptions; never treat assumed guarantees as
-  proofs of the Python implementation.
+- [x] Validate every predicate name against the declared signature at
+  manifest load; `result` is available only in postconditions.
+- [x] Bind preconditions and postconditions into a deterministic SHA-256
+  external contract fingerprint.
+- [x] Preserve the fingerprint and predicates through typed IR v0.3
+  validation, serialization, deserialization, and generated artifact metadata.
+- [x] Require generated runtime bindings to match the exact predicates as well
+  as module, trust, signature, and effect metadata.
+- [x] Add `verity verify --interop-manifest ALIAS=PATH`.
+- [x] Report external assumptions explicitly, including provenance,
+  `NOT_DISCHARGED` caller preconditions, `ASSUMED_NOT_PROVED` callee
+  guarantees, and `UNVERIFIED` implementation status.
+- [x] Keep every module with a referenced Python implementation at
+  `UNKNOWN`; external guarantees are not used as proof axioms.
 
-**Exit gate:** runtime checks and static proof obligations are both explicit;
-external assumptions are provenance-tracked and cannot silently produce
-`VERIFIED` claims.
+**Exit gate for the current M5.4 boundary: complete.** Runtime checks,
+contract identity, provenance, and verifier treatment are explicit across the
+manifest, IR, generated code, CLI, and artifact/report surfaces. The verifier
+does not yet discharge external caller obligations or prove Python
+implementations; modular external-contract proof composition remains
+intentionally disabled and is a future verification-engine extension.
 
 ### Remaining M5 work
 
@@ -250,9 +261,10 @@ external assumptions are provenance-tracked and cannot silently produce
 - [x] Runtime-checked external preconditions and postconditions for the
   restricted safe expression profile; failures reject calls before/after
   dispatch as appropriate. These checks are not proof evidence.
-- [ ] Preserve pre/postconditions and assumption provenance in typed IR and
-  generated artifact manifests; define verifier rules for caller obligations
-  and callee guarantees without upgrading external implementations.
+- [x] Preserve pre/postconditions and assumption provenance in typed IR and
+  generated artifact manifests; the verifier reports caller obligations as
+  `NOT_DISCHARGED` and callee guarantees as `ASSUMED_NOT_PROVED`, and keeps
+  affected verification results at `UNKNOWN`.
 - [x] Runtime opaque Python object handles; raw Python objects cannot bypass
   the declared boundary and handles retain the external trust label.
 - [ ] Source-level object handles, attribute/method contracts, identity,
@@ -265,8 +277,8 @@ external assumptions are provenance-tracked and cannot silently produce
 - [ ] Typed exception translation, callbacks, async calls, and resource-bearing
   FFI ownership rules, each behind explicit contracts.
 - [x] End-to-end tests proving that foreign calls cannot be mistaken for
-  verified Verity implementations; the verifier returns `UNKNOWN` when
-  referenced external implementations are present.
+  verified Verity implementations; the verifier returns `UNKNOWN` and emits
+  a provenance-bound external assumption ledger for referenced implementations.
 
 **Current boundary:** source-level imports, manifest-backed semantic checking,
 typed IR identity, scalar foreign-call code generation, and explicit runtime
