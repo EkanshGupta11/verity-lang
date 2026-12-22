@@ -319,8 +319,14 @@ def module_v03_to_data(module: IRModuleV03) -> dict[str, object]:
                 "external_name": item.external_name,
                 "external_trust": item.external_trust,
                 "external_contract_id": item.external_contract_id,
-                "external_requires": list(item.external_requires or ()),
-                "external_ensures": list(item.external_ensures or ()),
+                "external_requires": (
+                    list(item.external_requires)
+                    if item.external_requires is not None else None
+                ),
+                "external_ensures": (
+                    list(item.external_ensures)
+                    if item.external_ensures is not None else None
+                ),
             }
             for item in module.functions
         ],
@@ -424,8 +430,14 @@ def module_v03_from_data(value: object) -> IRModuleV03:
             item.get("external_name"),
             item.get("external_trust"),
             item.get("external_contract_id"),
-            tuple(item["external_requires"]) if "external_requires" in item else None,
-            tuple(item["external_ensures"]) if "external_ensures" in item else None,
+            (
+                tuple(item["external_requires"])
+                if isinstance(item.get("external_requires"), list) else None
+            ),
+            (
+                tuple(item["external_ensures"])
+                if isinstance(item.get("external_ensures"), list) else None
+            ),
         ))
 
     module = IRModuleV03(
