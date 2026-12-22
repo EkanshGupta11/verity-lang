@@ -48,21 +48,26 @@ class TypeSpec:
         name, body = match.groups()
         args: list[TypeSpec] = []
         if body is not None:
-            depth = 0
-            start = 0
-            for index, char in enumerate(body):
-                if char == "[":
-                    depth += 1
-                elif char == "]":
-                    depth -= 1
-                    if depth < 0:
-                        raise InteropError("unbalanced generic type brackets")
-                elif char == "," and depth == 0:
-                    args.append(cls.parse(body[start:index].strip()))
-                    start = index + 1
-            if depth != 0:
-                raise InteropError("unbalanced generic type brackets")
-            args.append(cls.parse(body[start:].strip()))
+            if name == "Object":
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", body.strip()):
+                    raise InteropError("Object type argument must be a nominal identifier")
+                args.append(cls(body.strip()))
+            else:
+                depth = 0
+                start = 0
+                for index, char in enumerate(body):
+                    if char == "[":
+                        depth += 1
+                    elif char == "]":
+                        depth -= 1
+                        if depth < 0:
+                            raise InteropError("unbalanced generic type brackets")
+                    elif char == "," and depth == 0:
+                        args.append(cls.parse(body[start:index].strip()))
+                        start = index + 1
+                if depth != 0:
+                    raise InteropError("unbalanced generic type brackets")
+                args.append(cls.parse(body[start:].strip()))
         arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1, "Object": 1}
         if name in arities and len(args) != arities[name]:
             raise InteropError(f"{name} expects {arities[name]} type argument(s)")
