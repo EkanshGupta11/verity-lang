@@ -166,6 +166,8 @@ assumptions end-to-end.
 ## Acceptance rule
 
 A milestone may be marked complete only for the subset documented and tested
-at its exit gate. This audit does not promote M3 or M4 to complete, and it does
-not imply that all Python packages or Python object behaviors are supported
-by Verity source today.
+at its exit gate. M3 and M4 are closed for the accepted restricted profiles documented in
+their acceptance reassessments and the roadmap. Their explicit expansion
+backlogs remain open; unsupported constructs stay UNKNOWN or outside the
+analysis profile. This does not imply that all Python packages or Python
+object behaviors are supported by Verity source today.
