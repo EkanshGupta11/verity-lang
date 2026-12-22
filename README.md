@@ -35,6 +35,8 @@ See:
 - [Ownership, borrowing, and effects model](docs/specification/ownership-effects-v0.1.md)
 - [Verification model v0.1 (restricted Z3 implementation)](docs/specification/verification-model-v0.1.md)
 - [M4 Security Verification Engine](docs/verification/m4-security-engine.md)
+- [M5 Python Interoperability](docs/verification/m5-python-interop.md)
+- [M5 Acceptance Audit](docs/audits/m5-acceptance-audit-2026-12-23.md)
 - [M4 Acceptance Reassessment](docs/verification/m4-acceptance-reassessment.md)
 - [Architecture](docs/architecture/README.md)
 - [Python backend v0.1](docs/backend-python-v0.1.md)
