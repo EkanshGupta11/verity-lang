@@ -870,3 +870,66 @@ def test_nominal_object_type_is_preserved_for_optional_return(monkeypatch):
     assert returned._value is counter._value
     assert returned.object_type == "Counter"
     assert loaded.call("identity", None) is None
+
+
+
+def test_external_resource_return_is_adopted_and_explicitly_closed(monkeypatch):
+    from verity.interop import PythonResourceHandle
+
+    class Resource:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    raw = Resource()
+    module = types.ModuleType("interop_resource_return")
+    module.open_resource = lambda: raw
+    monkeypatch.setitem(sys.modules, "interop_resource_return", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_resource_return", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "open_resource", "parameters": [], "returns": "Resource",
+            "effect": "io",
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    handle = loaded.call("open_resource")
+    assert isinstance(handle, PythonResourceHandle)
+    assert handle.state == "owned"
+    assert handle._borrow() is raw
+    handle.close()
+    assert raw.closed
+    assert handle.state == "closed"
+
+
+def test_optional_external_resource_return_preserves_none_and_adopts_values(monkeypatch):
+    class Resource:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    raw = Resource()
+    module = types.ModuleType("interop_optional_resource_return")
+    module.open_resource = lambda present: raw if present else None
+    monkeypatch.setitem(sys.modules, "interop_optional_resource_return", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_optional_resource_return", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "open_resource",
+            "parameters": [{"name": "present", "type": "Bool"}],
+            "returns": "Optional[Resource]", "effect": "io",
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    assert loaded.call("open_resource", False) is None
+    handle = loaded.call("open_resource", True)
+    handle.close()
+    assert raw.closed
