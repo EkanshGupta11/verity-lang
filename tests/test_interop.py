@@ -286,3 +286,21 @@ def test_external_contract_rejects_unknown_names_at_manifest_load():
     }
     with pytest.raises(InteropError, match="unknown name"):
         InteropManifest.from_data(data)
+
+
+def test_external_predicate_evaluation_bounds_large_runtime_values(monkeypatch):
+    module = types.ModuleType("interop_predicate_limits")
+    module.identity = lambda value: value
+    monkeypatch.setitem(sys.modules, "interop_predicate_limits", module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": "interop_predicate_limits", "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "identity", "parameters": [{"name": "value", "type": "Int"}],
+            "returns": "Int", "requires": ["value > 0"],
+        }],
+    }
+    loaded = load_python_module(InteropManifest.from_data(data))
+    with pytest.raises(InteropError, match="4096-bit"):
+        loaded.call("identity", 1 << 4096)
