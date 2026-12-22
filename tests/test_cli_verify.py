@@ -309,3 +309,11 @@ fn identity(value: Int) -> Int:
     assert "external Python implementations are outside the verified proof profile" in (
         payload["functions"][0]["unsupported"][0]
     )
+    assumption = payload["external_assumptions"][0]
+    assert assumption["requires"] == ["value >= 0"]
+    assert assumption["ensures"] == ["result == value"]
+    assert assumption["caller_preconditions"] == "NOT_DISCHARGED"
+    assert assumption["callee_guarantees"] == "ASSUMED_NOT_PROVED"
+    assert assumption["assumption_provenance"] == (
+        "external_interface_assumption_not_proof"
+    )
