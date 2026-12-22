@@ -953,3 +953,54 @@ def test_external_module_import_failure_redacts_exception_message(monkeypatch):
     )
     assert "secret-value" not in str(captured.value)
     assert "/private/config.json" not in str(captured.value)
+
+
+def test_resource_scope_closes_in_reverse_order_and_skips_consumed_handles():
+    from verity.interop import PythonResourceScope, create_python_resource
+
+    closed = []
+    scope = PythonResourceScope()
+    first = scope.adopt("first", lambda value: closed.append(value))
+    second = scope.adopt("second", lambda value: closed.append(value))
+    moved = scope.adopt("transferred", lambda value: closed.append(value))
+    moved._move()
+
+    with scope:
+        assert first.state == "owned"
+        assert second.state == "owned"
+    assert closed == ["second", "first"]
+    assert moved.state == "moved"
+    scope.close()
+    assert closed == ["second", "first"]
+
+
+def test_resource_scope_closes_everything_after_a_cleanup_failure():
+    from verity.interop import InteropError, PythonResourceScope
+
+    closed = []
+    scope = PythonResourceScope()
+    scope.adopt("first", lambda value: closed.append(value))
+
+    def fail(value):
+        closed.append(value)
+        raise RuntimeError("private detail")
+
+    scope.adopt("second", fail)
+    scope.adopt("third", lambda value: closed.append(value))
+    with pytest.raises(InteropError, match="cleanup failed \\(RuntimeError\\)") as error:
+        scope.close()
+    assert "private detail" not in str(error.value)
+    assert closed == ["third", "second", "first"]
+
+
+def test_resource_scope_rejects_duplicate_and_post_close_registration():
+    from verity.interop import InteropError, PythonResourceScope, create_python_resource
+
+    scope = PythonResourceScope()
+    resource = create_python_resource(object(), lambda value: None)
+    scope.own(resource)
+    with pytest.raises(InteropError, match="already owned"):
+        scope.own(resource)
+    scope.close()
+    with pytest.raises(InteropError, match="scope is closed"):
+        scope.own(create_python_resource(object(), lambda value: None))
