@@ -63,13 +63,15 @@ class TypeSpec:
             if depth != 0:
                 raise InteropError("unbalanced generic type brackets")
             args.append(cls.parse(body[start:].strip()))
-        arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1}
+        arities = {"List": 1, "Tuple": 1, "Dict": 2, "Optional": 1, "Object": 1}
         if name in arities and len(args) != arities[name]:
             raise InteropError(f"{name} expects {arities[name]} type argument(s)")
         if name not in {*arities, "Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"}:
             raise InteropError(f"unsupported boundary type: {name}")
-        if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None", "Object"} and args:
+        if name in {"Any", "Int", "Bool", "String", "Bytes", "Float", "None"} and args:
             raise InteropError(f"{name} does not accept type arguments")
+        if name == "Object" and args and not args[0].name.isidentifier():
+            raise InteropError("Object type argument must be a declared object type name")
         return cls(name, tuple(args))
 
 
@@ -87,6 +89,10 @@ def _matches(value: object, spec: TypeSpec, path: str) -> None:
         # The wrapped Python object and its invariants remain unverified.
         "Object": lambda v: isinstance(v, PythonObjectHandle),
     }
+    if name == "Object" and spec.arguments:
+        if not isinstance(value, PythonObjectHandle) or value.object_type != spec.arguments[0].name:
+            raise InteropError(f"{path} expected Object[{spec.arguments[0].name}]")
+        return
     if name in valid:
         if not valid[name](value):
             raise InteropError(f"{path} expected {name}, got {type(value).__name__}")
