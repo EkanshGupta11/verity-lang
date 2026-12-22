@@ -8,6 +8,8 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import inspect
+import ast
+import operator
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -118,12 +120,14 @@ class ExternalFunctionContract:
     parameters: tuple[ParameterContract, ...]
     returns: TypeSpec
     effect: str = "unknown"
+    requires: tuple[str, ...] = ()
+    ensures: tuple[str, ...] = ()
 
     @classmethod
     def from_data(cls, data: object) -> ExternalFunctionContract:
         if not isinstance(data, Mapping):
             raise InteropError("function contract must be an object")
-        if set(data) - {"name", "parameters", "returns", "effect"}:
+        if set(data) - {"name", "parameters", "returns", "effect", "requires", "ensures"}:
             raise InteropError("function contract contains unknown fields")
         name = data.get("name")
         params = data.get("parameters")
@@ -146,7 +150,105 @@ class ExternalFunctionContract:
         effect = data.get("effect", "unknown")
         if effect not in {"pure", "io", "state", "unknown"}:
             raise InteropError("effect must be pure, io, state, or unknown")
-        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect)
+        requires = _parse_predicates(data.get("requires", []), "requires")
+        ensures = _parse_predicates(data.get("ensures", []), "ensures")
+        return cls(name, tuple(parsed), TypeSpec.parse(data["returns"]), effect, requires, ensures)
+
+ 
+_BINARY_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+                     ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
+_COMPARE_OPERATORS = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
+                      ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
+
+
+def _parse_predicates(value: object, field: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or any(not isinstance(x, str) or not x.strip() or len(x) > 512 for x in value):
+        raise InteropError(f"{field} must be a list of non-empty expressions (max 512 chars)")
+    result = []
+    for expression in value:
+        try:
+            node = ast.parse(expression, mode="eval").body
+        except SyntaxError as exc:
+            raise InteropError(f"invalid {field} expression: {expression!r}") from exc
+        _validate_predicate_node(node)
+        result.append(expression)
+    return tuple(result)
+
+
+def _validate_predicate_node(node: ast.expr) -> None:
+    if isinstance(node, ast.Constant) and type(node.value) in {int, bool, str}:
+        return
+    if isinstance(node, ast.Name) and node.id.isidentifier() and not node.id.startswith("_"):
+        return
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPERATORS:
+        _validate_predicate_node(node.left)
+        _validate_predicate_node(node.right)
+        return
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.Not, ast.USub, ast.UAdd)):
+        _validate_predicate_node(node.operand)
+        return
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
+        for item in node.values:
+            _validate_predicate_node(item)
+        return
+    if isinstance(node, ast.Compare) and all(type(op) in _COMPARE_OPERATORS for op in node.ops):
+        _validate_predicate_node(node.left)
+        for item in node.comparators:
+            _validate_predicate_node(item)
+        return
+    raise InteropError("contract expression uses an unsupported or unsafe operation")
+
+
+def _evaluate_predicate(node: ast.expr, env: Mapping[str, object]) -> object:
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id not in env:
+            raise InteropError(f"contract expression references unknown name {node.id!r}")
+        return env[node.id]
+    if isinstance(node, ast.BinOp):
+        left, right = _evaluate_predicate(node.left, env), _evaluate_predicate(node.right, env)
+        if type(left) not in {int, str} or type(right) is not type(left):
+            raise InteropError("contract arithmetic requires matching Int or String operands")
+        if isinstance(node.op, (ast.FloorDiv, ast.Mod)) and right == 0:
+            raise InteropError("contract expression divides by zero")
+        return _BINARY_OPERATORS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp):
+        value = _evaluate_predicate(node.operand, env)
+        if isinstance(node.op, ast.Not):
+            if type(value) is not bool:
+                raise InteropError("contract 'not' requires Bool")
+            return not value
+        if type(value) is not int:
+            raise InteropError("contract unary arithmetic requires Int")
+        return -value if isinstance(node.op, ast.USub) else value
+    if isinstance(node, ast.BoolOp):
+        values = [_evaluate_predicate(item, env) for item in node.values]
+        if any(type(item) is not bool for item in values):
+            raise InteropError("contract boolean operators require Bool operands")
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.Compare):
+        left = _evaluate_predicate(node.left, env)
+        for op, expr in zip(node.ops, node.comparators):
+            right = _evaluate_predicate(expr, env)
+            if type(left) is not type(right) or not _COMPARE_OPERATORS[type(op)](left, right):
+                return False
+            left = right
+        return True
+    raise InteropError("unsupported contract expression")
+
+
+def _check_predicates(expressions: tuple[str, ...], env: Mapping[str, object],
+                      phase: str, name: str) -> None:
+    for expression in expressions:
+        try:
+            result = _evaluate_predicate(ast.parse(expression, mode="eval").body, env)
+        except InteropError as exc:
+            raise InteropError(f"{name} {phase} could not be checked: {exc}") from exc
+        if type(result) is not bool:
+            raise InteropError(f"{name} {phase} must evaluate to Bool: {expression}")
+        if not result:
+            raise InteropError(f"{name} {phase} failed: {expression}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +399,7 @@ class ExternalPythonFunction:
             raise InteropError(f"{self.contract.name} missing argument(s): {', '.join(missing)}")
         for parameter in self.contract.parameters:
             _matches(bound[parameter.name], parameter.type, f"{self.contract.name}.{parameter.name}")
+        _check_predicates(self.contract.requires, bound, "precondition", self.contract.name)
         converted_args = tuple(
             _unwrap(value, parameter.type)
             for value, parameter in zip(args, self.contract.parameters)
@@ -315,6 +418,7 @@ class ExternalPythonFunction:
             ) from exc
         result = _wrap(result, self.contract.returns, self.trust)
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
+        _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
         return result
 
 
