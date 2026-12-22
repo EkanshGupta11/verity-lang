@@ -129,11 +129,16 @@ import-time code. This is an explicit external-code trust boundary. Runtime
 calls are dispatched only through manifest-declared functions and retain the
 manifest trust label. No external implementation becomes VERIFIED.
 
-External Python exceptions are normalized to `InteropError` without
-forwarding the original exception message across the boundary; dependency
-messages can contain secrets, filesystem paths, or query data. The current
-error reports the declared function and exception class only. Typed exception
-translation remains future M5 work and requires an explicit interface mapping.
+External Python exceptions are normalized without forwarding original exception
+messages across the boundary; dependency messages can contain secrets,
+filesystem paths, or query data. By default, the caller receives a generic
+`InteropError` naming only the declared function and exception class. A manifest
+may explicitly map a built-in `Exception` subclass to a stable uppercase error
+code, for example `{"KeyError": "NOT_FOUND"}`. The runtime then raises
+`ExternalCallError` carrying the function name and stable code, never the raw
+exception message. Custom exception classes are not loadable through this
+mapping yet. This is error normalization, not proof that the dependency raises
+only the declared errors.
 
 The verifier explicitly returns `UNKNOWN` for a module containing referenced
 external Python functions, even when the interface declares a `pure` effect.
@@ -225,3 +230,28 @@ must remain disabled until the verifier has a sound rule for caller obligations,
 assumption provenance, and proof composition. This preserves the M3 rule that
 an unsupported or untrusted proof dependency yields `UNKNOWN`, never
 `VERIFIED`.
+
+
+## Exact dependency locks (M5)
+
+A manifest may retain portable version constraints (for example `>=1.4`).
+For reproducible deployments, the runtime API can create a separate exact
+lockfile from the currently installed environment:
+
+```python
+from verity.interop import create_dependency_lock, load_python_module
+
+lock = create_dependency_lock(manifest)
+lock_data = lock.to_data()
+# Persist lock_data as JSON under version control or deployment control.
+loaded = load_python_module(manifest, dependency_lock=lock)
+```
+
+The lock format is `verity-python-lock` version `1.0`. It pins every
+declared distribution to an exact installed version, sorts entries
+deterministically, checks that lock entries match the manifest, and rejects
+runtime environments whose installed versions differ. Lock creation does not
+resolve, download, or install packages. A lockfile is not a full transitive
+environment lock: transitive dependencies must be declared/locked by the
+deployment's package manager, and artifact hashes/platform markers are not
+currently represented.
