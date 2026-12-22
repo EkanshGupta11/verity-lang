@@ -1,5 +1,7 @@
 # Development Roadmap
 
+Implementation/status reconciliation for M1–M5.4: [M1–M5 implementation alignment audit](audits/m1-m5-implementation-alignment-2026-12-22.md).
+
 This roadmap is a sequence of acceptance gates, not a claim that the features are already implemented.
 
 ## M0 — Specification baseline
