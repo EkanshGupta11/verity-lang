@@ -8,7 +8,9 @@ unrepresentable until their validator, verifier, and backend support lands.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from verity.frontend.ast import SourceSpan
@@ -58,6 +60,9 @@ class IRFunctionHeaderV03:
     external_alias: str | None = None
     external_name: str | None = None
     external_trust: str | None = None
+    external_contract_id: str | None = None
+    external_requires: tuple[str, ...] | None = None
+    external_ensures: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +88,23 @@ class IRV03Diagnostic:
     code: str
     message: str
     span: SourceSpan
+
+
+
+def external_contract_fingerprint(
+    module: str, alias: str, name: str, trust: str,
+    parameter_types: tuple[TypeExpr, ...], result_type: TypeExpr,
+    effects: frozenset[str], requires: tuple[str, ...], ensures: tuple[str, ...],
+) -> str:
+    """Stable identity for an external interface contract and its assumptions."""
+    payload = {
+        "module": module, "alias": alias, "name": name, "trust": trust,
+        "parameters": [type_to_data(item) for item in parameter_types],
+        "result": type_to_data(result_type), "effects": sorted(effects),
+        "requires": list(requires), "ensures": list(ensures),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
@@ -141,6 +163,11 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
             function.external_name,
             function.external_trust,
         )
+        contract_fields = (
+            function.external_contract_id,
+            function.external_requires,
+            function.external_ensures,
+        )
         if any(item is not None for item in external_fields):
             if not all(isinstance(item, str) and item for item in external_fields):
                 diagnostics.append(IRV03Diagnostic(
@@ -151,6 +178,19 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
             }:
                 diagnostics.append(IRV03Diagnostic(
                     "V3012", "external function has an invalid trust label", function.span
+                ))
+            elif any(item is not None for item in contract_fields) and (
+                not isinstance(function.external_contract_id, str)
+                or re.fullmatch(r"[0-9a-f]{64}", function.external_contract_id) is None
+                or not isinstance(function.external_requires, tuple)
+                or not isinstance(function.external_ensures, tuple)
+                or any(not isinstance(item, str) for item in (
+                    *function.external_requires, *function.external_ensures
+                ))
+            ):
+                diagnostics.append(IRV03Diagnostic(
+                    "V3016", "external contract identity or predicates are malformed",
+                    function.span,
                 ))
             elif function.type_parameters:
                 diagnostics.append(IRV03Diagnostic(
@@ -177,6 +217,18 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
                         "V3015", "duplicate external function identity", function.span
                     ))
                 external_symbols.add(external_identity)
+                if function.external_contract_id is not None:
+                    expected_contract_id = external_contract_fingerprint(
+                        function.external_module, function.external_alias,
+                        function.external_name, function.external_trust,
+                        function.parameter_types, function.result_type, function.effects,
+                        function.external_requires, function.external_ensures,
+                    )
+                    if function.external_contract_id != expected_contract_id:
+                        diagnostics.append(IRV03Diagnostic(
+                            "V3017", "external contract fingerprint does not match its metadata",
+                            function.span,
+                        ))
         variables = frozenset(function.type_parameters)
         try:
             for item in (*function.parameter_types, function.result_type):
@@ -266,6 +318,9 @@ def module_v03_to_data(module: IRModuleV03) -> dict[str, object]:
                 "external_alias": item.external_alias,
                 "external_name": item.external_name,
                 "external_trust": item.external_trust,
+                "external_contract_id": item.external_contract_id,
+                "external_requires": list(item.external_requires or ()),
+                "external_ensures": list(item.external_ensures or ()),
             }
             for item in module.functions
         ],
@@ -341,7 +396,10 @@ def module_v03_from_data(value: object) -> IRModuleV03:
         external_keys = legacy_keys | {
             "external_module", "external_alias", "external_name", "external_trust",
         }
-        if not isinstance(item, dict) or set(item) not in (legacy_keys, external_keys):
+        contract_keys = external_keys | {
+            "external_contract_id", "external_requires", "external_ensures",
+        }
+        if not isinstance(item, dict) or set(item) not in (legacy_keys, external_keys, contract_keys):
             raise ValueError("malformed IR v0.3 function header")
         if (
             type(item["id"]) is not int
@@ -365,6 +423,9 @@ def module_v03_from_data(value: object) -> IRModuleV03:
             item.get("external_alias"),
             item.get("external_name"),
             item.get("external_trust"),
+            item.get("external_contract_id"),
+            tuple(item["external_requires"]) if "external_requires" in item else None,
+            tuple(item["external_ensures"]) if "external_ensures" in item else None,
         ))
 
     module = IRModuleV03(
