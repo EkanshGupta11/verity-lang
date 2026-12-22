@@ -217,6 +217,26 @@ implementations remain outside the proof boundary.
 or sandbox. FFI source types are currently limited to `Int`, `Bool`, and
 `String`; broader object, collection, and resource semantics remain M5 work.
 
+### M5.4 — External contract semantics
+
+**Status: runtime contract-checking slice implemented; static proof integration remains open.**
+
+- [x] Add bounded, non-evaluating manifest predicates for preconditions and
+  postconditions, including a distinguished `result` name.
+- [x] Reject calls violating preconditions and reject returned values violating
+  postconditions after ordinary runtime type checks.
+- [x] Reject unsafe expression forms such as calls, attributes, and indexing.
+- [x] Test successful and failing contracts, unknown names, and unsafe syntax.
+- [ ] Carry contract IDs, predicates, and trust provenance through typed IR,
+  serialization, code generation, and artifact manifests.
+- [ ] Add sound modular proof rules that expose caller obligations and
+  explicitly labelled external assumptions; never treat assumed guarantees as
+  proofs of the Python implementation.
+
+**Exit gate:** runtime checks and static proof obligations are both explicit;
+external assumptions are provenance-tracked and cannot silently produce
+`VERIFIED` claims.
+
 ### Remaining M5 work
 
 - [x] Source-level module imports with explicit alias-to-manifest binding,
@@ -227,8 +247,12 @@ or sandbox. FFI source types are currently limited to `Int`, `Bool`, and
   contracts, including argument/return boundary checks.
 - [x] Preserve external-call contract identity in typed executable IR and
   generated code for scalar `Int`, `Bool`, and `String` contracts.
-- [ ] External preconditions/assumptions and postconditions/guarantees, with
-  explicit effect mapping and verifier treatment.
+- [x] Runtime-checked external preconditions and postconditions for the
+  restricted safe expression profile; failures reject calls before/after
+  dispatch as appropriate. These checks are not proof evidence.
+- [ ] Preserve pre/postconditions and assumption provenance in typed IR and
+  generated artifact manifests; define verifier rules for caller obligations
+  and callee guarantees without upgrading external implementations.
 - [x] Runtime opaque Python object handles; raw Python objects cannot bypass
   the declared boundary and handles retain the external trust label.
 - [ ] Source-level object handles, attribute/method contracts, identity,
