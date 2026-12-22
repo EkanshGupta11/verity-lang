@@ -626,3 +626,71 @@ def test_opaque_object_rejects_missing_declared_method(monkeypatch):
     loaded = load_python_module(InteropManifest.from_data(data))
     with pytest.raises(InteropError, match="lacks declared method"):
         loaded.call("create")
+
+
+
+def test_async_python_calls_enforce_contracts_and_require_async_dispatch(monkeypatch):
+    import asyncio
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_async_fixture",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "fetch_value",
+            "parameters": [{"name": "key", "type": "String"}],
+            "returns": "Int",
+            "effect": "io",
+            "async": True,
+            "requires": ["len(key) > 0"],
+            "ensures": ["result >= 0"],
+        }],
+    }
+    module = types.ModuleType("interop_async_fixture")
+
+    async def fetch_value(key):
+        return len(key)
+
+    module.fetch_value = fetch_value
+    monkeypatch.setitem(sys.modules, "interop_async_fixture", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    assert asyncio.run(loaded.call_async("fetch_value", "verity")) == 6
+    with pytest.raises(InteropError, match="use call_async"):
+        loaded.call("fetch_value", "verity")
+    with pytest.raises(InteropError, match="expected String"):
+        asyncio.run(loaded.call_async("fetch_value", 42))
+
+
+def test_async_python_exception_mapping_is_redacted(monkeypatch):
+    import asyncio
+
+    data = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_async_error",
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "fetch",
+            "parameters": [],
+            "returns": "Int",
+            "async": True,
+            "exceptions": {"KeyError": "NOT_FOUND"},
+        }],
+    }
+    module = types.ModuleType("interop_async_error")
+
+    async def fetch():
+        raise KeyError("sensitive payload")
+
+    module.fetch = fetch
+    monkeypatch.setitem(sys.modules, "interop_async_error", module)
+    loaded = load_python_module(InteropManifest.from_data(data))
+    from verity.interop import ExternalCallError
+
+    with pytest.raises(ExternalCallError) as error:
+        asyncio.run(loaded.call_async("fetch"))
+    assert error.value.code == "NOT_FOUND"
+    assert "sensitive payload" not in str(error.value)
