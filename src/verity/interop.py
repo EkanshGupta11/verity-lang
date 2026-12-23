@@ -1135,9 +1135,9 @@ class PythonTaskScope:
     __slots__ = ("_group", "_entered", "_closed", "_tasks")
 
     def __init__(self) -> None:
-        import asyncio
+        from asyncio import TaskGroup
 
-        self._group = asyncio.TaskGroup()
+        self._group = TaskGroup()
         self._entered = False
         self._closed = False
         self._tasks: set[asyncio.Task[object]] = set()
