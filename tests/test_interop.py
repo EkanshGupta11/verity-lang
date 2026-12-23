@@ -1050,3 +1050,41 @@ def test_dependency_lock_skips_inactive_platform_dependencies(monkeypatch):
     monkeypatch.setattr("verity.interop.importlib.metadata.version", unexpected_lookup)
     lock = create_dependency_lock(contract)
     assert lock.to_data()["dependencies"] == []
+
+
+def test_callback_scope_invalidates_callbacks_in_reverse_order():
+    from verity.interop import PythonCallbackScope
+
+    scope = PythonCallbackScope()
+    events = []
+    first = scope.create(lambda value: events.append(("first", value)) or value, ("Int",), "Int")
+    second = scope.create(lambda value: events.append(("second", value)) or value, ("Int",), "Int")
+    assert first(1) == 1
+    assert second(2) == 2
+    scope.close()
+    assert first.closed and second.closed
+    with pytest.raises(InteropError, match="callback is closed"):
+        first(3)
+    scope.close()
+
+
+def test_callback_scope_rejects_duplicate_and_post_close_registration():
+    from verity.interop import PythonCallbackScope, create_python_callback
+
+    scope = PythonCallbackScope()
+    callback = create_python_callback(lambda value: value, ("Int",), "Int")
+    scope.own(callback)
+    with pytest.raises(InteropError, match="already registered"):
+        scope.own(callback)
+    scope.close()
+    with pytest.raises(InteropError, match="scope is closed"):
+        scope.own(create_python_callback(lambda value: value, ("Int",), "Int"))
+
+
+def test_callback_scope_closes_callbacks_on_context_exit():
+    from verity.interop import PythonCallbackScope
+
+    with PythonCallbackScope() as scope:
+        callback = scope.create(lambda: 7, (), "Int")
+        assert callback() == 7
+    assert callback.closed
