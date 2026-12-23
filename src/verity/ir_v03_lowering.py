@@ -15,6 +15,7 @@ from dataclasses import fields as dataclass_fields
 from verity.frontend.ast import (
     AssertStatement,
     AssignmentStatement,
+    AttributeExpression,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
@@ -188,12 +189,14 @@ class _FunctionLowerer:
         constructors: dict[str, IRConstructorHeaderV03],
         type_constructors: dict[str, TypeConstructorInfo],
         refinement_predicates: dict[str, object],
+        field_accessors: dict[tuple[str, str], tuple[IRFunctionHeaderV03, TypeExpr]],
     ) -> None:
         self.declaration = declaration
         self.functions = functions
         self.constructors = constructors
         self.type_constructors = type_constructors
         self.refinement_predicates = refinement_predicates
+        self.field_accessors = field_accessors
         self.type_parameters = frozenset(declaration.type_parameters)
         self.result_type = _type_from_reference(
             declaration.return_type_reference, self.type_parameters
@@ -263,6 +266,30 @@ class _FunctionLowerer:
         if isinstance(expression, NameExpression):
             local = self.lookup(expression.name)
             return IRV03Variable(local.symbol, local.type, span), local.type
+        if isinstance(expression, AttributeExpression):
+            receiver, receiver_type = self.expression(expression.receiver)
+            receiver_base = _base_type(receiver_type)
+            if not isinstance(receiver_base, AppliedType):
+                raise IRV03LoweringError(
+                    f"field access '{expression.attribute}' requires a nominal record receiver"
+                )
+            accessor = self.field_accessors.get(
+                (receiver_base.constructor, expression.attribute)
+            )
+            if accessor is None:
+                raise IRV03LoweringError(
+                    f"nominal type '{receiver_base.constructor}' has no compiled field '{expression.attribute}'"
+                )
+            header, result_type = accessor
+            if receiver_base.arguments:
+                raise IRV03LoweringError(
+                    "field access on generic nominal records is not yet supported by this IR profile"
+                )
+            call = IRV03Call(
+                header.function_id, (), (receiver,), result_type,
+                header.effects, span,
+            )
+            return self.apply_refinement(call, result_type, expected_type, span)
         if isinstance(expression, CallExpression):
             if expression.name in {"move", "borrow", "borrow_mut"}:
                 if len(expression.arguments) != 1 or not isinstance(
@@ -281,11 +308,37 @@ class _FunctionLowerer:
                     IRV03Borrow(owner.symbol, mutable, borrow_type, span),
                     borrow_type,
                 )
-            target = self.functions.get(expression.name)
+            call_name = expression.name
+            call_arguments = expression.arguments
+            if "." in expression.name:
+                receiver_name, member_name = expression.name.split(".", 1)
+                try:
+                    receiver_local = self.lookup(receiver_name)
+                except IRV03LoweringError:
+                    receiver_local = None
+                if receiver_local is not None:
+                    receiver_type = _base_type(receiver_local.type)
+                    candidates = [
+                        item for item in self.functions.values()
+                        if item.name == member_name and item.parameter_types
+                        and item.parameter_types[0] == receiver_type
+                    ]
+                    if len(candidates) != 1:
+                        raise IRV03LoweringError(
+                            f"method '{member_name}' is {'ambiguous' if candidates else 'not declared'} for receiver type {receiver_type!r}"
+                        )
+                    call_name = candidates[0].name
+                    call_arguments = (
+                        NameExpression(receiver_name, span), *expression.arguments
+                    )
+                else:
+                    call_name = expression.name
+            target = self.functions.get(call_name)
             if target is not None:
+                expression = CallExpression(call_name, tuple(call_arguments), span)
                 if len(expression.arguments) != len(target.parameter_types):
                     raise IRV03LoweringError(
-                        f"call to '{expression.name}' has the wrong number of arguments"
+                        f"call to '{call_name}' has the wrong number of arguments"
                     )
                 # Function type parameters are universally quantified per
                 # declaration. Alpha-rename them at each call site so a callee
@@ -325,7 +378,7 @@ class _FunctionLowerer:
                         )
                     except TypeAlgebraError as exc:
                         raise IRV03LoweringError(
-                            f"argument {index + 1} to '{expression.name}' has an incompatible type"
+                            f"argument {index + 1} to '{call_name}' has an incompatible type"
                         ) from exc
                     arguments.append(lowered_argument)
                 if expected_type is not None:
@@ -343,7 +396,7 @@ class _FunctionLowerer:
                 if missing:
                     raise IRV03LoweringError(
                         f"cannot infer type parameter(s) "
-                        f"{', '.join(sorted(fresh_names))} for call to '{expression.name}'"
+                        f"{', '.join(sorted(fresh_names))} for call to '{call_name}'"
                     )
                 type_arguments = tuple(
                     substitutions[fresh_names[name]]
@@ -935,6 +988,28 @@ def lower_ast_v03(
     all_headers = [*headers, *external_headers]
     functions_by_name = {item.name: item for item in headers}
     functions_by_name.update(external_by_source_name)
+    field_accessors: dict[tuple[str, str], tuple[IRFunctionHeaderV03, TypeExpr]] = {}
+    accessor_headers: list[IRFunctionHeaderV03] = []
+    accessor_specs: list[tuple[IRFunctionHeaderV03, IRConstructorHeaderV03, int, TypeExpr]] = []
+    next_generated_id = external_id
+    for declaration in module.type_declarations:
+        if declaration.type_parameters or len(declaration.variants) != 1:
+            continue
+        variant = declaration.variants[0]
+        constructor = constructors_by_name[variant.name]
+        for field_index, field in enumerate(variant.fields):
+            field_type = _type_from_reference(field.type, frozenset())
+            accessor_name = f"__verity_nominal_get_{declaration.name}_{field.name}"
+            header = IRFunctionHeaderV03(
+                FunctionId(next_generated_id), accessor_name, (),
+                (AppliedType(declaration.name, ()),), field_type,
+                frozenset(), field.span,
+            )
+            next_generated_id += 1
+            accessor_headers.append(header)
+            accessor_specs.append((header, constructor, field_index, field_type))
+            field_accessors[(declaration.name, field.name)] = (header, field_type)
+
     refinement_predicates = _refinement_predicates(module)
     bodies = [
         _FunctionLowerer(
@@ -943,16 +1018,37 @@ def lower_ast_v03(
             constructors_by_name,
             type_constructors_by_name,
             refinement_predicates,
+            field_accessors,
         ).lower(function_ids[declaration.name])
         for declaration in module.declarations
     ]
+    for header, constructor, selected_index, field_type in accessor_specs:
+        span = header.span
+        owner_type = AppliedType(constructor.parent_type, ())
+        owner_symbol = SymbolId(0)
+        binder_symbols = tuple(SymbolId(index + 1) for index in range(len(constructor.field_types)))
+        binder_types = tuple(constructor.field_types)
+        pattern = IRV03ConstructorPattern(
+            constructor.constructor_id,
+            tuple(zip(binder_symbols, binder_types)),
+            span,
+        )
+        selected = IRV03Variable(binder_symbols[selected_index], field_type, span)
+        match = IRV03Match(
+            IRV03Variable(owner_symbol, owner_type, span),
+            (IRV03MatchCase(pattern, (IRV03Return(selected, span),), span),),
+            span,
+        )
+        bodies.append(IRV03FunctionBody(
+            header.function_id, (owner_symbol,), (match,)
+        ))
 
     result = IRV03BodyModule(
         IRModuleV03(
             module.module_path[-1],
             type_constructors,
             tuple(constructor_headers),
-            tuple(all_headers),
+            tuple([*all_headers, *accessor_headers]),
         ),
         tuple(bodies),
     )
