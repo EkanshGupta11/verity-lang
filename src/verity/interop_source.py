@@ -12,7 +12,14 @@ from pathlib import Path
 
 from verity.frontend.ast import ASTNode, module_from_ast
 from verity.frontend.semantic import SemanticResult, analyze_ast
-from verity.interop import InteropError, InteropManifest, PythonModule, load_python_module
+from verity.interop import (
+    ExternalErr,
+    ExternalOk,
+    InteropError,
+    InteropManifest,
+    PythonModule,
+    load_python_module,
+)
 
 
 class PythonImportResolutionError(ValueError):
@@ -131,3 +138,50 @@ class PythonImportEnvironment:
                 f"unknown Python import alias '{alias}'"
             ) from exc
         return module.call(function_name, *args, **kwargs)
+
+    def call_result(
+        self, qualified_name: str, *args: object, **kwargs: object
+    ) -> ExternalOk | ExternalErr:
+        """Invoke a declared source import and convert only declared exceptions.
+
+        Argument/return boundary failures and undeclared exceptions continue to
+        raise. This is an explicit source-import runtime API; it does not claim
+        that ordinary source calls are implicitly exception-safe.
+        """
+        alias, function_name = self._split_external_target(qualified_name)
+        try:
+            function = self.modules[alias].functions[function_name]
+        except KeyError as exc:
+            raise PythonImportResolutionError(
+                f"unknown or undeclared Python function '{qualified_name}'"
+            ) from exc
+        return function.call_result(*args, **kwargs)
+
+    async def call_async_result(
+        self, qualified_name: str, *args: object, **kwargs: object
+    ) -> ExternalOk | ExternalErr:
+        """Async source-import counterpart; catches declared failures at await."""
+        alias, function_name = self._split_external_target(qualified_name)
+        try:
+            function = self.modules[alias].functions[function_name]
+        except KeyError as exc:
+            raise PythonImportResolutionError(
+                f"unknown or undeclared Python function '{qualified_name}'"
+            ) from exc
+        return await function.call_async_result(*args, **kwargs)
+
+    @staticmethod
+    def _split_external_target(qualified_name: str) -> tuple[str, str]:
+        if not isinstance(qualified_name, str) or qualified_name.count(".") < 1:
+            raise PythonImportResolutionError(
+                "foreign calls must use an explicit alias.function target"
+            )
+        alias, function_name = qualified_name.split(".", 1)
+        if (
+            not alias.isidentifier()
+            or not function_name.isidentifier()
+        ):
+            raise PythonImportResolutionError(
+                "foreign call target must be alias.function"
+            )
+        return alias, function_name
