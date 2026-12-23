@@ -457,7 +457,7 @@ def test_compile_command_reuses_integrity_checked_build_cache(
     output = tmp_path / "cached.py"
     cache = tmp_path / ".verity-cache"
     source.write_text(
-        "module cached\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        "module cached\n\nfn answer() -> Int:\n    return 42\n",
         encoding="utf-8",
     )
     command = [
@@ -475,7 +475,7 @@ def test_compile_command_reuses_integrity_checked_build_cache(
     assert "CACHE HIT" in second
     assert output.read_text(encoding="utf-8") == generated
     source.write_text(
-        "module cached\\n\\nfn answer() -> Int:\\n    return 43\\n",
+        "module cached\n\nfn answer() -> Int:\n    return 43\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", command)
