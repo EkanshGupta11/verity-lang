@@ -1200,7 +1200,13 @@ class PythonTaskScope:
             raise InteropError("task scope is not active")
         if not inspect.iscoroutine(coroutine):
             raise InteropError("task scope accepts coroutine objects only")
-        task = self._group.create_task(coroutine, name=name)
+        try:
+            task = self._group.create_task(coroutine, name=name)
+        except BaseException:
+            # TaskGroup on Python 3.11/3.12 does not always close a rejected
+            # coroutine (e.g. when a child has already failed). Never leak it.
+            coroutine.close()
+            raise
         self._tasks.add(task)
         return task
 
