@@ -1477,3 +1477,48 @@ fn read(value: Int) -> Int:
     )
     assert not result.ok
     assert any(item.code == "V1078" for item in result.diagnostics)
+
+def test_accepts_nominal_record_fields_and_receiver_typed_methods() -> None:
+    result = _analyze(
+        """module nominal_semantics
+
+type Point = Point(x: Int, y: Int)
+
+fn sum(self: Point) -> Int:
+    return self.x + self.y
+
+fn main() -> Int:
+    let point: Point = Point(19, 23)
+    return point.sum()
+"""
+    )
+    assert result.ok, result.diagnostics
+
+
+def test_rejects_unknown_nominal_record_field() -> None:
+    result = _analyze(
+        """module nominal_bad_field
+
+type Point = Point(x: Int, y: Int)
+
+fn invalid(point: Point) -> Int:
+    return point.z
+"""
+    )
+    assert any(item.code == "V1080" for item in result.diagnostics)
+
+
+def test_rejects_method_not_declared_for_receiver_type() -> None:
+    result = _analyze(
+        """module nominal_bad_method
+
+type Point = Point(x: Int)
+
+fn magnitude(self: Point) -> Int:
+    return self.x
+
+fn invalid(value: Int) -> Int:
+    return value.magnitude()
+"""
+    )
+    assert any(item.code == "V1079" for item in result.diagnostics)
