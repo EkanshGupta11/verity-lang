@@ -483,6 +483,35 @@ class _Analyzer:
         expected_type: VerityType | str | None = None,
     ) -> VerityType | str | None:
         if "." in expression.name:
+            receiver_name, member_name = expression.name.split(".", 1)
+            receiver_binding = next(
+                (scope[receiver_name] for scope in reversed(self.scopes) if receiver_name in scope),
+                None,
+            )
+            if receiver_binding is not None:
+                receiver_type = self._type_label(receiver_binding.type)
+                candidates = [
+                    item for item in self.functions.values()
+                    if item.name == member_name and item.parameters
+                    and item.parameters[0].type_reference is not None
+                    and self._reference_label(item.parameters[0].type_reference) == receiver_type
+                ]
+                if len(candidates) != 1:
+                    self.diagnostics.append(SemanticDiagnostic(
+                        "V1079",
+                        f"method '{member_name}' is {'ambiguous' if candidates else 'not declared'} for receiver type '{receiver_type}'",
+                        expression.span,
+                    ))
+                    for argument in expression.arguments:
+                        self._typed_expression(argument)
+                    return None
+                method = candidates[0]
+                rewritten = CallExpression(
+                    method.name,
+                    (NameExpression(receiver_name, expression.span), *expression.arguments),
+                    expression.span,
+                )
+                return self._call_expression(rewritten, expected_type)
             return self._external_call_expression(expression)
         handled, result = self._security_intrinsic(expression)
         if handled:
@@ -840,13 +869,32 @@ class _Analyzer:
         if isinstance(expression, BooleanLiteral):
             return VerityType.BOOL
         if isinstance(expression, AttributeExpression):
-            self._typed_expression(expression.receiver)
-            self.diagnostics.append(SemanticDiagnostic(
-                "V1078",
-                f"attribute '{expression.attribute}' cannot be resolved: nominal object member declarations are not yet supported",
-                expression.span,
-            ))
-            return None
+            receiver_type = self._typed_expression(expression.receiver)
+            if receiver_type is None:
+                return None
+            type_name, type_arguments = self._split_type_label(self._type_label(receiver_type))
+            declaration = self.type_declarations.get(type_name)
+            if declaration is None or len(declaration.variants) != 1:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1078",
+                    f"attribute '{expression.attribute}' is not a field of nominal record type '{type_name}'",
+                    expression.span,
+                ))
+                return None
+            if declaration.type_parameters:
+                substitutions = dict(zip(declaration.type_parameters, type_arguments))
+            else:
+                substitutions = {}
+            fields = declaration.variants[0].fields
+            field = next((item for item in fields if item.name == expression.attribute), None)
+            if field is None:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1080",
+                    f"nominal type '{type_name}' has no field '{expression.attribute}'",
+                    expression.span,
+                ))
+                return None
+            return self._instantiate_type_reference(field.type, substitutions)
         if isinstance(expression, CallExpression):
             return self._call_expression(expression, expected_type)
         if isinstance(expression, NameExpression):
