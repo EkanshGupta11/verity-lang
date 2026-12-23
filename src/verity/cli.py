@@ -167,6 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
     bundle_install.add_argument("bundle")
     bundle_install.add_argument("--target")
 
+    plan = subparsers.add_parser("build-plan", help="plan incremental project builds")
+    plan.add_argument("sources", nargs="+", help="project-relative .vpy source files")
+    plan.add_argument("--previous", help="previous graph manifest JSON")
+    plan.add_argument("--output", help="write the current graph manifest to this path")
+
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
     security.add_argument("--format", choices=("text", "json"), default="json")
@@ -272,6 +277,38 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "build-plan":
+        from verity.project_graph import ProjectGraph
+
+        try:
+            sources = {}
+            for raw_path in args.sources:
+                path = Path(raw_path)
+                if raw_path in sources:
+                    raise ValueError(f"duplicate source path: {raw_path}")
+                sources[raw_path] = path.read_text(encoding="utf-8")
+            graph = ProjectGraph.from_sources(sources)
+            previous = None
+            if args.previous:
+                previous = json.loads(Path(args.previous).read_text(encoding="utf-8"))
+                if not isinstance(previous, dict):
+                    raise ValueError("previous graph manifest must be a JSON object")
+            plan = graph.plan(previous)
+            if args.output:
+                Path(args.output).write_text(
+                    json.dumps(graph.to_manifest(), indent=2, sort_keys=True) + "\\n",
+                    encoding="utf-8",
+                )
+        except (OSError, ValueError) as exc:
+            print(f"verity build-plan: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps({
+            "order": plan.order,
+            "changed": plan.changed,
+            "unchanged": plan.unchanged,
+            "fingerprints": plan.fingerprints,
+        }, indent=2, sort_keys=True))
+        return 0
     if args.command == "run":
         original_argv = sys.argv[:]
         try:
