@@ -63,6 +63,7 @@ class IRFunctionHeaderV03:
     external_contract_id: str | None = None
     external_requires: tuple[str, ...] | None = None
     external_ensures: tuple[str, ...] | None = None
+    external_exceptions: tuple[tuple[str, str], ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +96,7 @@ def external_contract_fingerprint(
     module: str, alias: str, name: str, trust: str,
     parameter_types: tuple[TypeExpr, ...], result_type: TypeExpr,
     effects: frozenset[str], requires: tuple[str, ...], ensures: tuple[str, ...],
+    exceptions: tuple[tuple[str, str], ...] = (),
 ) -> str:
     """Stable identity for an external interface contract and its assumptions."""
     payload = {
@@ -103,6 +105,8 @@ def external_contract_fingerprint(
         "result": type_to_data(result_type), "effects": sorted(effects),
         "requires": list(requires), "ensures": list(ensures),
     }
+    if exceptions:
+        payload["exceptions"] = list(exceptions)
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -167,6 +171,7 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
             function.external_contract_id,
             function.external_requires,
             function.external_ensures,
+            function.external_exceptions,
         )
         if any(item is not None for item in external_fields):
             if not all(isinstance(item, str) and item for item in external_fields):
@@ -191,6 +196,18 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
                 diagnostics.append(IRV03Diagnostic(
                     "V3016", "external contract identity or predicates are malformed",
                     function.span,
+                ))
+            elif function.external_exceptions is not None and (
+                function.external_contract_id is None
+                or not isinstance(function.external_exceptions, tuple)
+                or any(
+                    not isinstance(pair, tuple) or len(pair) != 2
+                    or any(not isinstance(value, str) or not value for value in pair)
+                    for pair in function.external_exceptions
+                )
+            ):
+                diagnostics.append(IRV03Diagnostic(
+                    "V3018", "external exception mapping is malformed", function.span
                 ))
             elif function.type_parameters:
                 diagnostics.append(IRV03Diagnostic(
@@ -223,6 +240,7 @@ def validate_module_v03(module: IRModuleV03) -> tuple[IRV03Diagnostic, ...]:
                         function.external_name, function.external_trust,
                         function.parameter_types, function.result_type, function.effects,
                         function.external_requires, function.external_ensures,
+                        function.external_exceptions or (),
                     )
                     if function.external_contract_id != expected_contract_id:
                         diagnostics.append(IRV03Diagnostic(
@@ -323,6 +341,10 @@ def module_v03_to_data(module: IRModuleV03) -> dict[str, object]:
                     list(item.external_requires)
                     if item.external_requires is not None else None
                 ),
+                "external_exceptions": (
+                    [list(pair) for pair in item.external_exceptions]
+                    if item.external_exceptions is not None else None
+                ),
                 "external_ensures": (
                     list(item.external_ensures)
                     if item.external_ensures is not None else None
@@ -405,13 +427,24 @@ def module_v03_from_data(value: object) -> IRModuleV03:
         contract_keys = external_keys | {
             "external_contract_id", "external_requires", "external_ensures",
         }
-        if not isinstance(item, dict) or set(item) not in (legacy_keys, external_keys, contract_keys):
+        exception_keys = contract_keys | {"external_exceptions"}
+        if not isinstance(item, dict) or set(item) not in (
+            legacy_keys, external_keys, contract_keys, exception_keys
+        ):
             raise ValueError("malformed IR v0.3 function header")
+        exceptions = item.get("external_exceptions")
+        if exceptions is not None and (
+            not isinstance(exceptions, list)
+            or any(not isinstance(pair, list) or len(pair) != 2
+                   or any(not isinstance(value, str) or not value for value in pair)
+                   for pair in exceptions)
+        ):
+            raise ValueError("invalid IR v0.3 external exception mapping")
         has_contract_metadata = any(
             item.get(key) is not None
             for key in ("external_contract_id", "external_requires", "external_ensures")
         )
-        if set(item) == contract_keys and has_contract_metadata and (
+        if set(item) in (contract_keys, exception_keys) and has_contract_metadata and (
             not isinstance(item.get("external_contract_id"), str)
             or not isinstance(item.get("external_requires"), list)
             or any(not isinstance(value, str) for value in item["external_requires"])
@@ -450,6 +483,7 @@ def module_v03_from_data(value: object) -> IRModuleV03:
                 tuple(item["external_ensures"])
                 if isinstance(item.get("external_ensures"), list) else None
             ),
+            tuple(tuple(pair) for pair in exceptions) if exceptions is not None else None,
         ))
 
     module = IRModuleV03(
