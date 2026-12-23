@@ -56,11 +56,14 @@ def test_load_source_map_rejects_malformed_coordinates(tmp_path, payload):
 
 
 def test_runtime_error_maps_generated_frame_to_source_range():
-    namespace = {}
-    code = "def generated():\n    raise ValueError('bad input')\ngenerated()\n"
     filename = "<verity-generated>"
+
+    def generated():
+        raise ValueError("bad input")
+
+    generated.__code__ = generated.__code__.replace(co_filename=filename)
     try:
-        exec(compile(code, filename, "exec"), namespace)
+        generated()
     except ValueError as exc:
         rendered = format_mapped_traceback(
             exc,
