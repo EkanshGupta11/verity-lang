@@ -103,6 +103,15 @@ def build_parser() -> argparse.ArgumentParser:
     validate_python.add_argument("file", help="path to a Verity source file")
     validate_python.add_argument("--format", choices=("text", "json"), default="text")
 
+    dependencies = subparsers.add_parser("deps", help="manage reproducible Python interop dependency locks")
+    dependency_commands = dependencies.add_subparsers(dest="dependency_command", required=True)
+    dependency_lock = dependency_commands.add_parser("lock", help="resolve installed transitive dependencies and hash their files")
+    dependency_lock.add_argument("manifest", help="Verity Python interop manifest JSON")
+    dependency_lock.add_argument("-o", "--output", required=True, help="environment lock JSON output")
+    dependency_verify = dependency_commands.add_parser("verify", help="verify an environment lock against installed packages and file hashes")
+    dependency_verify.add_argument("manifest", help="Verity Python interop manifest JSON")
+    dependency_verify.add_argument("lock", help="environment lock JSON")
+
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
     security.add_argument("--format", choices=("text", "json"), default="json")
@@ -208,6 +217,33 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "deps":
+        try:
+            from verity.dependency_lock import (
+                resolve_transitive_dependency_lock,
+                verify_transitive_dependency_lock,
+            )
+            from verity.interop import InteropManifest
+
+            manifest_data = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+            manifest = InteropManifest.from_data(manifest_data)
+            if args.dependency_command == "lock":
+                lock_data = resolve_transitive_dependency_lock(manifest)
+                output_path = Path(args.output)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(
+                    json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+                    encoding="utf-8",
+                )
+                print(f"LOCKED: {len(lock_data['packages'])} distribution(s) -> {output_path}")
+                return 0
+            lock_data = json.loads(Path(args.lock).read_text(encoding="utf-8"))
+            verify_transitive_dependency_lock(manifest, lock_data)
+            print(f"LOCK VERIFIED: {args.lock}")
+            return 0
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+            print(f"verity deps: {exc}", file=sys.stderr)
+            return 1
     if args.command == "security-audit":
         try:
             policy = {}
