@@ -8,6 +8,7 @@ from enum import Enum
 from verity.frontend.ast import (
     AlgebraicTypeDeclaration,
     AssertStatement,
+    AttributeExpression,
     AssignmentStatement,
     ASTNode,
     BinaryExpression,
@@ -838,6 +839,14 @@ class _Analyzer:
             return VerityType.STRING
         if isinstance(expression, BooleanLiteral):
             return VerityType.BOOL
+        if isinstance(expression, AttributeExpression):
+            self._typed_expression(expression.receiver)
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1078",
+                f"attribute '{expression.attribute}' cannot be resolved: nominal object member declarations are not yet supported",
+                expression.span,
+            ))
+            return None
         if isinstance(expression, CallExpression):
             return self._call_expression(expression, expected_type)
         if isinstance(expression, NameExpression):
