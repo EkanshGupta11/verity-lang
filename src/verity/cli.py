@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from verity import __version__
-from verity.backend import (\n    CodegenError, GeneratedPython, SourceMapEntry, generate_python, source_map_json,\n)
+from verity.backend import (\n    CodegenError,\n    GeneratedPython,\n    SourceMapEntry,\n    generate_python,\n    source_map_json,\n)
 from verity.backend_v03 import CodegenV03Error, generate_python_v03
 from verity.frontend.ast import ASTNode, SourceSpan, expression_label
 from verity.frontend.parser import VeritySyntaxError, parse_ast
