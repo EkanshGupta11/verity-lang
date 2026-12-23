@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import traceback
+from itertools import pairwise
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,12 +28,12 @@ def load_source_map(path: str | Path) -> tuple[RuntimeSourceLocation, ...]:
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("could not read Verity source map") from exc
     if not isinstance(payload, list):
-        raise ValueError("Verity source map must be a JSON array")
+        raise TypeError("Verity source map must be a JSON array")
     entries: list[RuntimeSourceLocation] = []
     previous_line = 0
     for item in payload:
         if not isinstance(item, dict) or not isinstance(item.get("source"), dict):
-            raise ValueError("malformed Verity source map entry")
+            raise TypeError("malformed Verity source map entry")
         source = item["source"]
         try:
             entry = RuntimeSourceLocation(
@@ -83,7 +84,7 @@ def format_mapped_traceback(
     """
     entries = tuple(source_map)
     if any(left.generated_line >= right.generated_line
-           for left, right in zip(entries, entries[1:])):
+           for left, right in pairwise(entries)):
         raise ValueError("source map entries must be strictly ordered")
     frames = traceback.extract_tb(exception.__traceback__)
     rendered = ["Verity runtime error:", f"{type(exception).__name__}: {exception}"]
