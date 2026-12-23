@@ -558,3 +558,21 @@ def test_compile_cache_reports_missing_manifest_without_traceback(
     captured = capsys.readouterr()
     assert "could not read interop manifest" in captured.err
     assert "Traceback" not in captured.err
+
+
+
+def test_run_command_maps_generated_runtime_failure_to_vpy_source(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "runtime_failure.vpy"
+    source.write_text(
+        "module runtime_failure\\n\\nfn main() -> Int:\\n    return 1 // 0\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "run", str(source)])
+
+    assert main() == 1
+    captured = capsys.readouterr()
+    assert "ZeroDivisionError" in captured.err
+    assert f"{source}:4:" in captured.err
+    assert "generated line" in captured.err
