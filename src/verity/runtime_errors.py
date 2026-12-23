@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import traceback
-from itertools import pairwise
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 
