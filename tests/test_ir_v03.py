@@ -173,3 +173,23 @@ def test_external_contract_ir_rejects_malformed_contract_fields():
     }
     with pytest.raises(ValueError, match="external contract fields"):
         deserialize_module_v03(json.dumps(data))
+
+
+def test_external_exception_mapping_is_fingerprinted_and_round_trips():
+    exceptions = (("ValueError", "BAD_VALUE"),)
+    contract_id = external_contract_fingerprint(
+        "example", "ext", "parse", "trusted_interface",
+        (INT,), INT, frozenset(), (), (), exceptions,
+    )
+    header = IRFunctionHeaderV03(
+        FunctionId(0), "__verity_external_0", (), (INT,), INT,
+        frozenset(), SPAN, "example", "ext", "parse", "trusted_interface",
+        contract_id, (), (), exceptions,
+    )
+    module = IRModuleV03("consumer", (), (), (header,))
+    encoded = serialize_module_v03(module)
+    assert deserialize_module_v03(encoded) == module
+    data = json.loads(encoded)
+    data["functions"][0]["external_exceptions"] = [["ValueError", "OTHER"]]
+    with pytest.raises(ValueError, match="fingerprint"):
+        deserialize_module_v03(json.dumps(data))
