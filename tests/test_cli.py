@@ -510,3 +510,51 @@ def test_run_command_rejects_unimplemented_entrypoint_arguments(
 
     assert main() == 2
     assert "arguments are not yet supported" in capsys.readouterr().err
+
+
+
+def test_compile_cache_rejects_duplicate_manifest_aliases_before_cache_lookup(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "cached_interop.vpy"
+    source.write_text(
+        "module cached_interop\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        encoding="utf-8",
+    )
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    first.write_text("{}", encoding="utf-8")
+    second.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "verity", "compile", str(source), "-o", str(tmp_path / "out.py"),
+            "--cache-dir", str(tmp_path / "cache"),
+            "--interop-manifest", f"py={first}",
+            "--interop-manifest", f"py={second}",
+        ],
+    )
+    assert main() == 1
+    assert "duplicate interop manifest alias" in capsys.readouterr().err
+
+
+def test_compile_cache_reports_missing_manifest_without_traceback(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "cached_interop.vpy"
+    source.write_text(
+        "module cached_interop\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "verity", "compile", str(source), "-o", str(tmp_path / "out.py"),
+            "--cache-dir", str(tmp_path / "cache"),
+            "--interop-manifest", f"py={tmp_path / 'missing.json'}",
+        ],
+    )
+    assert main() == 1
+    captured = capsys.readouterr()
+    assert "could not read interop manifest" in captured.err
+    assert "Traceback" not in captured.err

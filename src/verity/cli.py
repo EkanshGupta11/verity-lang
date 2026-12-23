@@ -666,23 +666,35 @@ def main() -> int:
 
                 build_cache = BuildCache(args.cache_dir)
                 manifest_bindings = []
-                for item in args.interop_manifest:
-                    if "=" not in item:
-                        raise ValueError("--interop-manifest must use ALIAS=PATH")
-                    alias, manifest_path = item.split("=", 1)
-                    if not alias or not manifest_path:
-                        raise ValueError("--interop-manifest aliases and paths must be non-empty")
-                    manifest_bindings.append((alias, manifest_path))
-                cache_key = build_cache_key(
-                    source=source_text,
-                    compiler_version=__version__,
-                    ir_version=args.ir_version,
-                    python_target=f"{sys.version_info.major}.{sys.version_info.minor}",
-                    interop_manifest_bindings=tuple(manifest_bindings),
-                    compiler_fingerprint_sha256=compiler_fingerprint(
-                        Path(__file__).resolve().parent
-                    ),
-                )
+                seen_aliases = set()
+                try:
+                    for item in args.interop_manifest:
+                        if "=" not in item:
+                            raise ValueError("--interop-manifest must use ALIAS=PATH")
+                        alias, manifest_path = item.split("=", 1)
+                        if not alias or not manifest_path:
+                            raise ValueError(
+                                "--interop-manifest aliases and paths must be non-empty"
+                            )
+                        if alias in seen_aliases:
+                            raise ValueError(
+                                f"duplicate interop manifest alias {alias!r}"
+                            )
+                        seen_aliases.add(alias)
+                        manifest_bindings.append((alias, manifest_path))
+                    cache_key = build_cache_key(
+                        source=source_text,
+                        compiler_version=__version__,
+                        ir_version=args.ir_version,
+                        python_target=f"{sys.version_info.major}.{sys.version_info.minor}",
+                        interop_manifest_bindings=tuple(manifest_bindings),
+                        compiler_fingerprint_sha256=compiler_fingerprint(
+                            Path(__file__).resolve().parent
+                        ),
+                    )
+                except (OSError, ValueError) as exc:
+                    print(f"verity: build cache key failed: {exc}", file=sys.stderr)
+                    return 1
                 cached_artifact = build_cache.load(cache_key)
             if cached_artifact is not None:
                 generated = GeneratedPython(
