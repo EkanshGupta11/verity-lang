@@ -140,3 +140,19 @@ def test_project_graph_reports_removed_modules() -> None:
     assert plan.removed == ("unused",)
     assert plan.unchanged == ("base",)
     assert plan.changed == ()
+
+
+def test_build_plan_cli_does_not_overwrite_source(tmp_path, monkeypatch, capsys) -> None:
+    import sys
+
+    from verity.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    source = _module("base")
+    (tmp_path / "base.vpy").write_text(source, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "verity", "build-plan", "base.vpy", "--output", "base.vpy",
+    ])
+    assert main() == 1
+    assert (tmp_path / "base.vpy").read_text(encoding="utf-8") == source
+    assert "must not overwrite" in capsys.readouterr().err
