@@ -1064,3 +1064,60 @@ def inspect_python_callable(value: object) -> dict[str, object]:
         signature = None
     return {"name": getattr(value, "__qualname__", type(value).__name__),
             "signature": signature, "verification_status": "UNVERIFIED"}
+
+
+class PythonCallbackScope:
+    """Lexical owner for callbacks retained by external Python code.
+
+    Closing a scope invalidates callbacks in reverse registration order.
+    This runtime guard complements, but does not replace, compiler lifetime
+    analysis for Verity closures.
+    """
+
+    __slots__ = ("_callbacks", "_closed")
+
+    def __init__(self) -> None:
+        self._callbacks: list[PythonCallbackHandle] = []
+        self._closed = False
+
+    def own(self, callback: PythonCallbackHandle) -> PythonCallbackHandle:
+        if self._closed:
+            raise InteropError("callback scope is closed")
+        if not isinstance(callback, PythonCallbackHandle):
+            raise InteropError("callback scope can own only typed Python callbacks")
+        if callback.closed:
+            raise InteropError("cannot register a closed callback")
+        if any(item is callback for item in self._callbacks):
+            raise InteropError("callback is already registered in this scope")
+        self._callbacks.append(callback)
+        return callback
+
+    def create(
+        self, function: object, parameter_types: tuple[str, ...], return_type: str,
+        *, trust: str = "trusted_interface",
+    ) -> PythonCallbackHandle:
+        return self.own(create_python_callback(
+            function, parameter_types, return_type, trust=trust
+        ))
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        failure = False
+        for callback in reversed(self._callbacks):
+            try:
+                callback.close()
+            except Exception:  # noqa: BLE001 - attempt every invalidation
+                failure = True
+        self._callbacks.clear()
+        if failure:
+            raise InteropError("one or more callbacks could not be invalidated")
+
+    def __enter__(self) -> Self:
+        if self._closed:
+            raise InteropError("callback scope is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
