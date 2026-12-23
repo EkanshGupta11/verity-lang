@@ -61,8 +61,8 @@ def build_project(
             dotted = ".".join(item.module_path)
             alias = item.alias
             imports.append(f"import {dotted}" + (f" as {alias}" if alias else ""))
-        prefix = "\\n".join(imports)
-        code = (prefix + "\\n\\n" if prefix else "") + artifact.code
+        prefix = "\n".join(imports)
+        code = (prefix + "\n\n" if prefix else "") + artifact.code
         generated[name] = (node.source_path, code)
 
     root = Path(output_dir)
@@ -85,7 +85,7 @@ def build_project(
         raise ProjectBuildError("multiple modules map to the same output path")
     for destination, (name, (_, code)) in zip(destinations, generated.items()):
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(code, encoding="utf-8", newline="\\n")
+        destination.write_text(code, encoding="utf-8", newline="\n")
 
     manifest: dict[str, object] = {
         "schema": "verity-project-build",
@@ -99,8 +99,8 @@ def build_project(
     }
     root.mkdir(parents=True, exist_ok=True)
     (root / "verity-build.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
     return manifest
