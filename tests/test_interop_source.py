@@ -124,3 +124,93 @@ def test_python_import_environment_rejects_wrong_argument_types(
     )
     result = environment.analyze(root)
     assert any(item.code == "V1073" for item in result.diagnostics)
+
+
+
+def test_source_import_environment_exposes_declared_exception_results(
+    tmp_path, monkeypatch
+) -> None:
+    from verity.interop import ExternalErr, ExternalOk
+
+    module = types.ModuleType("interop_source_result_fixture")
+
+    def divide(left: int, right: int) -> int:
+        return left // right
+
+    module.divide = divide
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    manifest = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": module.__name__,
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "divide",
+            "parameters": [
+                {"name": "left", "type": "Int"},
+                {"name": "right", "type": "Int"},
+            ],
+            "returns": "Int",
+            "exceptions": {"ZeroDivisionError": "DIV_ZERO"},
+        }],
+    }
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    root = parse_ast(
+        "module app\nimport interop_source_result_fixture as ext\n"
+        "\nfn run() -> Int:\n    return ext.divide(8, 2)\n"
+    )
+    environment = PythonImportEnvironment.resolve(
+        root, {"ext": path}, check_dependencies=False
+    )
+
+    assert environment.call_result("ext.divide", 8, 2) == ExternalOk(4)
+    assert environment.call_result("ext.divide", 8, 0) == ExternalErr("DIV_ZERO")
+    with pytest.raises(PythonImportResolutionError, match="unknown or undeclared"):
+        environment.call_result("ext.missing", 1, 2)
+
+
+def test_source_import_environment_async_result_catches_declared_await_failure(
+    tmp_path, monkeypatch
+) -> None:
+    import asyncio
+
+    from verity.interop import ExternalErr
+
+    module = types.ModuleType("interop_source_async_result_fixture")
+
+    async def fetch(code: int) -> int:
+        await asyncio.sleep(0)
+        if code == 0:
+            raise TimeoutError("private transport detail")
+        return code
+
+    module.fetch = fetch
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    manifest = {
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": module.__name__,
+        "trust": "unverified_dependency",
+        "dependencies": [],
+        "functions": [{
+            "name": "fetch",
+            "parameters": [{"name": "code", "type": "Int"}],
+            "returns": "Int",
+            "async": True,
+            "exceptions": {"TimeoutError": "TIMEOUT"},
+        }],
+    }
+    path = tmp_path / "async-result.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    root = parse_ast(
+        "module app\nimport interop_source_async_result_fixture as ext\n"
+        "\nfn run() -> Int:\n    return ext.fetch(1)\n"
+    )
+    environment = PythonImportEnvironment.resolve(
+        root, {"ext": path}, check_dependencies=False
+    )
+
+    result = asyncio.run(environment.call_async_result("ext.fetch", 0))
+    assert result == ExternalErr("TIMEOUT")
