@@ -242,14 +242,14 @@ def main() -> int:
             manifest = InteropManifest.from_data(manifest_data)
             if args.dependency_command == "lock":
                 lock_data = resolve_transitive_dependency_lock(manifest)
-            output_path = Path(args.output)
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_text(
-                    json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
-                    encoding="utf-8",
-                )
-                print(f"LOCKED: {len(lock_data['packages'])} distribution(s) -> {output_path}")
-                return 0
+                output_path = Path(args.output)
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_text(
+                        json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                    print(f"LOCKED: {len(lock_data['packages'])} distribution(s) -> {output_path}")
+                    return 0
             lock_data = json.loads(Path(args.lock).read_text(encoding="utf-8"))
             verify_transitive_dependency_lock(manifest, lock_data)
             print(f"LOCK VERIFIED: {args.lock}")
