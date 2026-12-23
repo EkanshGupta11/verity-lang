@@ -100,7 +100,7 @@ class BuildCache:
         manifest = artifact.get("manifest")
         source_map = artifact.get("source_map")
         if not isinstance(code, str) or not isinstance(manifest, dict) or not isinstance(source_map, list):
-            raise ValueError("invalid compiler artifact for build cache")
+            raise TypeError("invalid compiler artifact for build cache")
         material = {"code": code, "manifest": manifest, "source_map": source_map}
         integrity = hashlib.sha256(
             json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
