@@ -59,7 +59,7 @@ below are runtime APIs; they do not all have equivalent source-language syntax.
 
 The runtime supports opaque object handles with nominal object types and
 allowlisted method contracts, typed callback handles with explicit closeable
-lifetimes, declared async function dispatch through `call_async`, normalized
+lifetimes and runtime lexical callback scopes, declared async function dispatch through `call_async`, normalized
 built-in exception mappings, and resource handles with borrow/consume
 ownership transitions and explicit adoption of externally returned closeable resources. Direct dependency locks pin installed versions but do
 not resolve or install packages. None of these features sandboxes imported
@@ -74,11 +74,11 @@ M5 core acceptance covers manifest-bound imports, typed calls, runtime FFI bound
   handles and allowlisted runtime methods; normalized built-in exception
   codes; typed callback handles; async runtime dispatch with cancellation
   propagation; resource borrow/consume, return adoption, explicit close, and lexical `PythonResourceScope` cleanup; exact direct
-  dependency lock API; explicit UNVERIFIED provenance.
+  dependency lock API with PEP 508 platform-marker evaluation; explicit UNVERIFIED provenance.
 - **Not implemented:** source-level object method/attribute syntax; source-level
-  callback closures and automatic callback lifetime analysis; source-level
+  callback closures and compiler-enforced callback lifetime analysis; source-level
   async/await and structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); package installation/resolution; transitive
-  dependency locks, artifact hashes and platform markers; fully integrated
+  dependency locks and artifact hashes; fully integrated
   source-level typed exception/Result semantics.
 - **Verification rule:** any referenced external Python implementation keeps
   the containing verification result at UNKNOWN. Runtime contracts, callback
