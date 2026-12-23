@@ -40,6 +40,7 @@ class BuildPlan:
     fingerprints: Mapping[str, str]
     changed: tuple[str, ...]
     unchanged: tuple[str, ...]
+    removed: tuple[str, ...] = ()
 
 
 def _digest(payload: object) -> str:
@@ -157,7 +158,8 @@ class ProjectGraph:
                             old[name] = fingerprint
         changed = tuple(name for name in self.order if old.get(name) != self._fingerprints[name])
         unchanged = tuple(name for name in self.order if old.get(name) == self._fingerprints[name])
-        return BuildPlan(self.order, dict(self._fingerprints), changed, unchanged)
+        removed = tuple(sorted(set(old) - set(self.nodes)))
+        return BuildPlan(self.order, dict(self._fingerprints), changed, unchanged, removed)
 
     def to_manifest(self) -> dict[str, object]:
         """Return a canonical JSON-compatible graph snapshot."""
