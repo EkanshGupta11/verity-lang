@@ -372,14 +372,27 @@ Each component fails closed outside its documented subset.
 Restricted recursive verification now uses a structural-induction rule: each recursive call must pass a pattern-bound recursive field from the same finite recursive ADT family. It supports monomorphic self- and mutually-recursive function components over mutually recursive ADTs. Generic recursion and non-ADT well-founded measures remain unsupported.
 
 
-M5 core — Python interoperability — is accepted for the bounded profile in
-[the M5 acceptance audit](audits/m5-acceptance-audit-2026-12-23.md). It includes
-manifest-bound source imports and scalar typed FFI, checked runtime boundaries,
-external pre/postconditions and contract identity, nominal opaque object and
-resource handles, callback and async runtime APIs, direct dependency locks,
-exception normalization, and explicit UNVERIFIED/UNKNOWN external-code
-provenance. Source-level object methods, callback closures, async/await,
-automatic cleanup proofs, full transitive package locking/resolution, and
-source-level exception-to-Result integration remain deferred expansions. They
-are not silently treated as supported. Refer to the audit for exact acceptance
-criteria and CI evidence.
+M5 — Python interoperability — remains OPEN. The bounded interop core
+includes manifest-bound imports, scalar typed FFI, runtime boundary checks,
+external pre/postconditions, opaque object/resource handles, callback and async
+runtime APIs, dependency locks, exception normalization, and explicit
+UNVERIFIED/UNKNOWN provenance. The package artifact workflow now resolves
+current-platform wheels/sdists from a package index, records SHA-256 hashes,
+verifies exact artifact inventories, and supports offline installation.
+However, source-level object attributes/methods, closure syntax with static
+lifetime analysis, source async/await and structured task typing, compiler-
+inserted cleanup tied to ownership proofs, and source exception-to-Result
+conversion remain unimplemented. Cross-platform artifact resolution, signed
+provenance, and hermetic builds also remain open. The
+[M5 acceptance audit](audits/m5-acceptance-audit-2026-12-23.md) is the
+authoritative gate; runtime APIs alone do not satisfy source/compiler features.
+
+M6 — compiler and execution — remains OPEN. The content-addressed artifact
+cache and source-map library are implemented. A new `verity run` command
+compiles into a temporary directory, executes generated Python, invokes a
+zero-argument `main()` entrypoint, and maps generated exceptions to source
+locations where mappings exist. Full code generation, complete source mapping,
+stable runtime diagnostics, dependency-aware incremental compilation,
+reproducible/hermetic builds, validated optimization, and broader translation
+validation remain unfinished. See
+[the M6 compiler/execution specification](verification/m6-compiler-execution.md).
