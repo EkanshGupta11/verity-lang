@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Self
 
+from packaging.markers import InvalidMarker, Marker
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
 
@@ -388,12 +389,26 @@ class PythonDependency:
     distribution: str
     version: str
     module: str
+    marker: str | None = None
+
+    def applies_to_current_environment(self) -> bool:
+        return self.marker is None or Marker(self.marker).evaluate()
 
     @classmethod
     def from_data(cls, data: object) -> PythonDependency:
-        if not isinstance(data, Mapping) or set(data) != {"distribution", "version", "module"}:
-            raise InteropError("dependency requires distribution, version, and module")
+        if (not isinstance(data, Mapping)
+                or set(data) - {"distribution", "version", "module", "marker"}
+                or not {"distribution", "version", "module"} <= set(data)):
+            raise InteropError("dependency requires distribution, version, and module, with optional marker")
         distribution, version, module = (data[k] for k in ("distribution", "version", "module"))
+        marker = data.get("marker")
+        if marker is not None:
+            if not isinstance(marker, str) or not marker.strip():
+                raise InteropError("dependency marker must be a non-empty PEP 508 marker string")
+            try:
+                Marker(marker)
+            except InvalidMarker as exc:
+                raise InteropError("invalid dependency platform marker") from exc
         if not all(isinstance(v, str) and v.strip() for v in (distribution, version, module)):
             raise InteropError("dependency fields must be non-empty strings")
         if not re.fullmatch(r"(?:==|>=|~=)[A-Za-z0-9.*+!-]+", version):
@@ -404,7 +419,7 @@ class PythonDependency:
             raise InteropError(f"invalid dependency version constraint: {version}") from exc
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", module):
             raise InteropError("dependency module must be a dotted Python module name")
-        return cls(distribution, version, module)
+        return cls(distribution, version, module, marker)
 
 
 @dataclass(frozen=True, slots=True)
@@ -446,7 +461,8 @@ class PythonDependencyLock:
             "schema_version": "1.0",
             "module": self.module,
             "dependencies": [
-                {"distribution": item.distribution, "version": item.version, "module": item.module}
+                {"distribution": item.distribution, "version": item.version, "module": item.module,
+                 **({"marker": item.marker} if item.marker is not None else {})}
                 for item in self.dependencies
             ],
         }
@@ -456,6 +472,8 @@ def create_dependency_lock(manifest: InteropManifest) -> PythonDependencyLock:
     """Pin each declared distribution to its installed version; never resolves or installs packages."""
     pinned: list[PythonDependency] = []
     for dependency in manifest.dependencies:
+        if not dependency.applies_to_current_environment():
+            continue
         try:
             installed = importlib.metadata.version(dependency.distribution)
         except importlib.metadata.PackageNotFoundError as exc:
@@ -466,7 +484,7 @@ def create_dependency_lock(manifest: InteropManifest) -> PythonDependencyLock:
             raise InteropError(
                 f"dependency {dependency.distribution} {installed} does not satisfy {dependency.version}"
             )
-        pinned.append(PythonDependency(dependency.distribution, f"=={installed}", dependency.module))
+        pinned.append(PythonDependency(dependency.distribution, f"=={installed}", dependency.module, dependency.marker))
     pinned.sort(key=lambda item: (item.distribution.casefold(), item.module))
     return PythonDependencyLock(manifest.module, tuple(pinned))
 
@@ -478,7 +496,7 @@ def _check_dependency_lock(
         raise InteropError("dependency lock module does not match the interop manifest")
     expected = {
         (item.distribution.casefold(), item.module): item.version
-        for item in manifest.dependencies
+        for item in manifest.dependencies if item.applies_to_current_environment()
     }
     actual = {
         (item.distribution.casefold(), item.module): item.version
@@ -487,6 +505,8 @@ def _check_dependency_lock(
     if set(expected) != set(actual):
         raise InteropError("dependency lock entries do not match the interop manifest")
     for dependency in manifest.dependencies:
+        if not dependency.applies_to_current_environment():
+            continue
         key = (dependency.distribution.casefold(), dependency.module)
         locked_version = actual[key]
         exact_version = locked_version[2:]
