@@ -566,7 +566,11 @@ def test_run_command_maps_generated_runtime_failure_to_vpy_source(
 ) -> None:
     source = tmp_path / "runtime_failure.vpy"
     source.write_text(
-        "module runtime_failure\\n\\nfn main() -> Int:\\n    return 1 // 0\\n",
+        """module runtime_failure
+
+fn main() -> Int:
+    return 1 // 0
+""",
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", ["verity", "run", str(source)])
