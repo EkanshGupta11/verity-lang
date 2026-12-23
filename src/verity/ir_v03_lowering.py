@@ -281,15 +281,20 @@ class _FunctionLowerer:
                     f"nominal type '{receiver_base.constructor}' has no compiled field '{expression.attribute}'"
                 )
             header, result_type = accessor
-            if receiver_base.arguments:
+            if len(receiver_base.arguments) != len(header.type_parameters):
                 raise IRV03LoweringError(
-                    "field access on generic nominal records is not yet supported by this IR profile"
+                    f"generic field accessor for '{receiver_base.constructor}' "
+                    "received an invalid type-argument count"
                 )
+            substitutions = dict(zip(header.type_parameters, receiver_base.arguments))
+            instantiated_result = substitute_type(result_type, substitutions)
             call = IRV03Call(
-                header.function_id, (), (receiver,), result_type,
-                header.effects, span,
+                header.function_id, receiver_base.arguments, (receiver,),
+                instantiated_result, header.effects, span,
             )
-            return self.apply_refinement(call, result_type, expected_type, span)
+            return self.apply_refinement(
+                call, instantiated_result, expected_type, span
+            )
         if isinstance(expression, CallExpression):
             if expression.name in {"move", "borrow", "borrow_mut"}:
                 if len(expression.arguments) != 1 or not isinstance(
@@ -993,16 +998,22 @@ def lower_ast_v03(
     accessor_specs: list[tuple[IRFunctionHeaderV03, IRConstructorHeaderV03, int, TypeExpr]] = []
     next_generated_id = external_id
     for declaration in module.type_declarations:
-        if declaration.type_parameters or len(declaration.variants) != 1:
+        if len(declaration.variants) != 1:
             continue
         variant = declaration.variants[0]
         constructor = constructors_by_name[variant.name]
+        type_variables = frozenset(declaration.type_parameters)
+        owner_type = AppliedType(
+            declaration.name,
+            tuple(TypeVariable(name) for name in declaration.type_parameters),
+        )
         for field_index, field in enumerate(variant.fields):
-            field_type = _type_from_reference(field.type, frozenset())
+            field_type = _type_from_reference(field.type, type_variables)
             accessor_name = f"__verity_nominal_get_{declaration.name}_{field.name}"
             header = IRFunctionHeaderV03(
-                FunctionId(next_generated_id), accessor_name, (),
-                (AppliedType(declaration.name, ()),), field_type,
+                FunctionId(next_generated_id), accessor_name,
+                declaration.type_parameters,
+                (owner_type,), field_type,
                 frozenset(), field.span,
             )
             next_generated_id += 1
@@ -1048,7 +1059,7 @@ def lower_ast_v03(
             module.module_path[-1],
             type_constructors,
             tuple(constructor_headers),
-            tuple([*all_headers, *accessor_headers]),
+            (*all_headers, *accessor_headers),
         ),
         tuple(bodies),
     )
