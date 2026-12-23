@@ -521,8 +521,7 @@ fn invalid() -> Int:
         """module chained_assignment
 
 fn invalid(value: Int) -> Int:
-    value = value
-    value = value
+    value = value = 1
     return value
 """,
     ],
