@@ -154,6 +154,19 @@ def build_parser() -> argparse.ArgumentParser:
     artifact_install.add_argument("--artifacts", required=True, help="locked artifact directory")
     artifact_install.add_argument("--target", help="optional installation target directory")
 
+    bundle_create = dependency_commands.add_parser(
+        "bundle", help="bundle native platform locks"
+    )
+    bundle_create.add_argument("-o", "--output", required=True)
+    bundle_create.add_argument(
+        "--profile", action="append", required=True, metavar="LABEL=ARTIFACTS,LOCK"
+    )
+    bundle_install = dependency_commands.add_parser(
+        "install-bundle", help="install the matching native platform lock"
+    )
+    bundle_install.add_argument("bundle")
+    bundle_install.add_argument("--target")
+
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
     security.add_argument("--format", choices=("text", "json"), default="json")
@@ -314,6 +327,23 @@ def main() -> int:
             sys.argv = original_argv
     if args.command == "deps":
         try:
+            if args.dependency_command in {"bundle", "install-bundle"}:
+                from verity.platform_bundle import create_platform_bundle, install_platform_bundle
+
+                if args.dependency_command == "bundle":
+                    profiles = {}
+                    for spec in args.profile:
+                        label, sep, paths = spec.partition("=")
+                        artifacts, comma, lock = paths.partition(",")
+                        if not sep or not comma or not artifacts or not lock or label in profiles:
+                            raise ValueError("expected unique LABEL=ARTIFACTS,LOCK profiles")
+                        profiles[label] = (artifacts, lock)
+                    create_platform_bundle(profiles, args.output)
+                    print(f"PLATFORM BUNDLE: {args.output}")
+                else:
+                    install_platform_bundle(args.bundle, target=args.target)
+                    print(f"PLATFORM BUNDLE INSTALLED: {args.bundle}")
+                return 0
             if args.dependency_command in {"resolve", "install"}:
                 from verity.package_artifacts import (
                     install_locked_packages,
