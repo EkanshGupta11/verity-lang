@@ -156,3 +156,36 @@ def test_build_plan_cli_does_not_overwrite_source(tmp_path, monkeypatch, capsys)
     assert main() == 1
     assert (tmp_path / "base.vpy").read_text(encoding="utf-8") == source
     assert "must not overwrite" in capsys.readouterr().err
+
+
+def test_project_graph_invalidates_importers_when_external_contract_changes() -> None:
+    source = {
+        "app.vpy": (
+            "module app\\nimport vendor.api as api\\n\\n"
+            "fn run() -> Int:\\n    return 1\\n"
+        )
+    }
+    first = ProjectGraph.from_sources(
+        source, external_fingerprints={"vendor.api": "a" * 64}
+    )
+    second = ProjectGraph.from_sources(
+        source, external_fingerprints={"vendor.api": "b" * 64}
+    )
+    plan = second.plan(first.to_manifest())
+    assert plan.changed == ("app",)
+
+
+def test_project_graph_rejects_invalid_external_fingerprints() -> None:
+    with pytest.raises(ProjectGraphError, match="SHA-256"):
+        ProjectGraph.from_sources(
+            {"app.vpy": _module("app")},
+            external_fingerprints={"vendor": "not-a-digest"},
+        )
+
+
+def test_project_graph_rejects_duplicate_normalized_paths() -> None:
+    with pytest.raises(ProjectGraphError, match="normalized source path"):
+        ProjectGraph.from_sources({
+            "pkg\\\\module.vpy": _module("one"),
+            "pkg/module.vpy": _module("two"),
+        })
