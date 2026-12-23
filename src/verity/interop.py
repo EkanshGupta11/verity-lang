@@ -1132,7 +1132,7 @@ class PythonTaskScope:
     does not imply source-level Verity async/await or static task analysis.
     """
 
-    __slots__ = ("_group", "_entered", "_closed", "_tasks")
+    __slots__ = ("_closed", "_entered", "_group", "_tasks")
 
     def __init__(self) -> None:
         from asyncio import TaskGroup
@@ -1140,7 +1140,7 @@ class PythonTaskScope:
         self._group = TaskGroup()
         self._entered = False
         self._closed = False
-        self._tasks: set[asyncio.Task[object]] = set()
+        self._tasks: set[object] = set()
 
     async def __aenter__(self) -> Self:
         if self._entered or self._closed:
@@ -1151,7 +1151,6 @@ class PythonTaskScope:
 
     def create_task(self, coroutine: object, *, name: str | None = None):
         """Start one child coroutine; detached or post-scope tasks are rejected."""
-        import asyncio
         import inspect
 
         if not self._entered or self._closed:
