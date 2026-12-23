@@ -520,6 +520,13 @@ class _Emitter:
                 self.emit(
                     "    raise RuntimeError('external postcondition contract mismatch')"
                 )
+                if header.external_exceptions is not None:
+                    self.emit(
+                        f"if __verity_callable.contract.exceptions != {header.external_exceptions!r}:"
+                    )
+                    self.emit(
+                        "    raise RuntimeError('external exception contract mismatch')"
+                    )
         self.emit("from dataclasses import dataclass as __verity_dataclass")
         self.emit("")
         self.emit("class _VerityBorrowHandle:")
