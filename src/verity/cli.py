@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 from verity import __version__
-from verity.backend import CodegenError, generate_python, source_map_json
+from verity.backend import (\n    CodegenError, GeneratedPython, SourceMapEntry, generate_python, source_map_json,\n)
 from verity.backend_v03 import CodegenV03Error, generate_python_v03
-from verity.frontend.ast import ASTNode, expression_label
+from verity.frontend.ast import ASTNode, SourceSpan, expression_label
 from verity.frontend.parser import VeritySyntaxError, parse_ast
 from verity.frontend.semantic import analyze_ast
 from verity.ir import format_ir
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     compile_command = subparsers.add_parser("compile", help="compile validated IR to Python source")
     compile_command.add_argument("file", help="path to a Verity source file")
     compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
-    compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
+    compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")\n    compile_command.add_argument("--cache-dir", help="enable content-addressed compiler artifact caching")
     compile_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
     compile_command.add_argument(
         "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
@@ -235,7 +235,31 @@ def main() -> int:
             manifest = InteropManifest.from_data(manifest_data)
             if args.dependency_command == "lock":
                 lock_data = resolve_transitive_dependency_lock(manifest)
-                output_path = Path(args.output)
+                if build_cache is not None and cache_key is not None:
+                build_cache.store(
+                    cache_key,
+                    {
+                        "code": generated.code,
+                        "manifest": dict(generated.manifest),
+                        "source_map": [
+                            {
+                                "generated_line": entry.generated_line,
+                                "source_span": {
+                                    "start_line": entry.source_span.start_line,
+                                    "start_column": entry.source_span.start_column,
+                                    "end_line": entry.source_span.end_line,
+                                    "end_column": entry.source_span.end_column,
+                                    "start_offset": entry.source_span.start_offset,
+                                    "end_offset": entry.source_span.end_offset,
+                                },
+                            }
+                            for entry in generated.source_map
+                        ],
+                    },
+                )
+                if cached_artifact is None:
+                    print(f"CACHE STORE: {cache_key}")
+            output_path = Path(args.output)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text(
                     json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
@@ -514,62 +538,95 @@ def main() -> int:
                 "UNKNOWN": 2,
             }[report.status]
         if args.command in {"ir", "compile"}:
-            if args.ir_version == "0.3":
-                try:
-                    if args.interop_manifest:
-                        bindings = {}
-                        for item in args.interop_manifest:
-                            if "=" not in item:
-                                raise ValueError("--interop-manifest must use ALIAS=PATH")
-                            alias, manifest_path = item.split("=", 1)
-                            if not alias or not manifest_path or alias in bindings:
-                                raise ValueError(
-                                    "interop manifest aliases and paths must be non-empty "
-                                    "and aliases unique"
-                                )
-                            bindings[alias] = manifest_path
-                        from verity.interop_source import PythonImportEnvironment
+            build_cache = None
+            cache_key = None
+            cached_artifact = None
+            if args.command == "compile" and args.cache_dir:
+                from verity.build_cache import BuildCache, build_cache_key
 
-                        interop_environment = PythonImportEnvironment.resolve(
-                            tree, bindings, check_dependencies=True
+                build_cache = BuildCache(args.cache_dir)
+                cache_key = build_cache_key(
+                    source=source_text,
+                    compiler_version=__version__,
+                    ir_version=args.ir_version,
+                    python_target=f"{sys.version_info.major}.{sys.version_info.minor}",
+                    interop_manifest_paths=tuple(
+                        item.split("=", 1)[1] for item in args.interop_manifest
+                        if "=" in item
+                    ),
+                )
+                cached_artifact = build_cache.load(cache_key)
+            if cached_artifact is not None:
+                generated = GeneratedPython(
+                    cached_artifact["code"],
+                    tuple(
+                        SourceMapEntry(
+                            int(item["generated_line"]),
+                            SourceSpan(**item["source_span"]),
                         )
-                        module = interop_environment.lower(tree)
-                        if args.command == "compile":
-                            generated = generate_python_v03(module)
-                    else:
-                        module = lower_ast_v03(tree)
-                    if args.command == "ir":
-                        print(serialize_body_module_v03(module))
-                        return 0
-                    if not args.interop_manifest:
-                        generated = generate_python_v03(module)
-                except CodegenV03Error as exc:
-                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
-                    return 1
-                except (IRV03LoweringError, ValueError) as exc:
-                    label = "IR lowering failed" if args.command == "ir" else "compilation failed"
-                    print(f"verity: {label}: {exc}", file=sys.stderr)
-                    return 1
+                        for item in cached_artifact["source_map"]
+                    ),
+                    cached_artifact["manifest"],
+                )
+                print(f"CACHE HIT: {cache_key}")
             else:
-                if args.interop_manifest:
-                    print(
-                        "verity: Python interop manifests require typed IR v0.3",
-                        file=sys.stderr,
-                    )
-                    return 1
-                try:
-                    module = lower_ast(tree, filename=args.file)
-                    if args.command == "ir":
-                        print(format_ir(module))
-                        return 0
-                    generated = generate_python(module)
-                except IRLoweringError as exc:
-                    label = "IR lowering failed" if args.command == "ir" else "compilation failed"
-                    print(f"verity: {label}: {exc}", file=sys.stderr)
-                    return 1
-                except CodegenError as exc:
-                    print(f"verity: code generation failed: {exc}", file=sys.stderr)
-                    return 1
+                if args.ir_version == "0.3":
+                    try:
+                        if args.interop_manifest:
+                            bindings = {}
+                            for item in args.interop_manifest:
+                                if "=" not in item:
+                                    raise ValueError("--interop-manifest must use ALIAS=PATH")
+                                alias, manifest_path = item.split("=", 1)
+                                if not alias or not manifest_path or alias in bindings:
+                                    raise ValueError(
+                                        "interop manifest aliases and paths must be non-empty "
+                                        "and aliases unique"
+                                    )
+                                bindings[alias] = manifest_path
+                            from verity.interop_source import PythonImportEnvironment
+
+                            interop_environment = PythonImportEnvironment.resolve(
+                                tree, bindings, check_dependencies=True
+                            )
+                            module = interop_environment.lower(tree)
+                            if args.command == "compile":
+                                generated = generate_python_v03(module)
+                        else:
+                            module = lower_ast_v03(tree)
+                        if args.command == "ir":
+                            print(serialize_body_module_v03(module))
+                            return 0
+                        if not args.interop_manifest:
+                            generated = generate_python_v03(module)
+                    except CodegenV03Error as exc:
+                        print(f"verity: code generation failed: {exc}", file=sys.stderr)
+                        return 1
+                    except (IRV03LoweringError, ValueError) as exc:
+                        label = "IR lowering failed" if args.command == "ir" else "compilation failed"
+                        print(f"verity: {label}: {exc}", file=sys.stderr)
+                        return 1
+                else:
+                    if args.interop_manifest:
+                        print(
+                            "verity: Python interop manifests require typed IR v0.3",
+                            file=sys.stderr,
+                        )
+                        return 1
+                    try:
+                        module = lower_ast(tree, filename=args.file)
+                        if args.command == "ir":
+                            print(format_ir(module))
+                            return 0
+                        generated = generate_python(module)
+                    except IRLoweringError as exc:
+                        label = "IR lowering failed" if args.command == "ir" else "compilation failed"
+                        print(f"verity: {label}: {exc}", file=sys.stderr)
+                        return 1
+                    except CodegenError as exc:
+                        print(f"verity: code generation failed: {exc}", file=sys.stderr)
+                        return 1
+
             output_path = Path(args.output)
             try:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
