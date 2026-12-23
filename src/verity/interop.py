@@ -1121,3 +1121,62 @@ class PythonCallbackScope:
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         self.close()
+
+
+class PythonTaskScope:
+    """Structured owner for async tasks started across a Python FFI boundary.
+
+    Tasks created in this scope are children of one asyncio.TaskGroup: leaving
+    the scope waits for successful children, propagates failures, and cancels
+    sibling tasks on failure or parent cancellation. This runtime primitive
+    does not imply source-level Verity async/await or static task analysis.
+    """
+
+    __slots__ = ("_group", "_entered", "_closed", "_tasks")
+
+    def __init__(self) -> None:
+        import asyncio
+
+        self._group = asyncio.TaskGroup()
+        self._entered = False
+        self._closed = False
+        self._tasks: set[asyncio.Task[object]] = set()
+
+    async def __aenter__(self) -> Self:
+        if self._entered or self._closed:
+            raise InteropError("task scope cannot be entered more than once")
+        await self._group.__aenter__()
+        self._entered = True
+        return self
+
+    def create_task(self, coroutine: object, *, name: str | None = None):
+        """Start one child coroutine; detached or post-scope tasks are rejected."""
+        import asyncio
+        import inspect
+
+        if not self._entered or self._closed:
+            if inspect.iscoroutine(coroutine):
+                coroutine.close()
+            raise InteropError("task scope is not active")
+        if not inspect.iscoroutine(coroutine):
+            raise InteropError("task scope accepts coroutine objects only")
+        task = self._group.create_task(coroutine, name=name)
+        self._tasks.add(task)
+        return task
+
+    def cancel(self) -> None:
+        """Request cancellation of every currently running child task."""
+        if not self._entered or self._closed:
+            raise InteropError("task scope is not active")
+        for task in tuple(self._tasks):
+            if not task.done():
+                task.cancel()
+
+    async def __aexit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+        if not self._entered or self._closed:
+            raise InteropError("task scope is not active")
+        self._closed = True
+        try:
+            return await self._group.__aexit__(exc_type, exc, traceback)
+        finally:
+            self._tasks.clear()
