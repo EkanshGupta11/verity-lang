@@ -481,3 +481,32 @@ def test_compile_command_reuses_integrity_checked_build_cache(
     monkeypatch.setattr(sys, "argv", command)
     assert main() == 0
     assert "CACHE STORE" in capsys.readouterr().out
+
+
+def test_run_command_compiles_and_invokes_main_entrypoint(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "entrypoint.vpy"
+    source.write_text(
+        "module entrypoint\\n\\nfn main() -> Int:\\n    return 42\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "run", str(source)])
+
+    assert main() == 42
+    assert "COMPILED" in capsys.readouterr().out
+
+
+def test_run_command_forwards_arguments_to_main_entrypoint(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "entrypoint.vpy"
+    source.write_text(
+        "module entrypoint_args\\n\\n"
+        "fn main() -> Int:\\n    return 7\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "run", str(source), "--", "hello"])
+
+    assert main() == 7
+    assert "COMPILED" in capsys.readouterr().out
