@@ -935,6 +935,11 @@ def lower_ast_v03(
             source_name = f"{alias}.{contract.name}"
             if source_name not in used_external_names:
                 continue
+            if contract.async_call:
+                raise IRV03LoweringError(
+                    f"foreign function '{source_name}' is asynchronous; "
+                    "source-level async/await lowering is not supported yet"
+                )
             try:
                 parameter_types = tuple(
                     boundary_types[item.type.name]
