@@ -645,6 +645,13 @@ class _Analyzer:
             for argument in expression.arguments:
                 self._typed_expression(argument)
             return None
+        if contract.async_call:
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1075",
+                f"external function '{expression.name}' is asynchronous; "
+                "source-level async/await is not supported yet",
+                expression.span,
+            ))
         def boundary_type_name(spec: object) -> str:
             name = spec.name
             arguments = spec.arguments
