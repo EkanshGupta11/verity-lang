@@ -1024,6 +1024,8 @@ def load_python_module(
         _check_dependency_lock(manifest, dependency_lock)
     elif check_dependencies:
         for dependency in manifest.dependencies:
+            if not dependency.applies_to_current_environment():
+                continue
             try:
                 installed = importlib.metadata.version(dependency.distribution)
             except importlib.metadata.PackageNotFoundError as exc:
