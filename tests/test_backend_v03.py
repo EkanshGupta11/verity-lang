@@ -596,3 +596,20 @@ fn main() -> Int:
 """
     )
     assert namespace["main"]() == 47
+
+def test_generates_executable_python_for_generic_nominal_record_fields() -> None:
+    namespace = _execute(
+        """module generic_nominal_runtime
+
+type Box[T] = Box(value: T)
+
+fn extract(box: Box[Int]) -> Int:
+    return box.value
+
+fn main() -> Int:
+    let box: Box[Int] = Box(42)
+    return extract(box)
+"""
+    )
+    assert namespace["main"]() == 42
+
