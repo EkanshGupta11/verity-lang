@@ -1004,3 +1004,49 @@ def test_resource_scope_rejects_duplicate_and_post_close_registration():
     scope.close()
     with pytest.raises(InteropError, match="scope is closed"):
         scope.own(create_python_resource(object(), lambda value: None))
+
+
+
+def test_dependency_platform_markers_are_validated_and_round_trip():
+    from verity.interop import PythonDependency
+
+    dependency = PythonDependency.from_data({
+        "distribution": "sample-pkg",
+        "version": ">=1.0",
+        "module": "interop_marked",
+        "marker": "sys_platform == 'never-a-platform'",
+    })
+    assert dependency.marker == "sys_platform == 'never-a-platform'"
+    assert dependency.applies_to_current_environment() is False
+    with pytest.raises(InteropError, match="invalid dependency platform marker"):
+        PythonDependency.from_data({
+            "distribution": "sample-pkg",
+            "version": ">=1.0",
+            "module": "interop_marked",
+            "marker": "this is not a valid marker",
+        })
+
+
+def test_dependency_lock_skips_inactive_platform_dependencies(monkeypatch):
+    from verity.interop import create_dependency_lock
+
+    contract = InteropManifest.from_data({
+        "schema": "verity-python-interop",
+        "schema_version": "1.0",
+        "module": "interop_marked",
+        "trust": "unverified_dependency",
+        "dependencies": [{
+            "distribution": "sample-pkg",
+            "version": ">=1.0",
+            "module": "interop_marked",
+            "marker": "sys_platform == 'never-a-platform'",
+        }],
+        "functions": [],
+    })
+
+    def unexpected_lookup(_name):
+        raise AssertionError("inactive platform dependency must not be inspected")
+
+    monkeypatch.setattr("verity.interop.importlib.metadata.version", unexpected_lookup)
+    lock = create_dependency_lock(contract)
+    assert lock.to_data()["dependencies"] == []
