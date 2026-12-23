@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import json
 import sys
+import runpy
+import tempfile
 from pathlib import Path
 
 from verity import __version__
@@ -85,6 +87,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
         help="bind a Python import alias to its explicit Verity interop JSON manifest",
     )
+
+    run_command = subparsers.add_parser(
+        "run", help="compile and execute a .vpy module, mapping runtime tracebacks to source"
+    )
+    run_command.add_argument("file", help="path to a Verity source file")
+    run_command.add_argument("--cache-dir", help="optional content-addressed compiler cache")
+    run_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
+    run_command.add_argument(
+        "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
+        help="bind a Python import alias to its explicit Verity interop JSON manifest",
+    )
+    run_command.add_argument("program_args", nargs=argparse.REMAINDER,
+                             help="arguments passed to the generated main function")
 
     verify = subparsers.add_parser(
         "verify",
@@ -243,6 +258,55 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "run":
+        original_argv = sys.argv[:]
+        try:
+            with tempfile.TemporaryDirectory(prefix="verity-run-") as temporary:
+                generated = Path(temporary) / "program.py"
+                compile_argv = [
+                    "verity", "compile", args.file, "-o", str(generated),
+                    "--source-map", "--ir-version", args.ir_version,
+                ]
+                if args.cache_dir:
+                    compile_argv.extend(["--cache-dir", args.cache_dir])
+                for binding in args.interop_manifest:
+                    compile_argv.extend(["--interop-manifest", binding])
+                sys.argv = compile_argv
+                compile_status = main()
+                if compile_status != 0:
+                    return compile_status
+                program_args = list(args.program_args)
+                if program_args and program_args[0] == "--":
+                    program_args.pop(0)
+                sys.argv = [str(generated), *program_args]
+                try:
+                    namespace = runpy.run_path(str(generated), run_name="__main__")
+                    entrypoint = namespace.get("main")
+                    if callable(entrypoint):
+                        result = entrypoint()
+                        return result if isinstance(result, int) and not isinstance(result, bool) else 0
+                    return 0
+                except SystemExit as exc:
+                    return exc.code if isinstance(exc.code, int) else 0
+                except Exception as exc:
+                    try:
+                        from verity.runtime_errors import (
+                            format_mapped_traceback, load_source_map,
+                        )
+                        mapped = format_mapped_traceback(
+                            exc,
+                            source_file=args.file,
+                            generated_filename=str(generated),
+                            source_map=load_source_map(
+                                generated.with_suffix(".py.map.json")
+                            ),
+                        )
+                    except (OSError, TypeError, ValueError):
+                        mapped = f"{type(exc).__name__}: {exc}"
+                    print(mapped, file=sys.stderr)
+                    return 1
+        finally:
+            sys.argv = original_argv
     if args.command == "deps":
         try:
             if args.dependency_command in {"resolve", "install"}:
