@@ -504,6 +504,16 @@ def _check_dependency_lock(
     }
     if set(expected) != set(actual):
         raise InteropError("dependency lock entries do not match the interop manifest")
+    expected_markers = {
+        (item.distribution.casefold(), item.module): item.marker
+        for item in manifest.dependencies if item.applies_to_current_environment()
+    }
+    actual_markers = {
+        (item.distribution.casefold(), item.module): item.marker
+        for item in lock.dependencies
+    }
+    if expected_markers != actual_markers:
+        raise InteropError("dependency lock platform markers do not match the interop manifest")
     for dependency in manifest.dependencies:
         if not dependency.applies_to_current_environment():
             continue
