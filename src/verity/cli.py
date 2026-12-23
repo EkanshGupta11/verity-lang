@@ -167,6 +167,13 @@ def build_parser() -> argparse.ArgumentParser:
     bundle_install.add_argument("bundle")
     bundle_install.add_argument("--target")
 
+    project_build = subparsers.add_parser(
+        "build-project", help="compile a complete Verity project into Python package modules"
+    )
+    project_build.add_argument("sources", nargs="+", help="project-relative .vpy source files")
+    project_build.add_argument("-o", "--output-dir", required=True, help="generated package directory")
+    project_build.add_argument("--previous", help="previous verity-build.json manifest")
+
     plan = subparsers.add_parser("build-plan", help="plan incremental project builds")
     plan.add_argument("sources", nargs="+", help="project-relative .vpy source files")
     plan.add_argument("--previous", help="previous graph manifest JSON")
@@ -281,6 +288,37 @@ def _emit_parse_error(exc: Exception, *, filename: str, output_format: str) -> N
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.command == "build-project":
+        from verity.project_build import ProjectBuildError, build_project
+
+        try:
+            sources = {}
+            for raw_path in args.sources:
+                path = Path(raw_path)
+                if raw_path in sources:
+                    raise ValueError(f"duplicate source path: {raw_path}")
+                sources[raw_path] = path.read_text(encoding="utf-8")
+            previous = None
+            if args.previous:
+                previous = json.loads(Path(args.previous).read_text(encoding="utf-8"))
+                if not isinstance(previous, dict):
+                    raise ValueError("previous build manifest must be a JSON object")
+                previous = previous.get("graph", previous)
+                if not isinstance(previous, dict):
+                    raise ValueError("previous build manifest graph must be a JSON object")
+            manifest = build_project(sources, args.output_dir, previous_manifest=previous)
+        except (OSError, ValueError, ProjectBuildError) as exc:
+            print(f"verity build-project: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps({
+            "status": "BUILT",
+            "output_dir": args.output_dir,
+            "order": manifest["order"],
+            "changed": manifest["changed"],
+            "unchanged": manifest["unchanged"],
+            "linkage_status": manifest["linkage_status"],
+        }, indent=2, sort_keys=True))
+        return 0
     if args.command == "build-plan":
         from verity.project_graph import ProjectGraph
 
