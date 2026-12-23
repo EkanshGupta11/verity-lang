@@ -128,3 +128,15 @@ def test_build_plan_cli_round_trip(tmp_path, monkeypatch, capsys) -> None:
     second = json.loads(capsys.readouterr().out)
     assert second["changed"] == []
     assert second["unchanged"] == ["base", "app"]
+
+
+def test_project_graph_reports_removed_modules() -> None:
+    old = ProjectGraph.from_sources({
+        "base.vpy": _module("base"),
+        "unused.vpy": _module("unused"),
+    })
+    current = ProjectGraph.from_sources({"base.vpy": _module("base")})
+    plan = current.plan(old.to_manifest())
+    assert plan.removed == ("unused",)
+    assert plan.unchanged == ("base",)
+    assert plan.changed == ()
