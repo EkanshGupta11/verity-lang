@@ -409,7 +409,7 @@ fn main() -> Int:
 """
     module = lower_ast_v03(parse_ast(source))
     assert validate_body_module(module) == ()
-    assert len(module.declarations.functions) == 3
+    assert len(module.declarations.functions) == 4
     main_call = module.bodies[1].body[-1].value
     assert isinstance(main_call, IRV03Call)
     assert main_call.arguments
