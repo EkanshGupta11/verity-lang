@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Mapping
 
 from verity.frontend.ast import module_from_ast
 from verity.frontend.parser import VeritySyntaxError, parse_ast
@@ -100,8 +100,10 @@ class ProjectGraph:
     def _topological_order(self) -> tuple[str, ...]:
         # External imports are not graph nodes. Local nodes are emitted only
         # after all local dependencies; lexical tie-breaking makes builds stable.
-        pending = {name: set(dep for dep in node.dependencies if dep in self.nodes)
-                   for name, node in self.nodes.items()}
+        pending = {
+            name: {dep for dep in node.dependencies if dep in self.nodes}
+            for name, node in self.nodes.items()
+        }
         ready = sorted(name for name, deps in pending.items() if not deps)
         order: list[str] = []
         while ready:
@@ -141,15 +143,18 @@ class ProjectGraph:
     def plan(self, previous: Mapping[str, object] | None = None) -> BuildPlan:
         """Compare with a prior manifest and classify modules in build order."""
         old: dict[str, str] = {}
-        if previous is not None:
-            if previous.get("schema") == GRAPH_SCHEMA and previous.get("version") == GRAPH_VERSION:
-                entries = previous.get("modules")
-                if isinstance(entries, dict):
-                    for name, entry in entries.items():
-                        if isinstance(name, str) and isinstance(entry, dict):
-                            fingerprint = entry.get("fingerprint")
-                            if isinstance(fingerprint, str):
-                                old[name] = fingerprint
+        if (
+            previous is not None
+            and previous.get("schema") == GRAPH_SCHEMA
+            and previous.get("version") == GRAPH_VERSION
+        ):
+            entries = previous.get("modules")
+            if isinstance(entries, dict):
+                for name, entry in entries.items():
+                    if isinstance(name, str) and isinstance(entry, dict):
+                        fingerprint = entry.get("fingerprint")
+                        if isinstance(fingerprint, str):
+                            old[name] = fingerprint
         changed = tuple(name for name in self.order if old.get(name) != self._fingerprints[name])
         unchanged = tuple(name for name in self.order if old.get(name) == self._fingerprints[name])
         return BuildPlan(self.order, dict(self._fingerprints), changed, unchanged)
