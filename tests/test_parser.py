@@ -488,6 +488,38 @@ fn select(value: Int, enabled: Bool, label: String) -> Int:
     assert kinds.count("function_decl") == 2
 
 
+def test_parser_accepts_attribute_expression_for_semantic_resolution() -> None:
+    tree = parse_ast(
+        """module attributes
+
+fn read(value: Int) -> Int:
+    return value.field
+"""
+    )
+    module = module_from_ast(tree)
+    expression = module.members[0].body[0].value
+    assert isinstance(expression, AttributeExpression)
+    assert expression.attribute == "field"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        """module misplaced_invariant
+
+fn invalid() -> Int:
+    invariant true
+    return 0
+""",
+        """module misplaced_else
+
+fn invalid() -> Int:
+    else:
+        return 0
+    return 1
+""",
+        """module chained_assignment
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -530,44 +562,6 @@ fn partial() -> Int:
     parse_source(source)
 
 
-def test_parser_accepts_attribute_expression_for_semantic_resolution() -> None:
-    tree = parse_ast(
-        """module attributes
-
-fn read(value: Int) -> Int:
-    return value.field
-"""
-    )
-    module = module_from_ast(tree)
-    expression = module.members[0].body[0].value
-    assert isinstance(expression, AttributeExpression)
-    assert expression.attribute == "field"
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        """module misplaced_invariant
-
-fn invalid() -> Int:
-    invariant true
-    return 0
-""",
-        """module misplaced_else
-
-fn invalid() -> Int:
-    else:
-        return 0
-    return 1
-""",
-        """module chained_assignment
-
-fn invalid(value: Int) -> Int:
-    value = value = 1
-    return value
-""",
-    ],
-)
 def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
