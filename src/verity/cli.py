@@ -171,6 +171,10 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("sources", nargs="+", help="project-relative .vpy source files")
     plan.add_argument("--previous", help="previous graph manifest JSON")
     plan.add_argument("--output", help="write the current graph manifest to this path")
+    plan.add_argument(
+        "--external-fingerprint", action="append", default=[], metavar="MODULE=SHA256",
+        help="pin an external imported module interface/artifact fingerprint",
+    )
 
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
@@ -287,7 +291,17 @@ def main() -> int:
                 if raw_path in sources:
                     raise ValueError(f"duplicate source path: {raw_path}")
                 sources[raw_path] = path.read_text(encoding="utf-8")
-            graph = ProjectGraph.from_sources(sources)
+            external_fingerprints = {}
+            for item in args.external_fingerprint:
+                if "=" not in item:
+                    raise ValueError("--external-fingerprint must use MODULE=SHA256")
+                name, fingerprint = item.split("=", 1)
+                if not name or name in external_fingerprints:
+                    raise ValueError("external module names must be non-empty and unique")
+                external_fingerprints[name] = fingerprint
+            graph = ProjectGraph.from_sources(
+                sources, external_fingerprints=external_fingerprints
+            )
             previous = None
             if args.previous:
                 previous = json.loads(Path(args.previous).read_text(encoding="utf-8"))
