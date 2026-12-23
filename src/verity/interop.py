@@ -35,6 +35,20 @@ class ExternalCallError(InteropError):
 
 
 @dataclass(frozen=True, slots=True)
+class ExternalOk:
+    """Successful value from an explicitly requested result-style FFI call."""
+
+    value: object
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalErr:
+    """Declared external exception, represented by its contract error code."""
+
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
 class TypeSpec:
     name: str
     arguments: tuple[TypeSpec, ...] = ()
@@ -937,6 +951,24 @@ class ExternalPythonFunction:
         _matches(result, self.contract.returns, f"{self.contract.name}.return")
         _check_predicates(self.contract.ensures, {**bound, "result": result}, "postcondition", self.contract.name)
         return result
+
+    def call_result(self, *args: object, **kwargs: object) -> ExternalOk | ExternalErr:
+        """Convert only declared foreign exceptions to values.
+
+        Boundary validation failures and undeclared exceptions still raise.
+        This is a runtime API; source-level Result lowering is separate.
+        """
+        try:
+            return ExternalOk(self(*args, **kwargs))
+        except ExternalCallError as exc:
+            return ExternalErr(exc.code)
+
+    async def call_async_result(self, *args: object, **kwargs: object) -> ExternalOk | ExternalErr:
+        """Async counterpart of call_result, including failures during await."""
+        try:
+            return ExternalOk(await self.call_async(*args, **kwargs))
+        except ExternalCallError as exc:
+            return ExternalErr(exc.code)
 
     async def call_async(self, *args: object, **kwargs: object) -> object:
         """Invoke an explicitly asynchronous external function with checked boundaries."""
