@@ -620,13 +620,14 @@ class InteropManifest:
 class PythonResourceHandle:
     """Runtime-owned resource with explicit close and single-consumer transfer."""
 
-    __slots__ = ("_closer", "_state", "_value")
+    __slots__ = ("_closer", "_scope", "_state", "_value")
 
     def __init__(self, value: object, closer: object):
         if not callable(closer):
             raise InteropError("resource closer must be callable")
         self._value = value
         self._closer = closer
+        self._scope: PythonResourceScope | None = None
         self._state = "owned"
 
     @property
@@ -692,8 +693,9 @@ class PythonResourceScope:
         if not isinstance(resource, PythonResourceHandle):
             raise InteropError("resource scope accepts only PythonResourceHandle values")
         resource._borrow()
-        if any(item is resource for item in self._resources):
-            raise InteropError("resource is already owned by this scope")
+        if resource._scope is not None:
+            raise InteropError("resource is already owned by a scope")
+        resource._scope = self
         self._resources.append(resource)
         return resource
 
@@ -714,6 +716,8 @@ class PythonResourceScope:
             except Exception as exc:  # noqa: BLE001 - cleanup must continue
                 if first_error is None:
                     first_error = exc
+        for resource in self._resources:
+            resource._scope = None
         self._resources.clear()
         if first_error is not None:
             raise InteropError(
@@ -732,12 +736,13 @@ class PythonResourceScope:
 class PythonCallbackHandle:
     """Typed callable crossing into Python with an explicit closeable lifetime."""
 
-    __slots__ = ("_closed", "_function", "parameters", "returns", "trust")
+    __slots__ = ("_closed", "_function", "_scope", "parameters", "returns", "trust")
 
     def __init__(self, function: object, parameters: tuple[TypeSpec, ...], returns: TypeSpec, trust: str):
         if not callable(function):
             raise InteropError("callback target must be callable")
         self._function = function
+        self._scope: PythonCallbackScope | None = None
         self.parameters = parameters
         self.returns = returns
         self.trust = trust
@@ -1120,8 +1125,9 @@ class PythonCallbackScope:
             raise InteropError("callback scope can own only typed Python callbacks")
         if callback.closed:
             raise InteropError("cannot register a closed callback")
-        if any(item is callback for item in self._callbacks):
-            raise InteropError("callback is already registered in this scope")
+        if callback._scope is not None:
+            raise InteropError("callback is already registered in a scope")
+        callback._scope = self
         self._callbacks.append(callback)
         return callback
 
@@ -1143,6 +1149,8 @@ class PythonCallbackScope:
                 callback.close()
             except Exception:  # noqa: BLE001 - attempt every invalidation
                 failure = True
+        for callback in self._callbacks:
+            callback._scope = None
         self._callbacks.clear()
         if failure:
             raise InteropError("one or more callbacks could not be invalidated")
