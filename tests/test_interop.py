@@ -1091,7 +1091,7 @@ def test_callback_scope_closes_callbacks_on_context_exit():
 
 
 def test_result_style_external_calls_only_convert_declared_errors(monkeypatch):
-    from verity.interop import ExternalOk, ExternalErr
+    from verity.interop import ExternalErr, ExternalOk
 
     module = types.ModuleType("interop_result_fixture")
 
