@@ -394,3 +394,23 @@ fn choose(condition: Bool, left: Int, right: Int) -> Int:
     assert set(phi.merged_moved) == set(phi.then_moved) | set(phi.else_moved)
     assert len(phi.then_moved) == 1
     assert len(phi.else_moved) == 1
+
+def test_lowers_nominal_field_access_and_receiver_method_dispatch() -> None:
+    source = """module nominal_lowering
+
+type Point = Point(x: Int, y: Int)
+
+fn sum(self: Point) -> Int:
+    return self.x + self.y
+
+fn main() -> Int:
+    let point: Point = Point(19, 23)
+    return point.sum()
+"""
+    module = lower_ast_v03(parse_ast(source))
+    assert validate_body_module(module) == ()
+    assert len(module.declarations.functions) == 3
+    main_call = module.bodies[1].body[-1].value
+    assert isinstance(main_call, IRV03Call)
+    assert main_call.arguments
+    assert any(item.name.startswith("__verity_nominal_get_Point_") for item in module.declarations.functions)
