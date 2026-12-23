@@ -11,6 +11,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,8 @@ def verify_package_artifacts(
     ):
         raise PackageArtifactError("unsupported or malformed artifact lock")
     root = Path(artifact_directory)
+    if not root.is_dir():
+        raise PackageArtifactError("artifact directory does not exist")
     expected: set[str] = set()
     for item in lock["artifacts"]:
         if not isinstance(item, dict) or set(item) != {
@@ -148,6 +151,8 @@ def verify_package_artifacts(
             raise PackageArtifactError("invalid artifact filename or digest")
         expected.add(filename)
         path = root / filename
+        if path.is_symlink() or not path.is_file():
+            raise PackageArtifactError(f"locked artifact is missing or not regular: {filename}")
         try:
             actual = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError as exc:
@@ -157,9 +162,12 @@ def verify_package_artifacts(
         name, version = _artifact_identity(path)
         if name != item["name"] or version != item["version"]:
             raise PackageArtifactError(f"artifact identity mismatch: {filename}")
-    actual_files = {
-        path.name for path in root.iterdir() if path.is_file() and not path.is_symlink()
-    }
+    if not expected:
+        raise PackageArtifactError("artifact lock is empty")
+    entries = list(root.iterdir())
+    if any(path.is_symlink() or not path.is_file() for path in entries):
+        raise PackageArtifactError("artifact directory contains a non-regular entry")
+    actual_files = {path.name for path in entries}
     if actual_files != expected:
         raise PackageArtifactError("artifact directory differs from the locked inventory")
     return lock
@@ -185,12 +193,13 @@ def install_locked_packages(
         lines.append(
             f"{name}=={version} " + " ".join(f"--hash=sha256:{value}" for value in hashes)
         )
-    requirement_file = Path(lock_path).with_suffix(".install-requirements.txt")
-    requirement_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    args = [
-        "install", "--no-index", "--find-links", str(Path(artifact_directory)),
-        "--require-hashes", "--no-deps", "--requirement", str(requirement_file),
-    ]
-    if target is not None:
-        args.extend(["--target", str(Path(target))])
-    _run_pip(args)
+    with tempfile.TemporaryDirectory(prefix="verity-install-") as temporary:
+        requirement_file = Path(temporary) / "requirements.txt"
+        requirement_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        args = [
+            "install", "--no-index", "--find-links", str(Path(artifact_directory).resolve()),
+            "--require-hashes", "--no-deps", "--requirement", str(requirement_file),
+        ]
+        if target is not None:
+            args.extend(["--target", str(Path(target))])
+        _run_pip(args)
