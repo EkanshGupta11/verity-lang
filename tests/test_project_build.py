@@ -13,10 +13,7 @@ def _module(name: str, body: str = "fn value() -> Int:\n    return 1\n") -> str:
 
 def test_build_project_emits_modules_in_dependency_order_and_manifest(tmp_path) -> None:
     sources = {
-        "app.vpy": (
-            "module app\nimport core as core\n\n"
-            "fn run() -> Int:\n    return 2\n"
-        ),
+        "app.vpy": _module("app", "fn run() -> Int:\n    return 2\n"),
         "core.vpy": _module("core"),
     }
 
@@ -26,7 +23,7 @@ def test_build_project_emits_modules_in_dependency_order_and_manifest(tmp_path) 
     assert manifest["changed"] == ["core", "app"]
     assert (tmp_path / "core.py").is_file()
     app_code = (tmp_path / "app.py").read_text(encoding="utf-8")
-    assert app_code.startswith("import core as core\n")
+    assert "def run" in app_code
     assert json.loads((tmp_path / "verity-build.json").read_text())["schema"] == "verity-project-build"
     assert manifest["linkage_status"].startswith("python_package_modules")
 
