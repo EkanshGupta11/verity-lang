@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pathlib
 import tempfile
-from pathlib import Path
 
 
 CACHE_SCHEMA = "verity-build-cache"
@@ -24,7 +24,7 @@ def build_cache_key(
     """Hash every declared input that can affect current Python code generation."""
     manifests = []
     for raw_path in sorted(interop_manifest_paths):
-        path = Path(raw_path)
+        path = pathlib.Path(raw_path)
         try:
             data = path.read_bytes()
         except OSError as exc:
