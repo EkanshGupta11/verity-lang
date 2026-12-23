@@ -82,12 +82,10 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
         })
 
     constraints: dict[str, list[str]] = {}
-    modules: dict[str, set[str]] = {}
     resolved: dict[str, dict[str, Any]] = {}
     while pending:
         name, specifier = pending.pop()
         constraints.setdefault(name, []).append(specifier)
-        modules.setdefault(name, set()).add(module)
         try:
             dist = metadata.distribution(name)
             version_text = dist.version
@@ -101,8 +99,7 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
                 f"distribution {name!r} has an invalid installed version"
             ) from exc
 
-        if any(version not in __import__("packaging.specifiers", fromlist=["SpecifierSet"]).SpecifierSet(item)
-               for item in constraints[name]):
+        if any(version not in SpecifierSet(item) for item in constraints[name]):
             raise DependencyResolutionError(
                 f"installed {name} {version} does not satisfy all transitive constraints"
             )
@@ -125,6 +122,10 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
                 )
             if requirement.marker is not None and not requirement.marker.evaluate():
                 continue
+            if requirement.extras:
+                raise DependencyResolutionError(
+                    f"optional extras for dependency {requirement.name!r} must be declared explicitly"
+                )
             child_name = canonicalize_name(requirement.name)
             child_specifier = str(requirement.specifier) or ">=0"
             requirements.append({
@@ -157,6 +158,21 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
         "roots": sorted(roots, key=lambda item: (item["distribution"], item["specifier"], item["module"])),
         "packages": packages,
     }
+
+
+def verify_transitive_dependency_lock(manifest: InteropManifest, lock: object) -> None:
+    """Verify an environment lock against the current environment and manifest."""
+    if not isinstance(lock, dict) or set(lock) != {
+        "schema", "schema_version", "module", "roots", "packages"
+    }:
+        raise DependencyResolutionError("environment lock has an invalid shape")
+    if lock.get("schema") != "verity-python-environment-lock" or lock.get("schema_version") != "1.0":
+        raise DependencyResolutionError("unsupported environment lock schema")
+    expected = resolve_transitive_dependency_lock(manifest)
+    if lock != expected:
+        raise DependencyResolutionError(
+            "environment lock does not match the current dependency graph or file hashes"
+        )
 
 
 def serialize_transitive_dependency_lock(manifest: InteropManifest) -> str:
