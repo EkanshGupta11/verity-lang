@@ -173,15 +173,25 @@ def expression_from_ast(node: ASTNode) -> Expression:
     if node.kind == "call":
         if not node.children:
             raise ValueError("malformed function call expression node")
-        callee = node.children[0]
-        if callee.kind == "qualified_name":
-            name = ".".join(_qualified_name(callee))
-        elif callee.value is not None:
-            name = callee.value
+        callee = expression_from_ast(node.children[0])
+        if isinstance(callee, (NameExpression, AttributeExpression)):
+            # Calls retain a dotted source target for manifest-qualified Python
+            # functions and receiver methods. The semantic/lowering phases
+            # decide which declaration, if any, that target denotes.
+            name = expression_label(callee)
         else:
-            raise ValueError("malformed function call target")
-        arguments_node = next((child for child in node.children[1:] if child.kind == "arguments"), None)
-        arguments = tuple(expression_from_ast(child) for child in arguments_node.children) if arguments_node else ()
+            raise ValueError(
+                "call target must be a declared name or attribute path"
+            )
+        arguments_node = next(
+            (child for child in node.children[1:] if child.kind == "arguments"),
+            None,
+        )
+        arguments = (
+            tuple(expression_from_ast(child) for child in arguments_node.children)
+            if arguments_node
+            else ()
+        )
         return CallExpression(name, arguments, node.span)
     if node.kind in {"negate", "logical_not"}:
         if len(node.children) != 1:

@@ -103,14 +103,18 @@ pattern_bindings: NAME ("," NAME)*
 ?unary: atom
       | "-" unary                            -> negate
       | "not" unary                          -> logical_not
-?atom: qualified_name "(" [arguments] ")" -> call
-     | atom "." NAME                    -> attribute
-     | INTEGER                                -> integer
-     | ESCAPED_STRING                         -> string
-     | "true"                                -> true
-     | "false"                               -> false
-     | NAME                                   -> name
-     | "(" expression ")"
+?atom: postfix
+
+?postfix: primary
+        | postfix "." NAME                    -> attribute
+        | postfix "(" [arguments] ")"          -> call
+
+?primary: INTEGER                              -> integer
+        | ESCAPED_STRING                       -> string
+        | "true"                              -> true
+        | "false"                             -> false
+        | NAME                                 -> name
+        | "(" expression ")"
 
 type_name: "Int"                            -> int_type
          | "Bool"                           -> bool_type
