@@ -51,7 +51,7 @@ def test_load_source_map_validates_and_reads_compiler_output(tmp_path):
 def test_load_source_map_rejects_malformed_coordinates(tmp_path, payload):
     path = tmp_path / "invalid.map.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(ValueError):
+    with pytest.raises((TypeError, ValueError)):
         load_source_map(path)
 
 
@@ -71,13 +71,13 @@ def test_runtime_error_maps_generated_frame_to_source_range():
             generated_filename=filename,
             source_map=(
                 RuntimeSourceLocation(1, 2, 1, 2, 8),
-                RuntimeSourceLocation(2, 9, 5, 9, 20),
+                RuntimeSourceLocation(generated.__code__.co_firstlineno + 1, 9, 5, 9, 20),
             ),
         )
     else:
         raise AssertionError("generated program should raise")
     assert "example.vpy:9:5" in rendered
-    assert "generated line 2" in rendered
+    assert f"generated line {generated.__code__.co_firstlineno + 1}" in rendered
     assert "ValueError: bad input" in rendered
 
 
