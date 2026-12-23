@@ -306,6 +306,7 @@ def main() -> int:
             "order": plan.order,
             "changed": plan.changed,
             "unchanged": plan.unchanged,
+            "removed": plan.removed,
             "fingerprints": plan.fingerprints,
         }, indent=2, sort_keys=True))
         return 0
