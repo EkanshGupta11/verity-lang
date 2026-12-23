@@ -520,14 +520,26 @@ fn invalid() -> Int:
 """,
         """module chained_assignment
 
+fn invalid(value: Int) -> Int:
+    value = value
+    value = value
+    return value
+""",
+    ],
+)
+def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
+    with pytest.raises(VeritySyntaxError):
+        parse_source(source)
+
+
 @pytest.mark.parametrize(
     "source",
     [
-        "fn missing_module() -> Int:\n    return 0\n",
-        "module first\nmodule second\n",
-        "import package.tools\nmodule misplaced\n",
-        "module trailing_comma\n\nfn invalid(value: Int,) -> Int:\n    return value\n",
-        "module single_quote\n\nfn invalid() -> String:\n    return 'not supported'\n",
+        "fn missing_module() -> Int:\\n    return 0\\n",
+        "module first\\nmodule second\\n",
+        "import package.tools\\nmodule misplaced\\n",
+        "module trailing_comma\\n\\nfn invalid(value: Int,) -> Int:\\n    return value\\n",
+        "module single_quote\\n\\nfn invalid() -> String:\\n    return 'not supported'\\n",
     ],
 )
 def test_parser_rejects_invalid_grammar_boundaries(source: str) -> None:
