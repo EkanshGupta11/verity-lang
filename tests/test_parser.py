@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from verity.frontend.ast import module_from_ast
+from verity.frontend.ast import AttributeExpression, module_from_ast
 from verity.frontend.parser import VeritySyntaxError, parse_ast, parse_source
 
 
@@ -563,7 +563,9 @@ fn read(value: Int) -> Int:
 """
     )
     module = module_from_ast(tree)
-    assert module.members[0].body[0].value is not None
+    expression = module.members[0].body[0].value
+    assert isinstance(expression, AttributeExpression)
+    assert expression.attribute == "field"
 
 
 def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
