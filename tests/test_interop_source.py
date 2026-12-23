@@ -214,3 +214,23 @@ def test_source_import_environment_async_result_catches_declared_await_failure(
 
     result = asyncio.run(environment.call_async_result("ext.fetch", 0))
     assert result == ExternalErr("TIMEOUT")
+
+
+def test_generated_bindings_reject_changed_exception_mapping(tmp_path, monkeypatch) -> None:
+    module = types.ModuleType("interop_exception_binding_fixture")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    manifest = _manifest(module.__name__)
+    manifest["functions"][0]["exceptions"] = {"ValueError": "BAD_VALUE"}
+    path = tmp_path / "contract.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    root = parse_ast(_source().replace("interop_source_fixture", module.__name__))
+    environment = PythonImportEnvironment.resolve(root, {"ext": path}, check_dependencies=False)
+    generated = environment.generate(root)
+    assert environment.execute(root)["calculate"]() == 42
+
+    manifest["functions"][0]["exceptions"] = {"ValueError": "OTHER"}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    changed = PythonImportEnvironment.resolve(root, {"ext": path}, check_dependencies=False)
+    with pytest.raises(RuntimeError, match="external exception contract mismatch"):
+        exec(generated.code, changed.execution_globals())  # noqa: S102
