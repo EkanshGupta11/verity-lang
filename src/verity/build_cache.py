@@ -1,6 +1,6 @@
 """Content-addressed cache for deterministic compiler build artifacts."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import hashlib
 import json
