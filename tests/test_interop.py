@@ -1154,3 +1154,31 @@ def test_callback_scope_is_idempotent_after_context_exit():
         assert callback() == 5
     scope.close()
     assert callback.closed
+
+
+def test_resource_cannot_be_owned_by_two_scopes():
+    from verity.interop import InteropError, PythonResourceScope, create_python_resource
+
+    closed = []
+    resource = create_python_resource("value", closed.append)
+    with PythonResourceScope() as first, PythonResourceScope() as second:
+        first.own(resource)
+        with pytest.raises(InteropError, match="already owned"):
+            second.own(resource)
+        second.close()
+        assert resource.state == "owned"
+    assert closed == ["value"]
+    assert resource.state == "closed"
+
+
+def test_callback_cannot_be_owned_by_two_scopes():
+    from verity.interop import InteropError, PythonCallbackScope, create_python_callback
+
+    callback = create_python_callback(lambda: 7, (), "Int")
+    with PythonCallbackScope() as first, PythonCallbackScope() as second:
+        first.own(callback)
+        with pytest.raises(InteropError, match="already registered"):
+            second.own(callback)
+        second.close()
+        assert callback() == 7
+    assert callback.closed
