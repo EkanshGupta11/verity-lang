@@ -576,3 +576,23 @@ def test_external_manifest_rejects_contract_names_outside_signature():
     }
     with pytest.raises(InteropError, match="unknown name"):
         InteropManifest.from_data(data)
+
+def test_generates_executable_python_for_nominal_record_fields_and_methods() -> None:
+    namespace = _execute(
+        """module nominal_runtime
+
+type Point = Point(x: Int, y: Int)
+
+fn sum(self: Point) -> Int:
+    return self.x + self.y
+
+fn translated(self: Point, dx: Int) -> Point:
+    return Point(self.x + dx, self.y)
+
+fn main() -> Int:
+    let point: Point = Point(19, 23)
+    let shifted: Point = point.translated(5)
+    return shifted.sum()
+"""
+    )
+    assert namespace["main"]() == 47
