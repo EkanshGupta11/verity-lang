@@ -83,10 +83,17 @@ class ProjectGraph:
         the existing interop cache-key inputs.
         """
         nodes: dict[str, ModuleNode] = {}
+        seen_paths: set[str] = set()
         for raw_path, source in sorted(sources.items()):
             path = PurePosixPath(raw_path.replace("\\\\", "/").replace("\\", "/"))
-            if path.is_absolute() or ".." in path.parts:
+            if path.is_absolute() or ".." in path.parts or not path.parts:
                 raise ProjectGraphError(f"source path must stay inside the project: {raw_path!r}")
+            normalized_path = path.as_posix()
+            if normalized_path in seen_paths:
+                raise ProjectGraphError(f"duplicate normalized source path: {normalized_path!r}")
+            seen_paths.add(normalized_path)
+            if not isinstance(source, str):
+                raise ProjectGraphError(f"source text for {raw_path!r} must be a string")
             try:
                 unit = module_from_ast(parse_ast(source))
             except (VeritySyntaxError, ValueError) as exc:
@@ -102,7 +109,7 @@ class ProjectGraph:
                 source_sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),
                 dependencies=tuple(sorted({".".join(item.module_path) for item in unit.imports})),
             )
-        return cls(nodes)
+        return cls(nodes, external_fingerprints)
 
     def _validate_edges(self) -> None:
         for name, node in self.nodes.items():
@@ -145,9 +152,14 @@ class ProjectGraph:
         for name in self.order:
             node = self.nodes[name]
             local_dependencies = [
-                (dependency, fingerprints[dependency])
+                (
+                    dependency,
+                    fingerprints.get(
+                        dependency,
+                        self.external_fingerprints.get(dependency, "UNPINNED_EXTERNAL"),
+                    ),
+                )
                 for dependency in node.dependencies
-                if dependency in fingerprints
             ]
             fingerprints[name] = _digest({
                 "schema": GRAPH_SCHEMA,
@@ -183,6 +195,7 @@ class ProjectGraph:
         return {
             "schema": GRAPH_SCHEMA,
             "version": GRAPH_VERSION,
+            "external_fingerprints": dict(sorted(self.external_fingerprints.items())),
             "modules": {
                 name: {
                     "source_path": self.nodes[name].source_path,
