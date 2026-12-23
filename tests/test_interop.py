@@ -1181,3 +1181,24 @@ def test_callback_cannot_be_owned_by_two_scopes():
         second.close()
         assert callback() == 7
     assert callback.closed
+
+
+def test_task_scope_closes_coroutine_when_group_rejects_it():
+    import inspect
+
+    from verity.interop import PythonTaskScope
+
+    class RejectingGroup:
+        def create_task(self, coroutine, *, name=None):
+            raise RuntimeError("group is shutting down")
+
+    async def child():
+        return 1
+
+    scope = PythonTaskScope()
+    scope._entered = True
+    scope._group = RejectingGroup()
+    coroutine = child()
+    with pytest.raises(RuntimeError, match="shutting down"):
+        scope.create_task(coroutine)
+    assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
