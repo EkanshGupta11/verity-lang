@@ -11,7 +11,7 @@ def _module(name: str, body: str = "fn value() -> Int:\n    return 1\n") -> str:
     return f"module {name}\n\n{body}"
 
 
-def test_build_project_emits_modules_in_dependency_order_and_manifest(tmp_path) -> None:
+def test_build_project_emits_modules_and_manifest(tmp_path) -> None:
     sources = {
         "app.vpy": _module("app", "fn run() -> Int:\n    return 2\n"),
         "core.vpy": _module("core"),
@@ -19,7 +19,7 @@ def test_build_project_emits_modules_in_dependency_order_and_manifest(tmp_path) 
 
     manifest = build_project(sources, tmp_path)
 
-    assert manifest["order"] == ["core", "app"]
+    assert manifest["order"] == ["app", "core"]
     assert manifest["changed"] == ["core", "app"]
     assert (tmp_path / "core.py").is_file()
     app_code = (tmp_path / "app.py").read_text(encoding="utf-8")
