@@ -6,6 +6,8 @@ M6 separates compiler correctness claims from generated-program execution. Typed
 
 ## Implemented in the current M6 slice
 
+- `verity run program.vpy` compiles into an isolated temporary directory, emits a source map, executes the generated module, and invokes a zero-argument `main()` entrypoint when present. An integer return value becomes the CLI exit status. Runtime exceptions are rendered with `.vpy` source locations when the generated frame can be mapped. `--cache-dir`, `--ir-version`, and `--interop-manifest` are forwarded to compilation. Command-line argument injection into `main` is explicitly unsupported and rejected.
+
 - `verity compile --cache-dir .verity/cache ...` enables a content-addressed generated-artifact cache.
 - Cache keys include source content, compiler version, selected IR version, Python target version, and the content hashes of supplied interop manifests.
 - Cached artifacts include generated Python, source-map entries, and backend manifest metadata. Cache writes are atomic and cache reads verify an artifact SHA-256 before reuse. Invalid or corrupted cache entries are treated as misses.
@@ -17,9 +19,9 @@ M6 separates compiler correctness claims from generated-program execution. Typed
 | Area | Status |
 |---|---|
 | Complete code generation | Partial; the Python backend intentionally supports a bounded typed-IR subset and rejects unsupported IR |
-| Reliable source mapping | Partial; generated-line mappings exist, and a runtime mapper is available as a library API; CLI execution integration and complete mapping coverage remain |
-| Runtime error reporting | Partial; mapped exception formatting exists; generated runtime integration and stable diagnostic schema remain |
-| `.vpy` stack traces | Partial; library formatter maps generated frames; CLI runner and traceback chaining integration remain |
+| Reliable source mapping | Improved but partial; `verity run` integrates the mapper for generated exceptions; complete mapping coverage and stable diagnostic schema remain |
+| Runtime error reporting | Improved but partial; `verity run` prints mapped exceptions; generated runtime integration for all execution paths and stable diagnostic schema remain |
+| `.vpy` stack traces | Improved but partial; CLI runner maps generated frames; traceback chaining and full nested-call coverage remain |
 | Dependency handling | Partial; interop dependency locks exist, but the compiler build graph does not yet resolve/install full project dependencies |
 | Build caching | Partial; content-addressed backend artifact cache is integrated behind `--cache-dir`; dependency graph and incremental invalidation are not complete |
 | Incremental compilation | Not implemented; current cache is whole-module artifact caching, not function-level or dependency-aware incremental compilation |
