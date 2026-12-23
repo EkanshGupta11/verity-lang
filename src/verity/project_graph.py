@@ -6,7 +6,7 @@ than a future interface-based cache, but it cannot reuse an artifact after a
 transitive dependency changes.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import hashlib
 import json
