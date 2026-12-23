@@ -234,3 +234,20 @@ def test_generated_bindings_reject_changed_exception_mapping(tmp_path, monkeypat
     changed = PythonImportEnvironment.resolve(root, {"ext": path}, check_dependencies=False)
     with pytest.raises(RuntimeError, match="external exception contract mismatch"):
         exec(generated.code, changed.execution_globals())  # noqa: S102
+
+
+def test_async_foreign_call_is_rejected_by_source_compiler(tmp_path, monkeypatch) -> None:
+    from verity.ir_v03_lowering import IRV03LoweringError
+
+    module = types.ModuleType("interop_source_fixture")
+    module.add = lambda left, right: left + right
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    manifest = _manifest()
+    manifest["functions"][0]["async"] = True
+    path = tmp_path / "interop.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    root = parse_ast(_source())
+    environment = PythonImportEnvironment.resolve(root, {"ext": path}, check_dependencies=False)
+    assert any(item.code == "V1075" for item in environment.analyze(root).diagnostics)
+    with pytest.raises((IRV03LoweringError, ValueError)):
+        environment.generate(root)
