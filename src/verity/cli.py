@@ -235,30 +235,6 @@ def main() -> int:
             manifest = InteropManifest.from_data(manifest_data)
             if args.dependency_command == "lock":
                 lock_data = resolve_transitive_dependency_lock(manifest)
-                if build_cache is not None and cache_key is not None:
-                build_cache.store(
-                    cache_key,
-                    {
-                        "code": generated.code,
-                        "manifest": dict(generated.manifest),
-                        "source_map": [
-                            {
-                                "generated_line": entry.generated_line,
-                                "source_span": {
-                                    "start_line": entry.source_span.start_line,
-                                    "start_column": entry.source_span.start_column,
-                                    "end_line": entry.source_span.end_line,
-                                    "end_column": entry.source_span.end_column,
-                                    "start_offset": entry.source_span.start_offset,
-                                    "end_offset": entry.source_span.end_offset,
-                                },
-                            }
-                            for entry in generated.source_map
-                        ],
-                    },
-                )
-                if cached_artifact is None:
-                    print(f"CACHE STORE: {cache_key}")
             output_path = Path(args.output)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text(
@@ -627,6 +603,29 @@ def main() -> int:
                         print(f"verity: code generation failed: {exc}", file=sys.stderr)
                         return 1
 
+            if build_cache is not None and cache_key is not None and cached_artifact is None:
+                build_cache.store(
+                    cache_key,
+                    {
+                        "code": generated.code,
+                        "manifest": dict(generated.manifest),
+                        "source_map": [
+                            {
+                                "generated_line": entry.generated_line,
+                                "source_span": {
+                                    "start_line": entry.source_span.start_line,
+                                    "start_column": entry.source_span.start_column,
+                                    "end_line": entry.source_span.end_line,
+                                    "end_column": entry.source_span.end_column,
+                                    "start_offset": entry.source_span.start_offset,
+                                    "end_offset": entry.source_span.end_offset,
+                                },
+                            }
+                            for entry in generated.source_map
+                        ],
+                    },
+                )
+                print(f"CACHE STORE: {cache_key}")
             output_path = Path(args.output)
             try:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
