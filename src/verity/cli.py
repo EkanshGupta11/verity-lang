@@ -78,7 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     compile_command = subparsers.add_parser("compile", help="compile validated IR to Python source")
     compile_command.add_argument("file", help="path to a Verity source file")
     compile_command.add_argument("-o", "--output", required=True, help="generated .py output path")
-    compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")\n    compile_command.add_argument("--cache-dir", help="enable content-addressed compiler artifact caching")
+    compile_command.add_argument("--source-map", action="store_true", help="write a JSON source map")
+    compile_command.add_argument("--cache-dir", help="enable content-addressed compiler artifact caching")
     compile_command.add_argument("--ir-version", choices=("0.2", "0.3"), default="0.3")
     compile_command.add_argument(
         "--interop-manifest", action="append", default=[], metavar="ALIAS=PATH",
