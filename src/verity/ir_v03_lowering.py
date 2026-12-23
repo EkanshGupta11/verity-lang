@@ -1035,7 +1035,7 @@ def lower_ast_v03(
     ]
     for header, constructor, selected_index, field_type in accessor_specs:
         span = header.span
-        owner_type = AppliedType(constructor.parent_type, ())
+        owner_type = header.parameter_types[0]
         owner_symbol = SymbolId(0)
         binder_symbols = tuple(SymbolId(index + 1) for index in range(len(constructor.field_types)))
         binder_types = tuple(constructor.field_types)
