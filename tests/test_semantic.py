@@ -1465,3 +1465,15 @@ fn release(value: Secret[Option[String], PersonalData]) -> Option[String]:
 """
     )
     assert result.ok, result.diagnostics
+
+
+def test_object_attribute_syntax_is_parsed_and_rejected_without_nominal_member_declaration():
+    result = _analyze(
+        """module object_members
+
+fn read(value: Int) -> Int:
+    return value.count
+"""
+    )
+    assert not result.ok
+    assert any(item.code == "V1078" for item in result.diagnostics)
