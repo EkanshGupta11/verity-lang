@@ -59,7 +59,7 @@ below are runtime APIs; they do not all have equivalent source-language syntax.
 
 The runtime supports opaque object handles with nominal object types and
 allowlisted method contracts, typed callback handles with explicit closeable
-lifetimes and runtime lexical callback scopes, declared async function dispatch through `call_async`, normalized
+lifetimes and runtime lexical callback scopes, declared async function dispatch through `call_async`, structured runtime task scopes using `asyncio.TaskGroup`, normalized
 built-in exception mappings, and resource handles with borrow/consume
 ownership transitions and explicit adoption of externally returned closeable resources. Direct dependency locks pin installed versions but do
 not resolve or install packages. None of these features sandboxes imported
@@ -73,11 +73,11 @@ M5 core acceptance covers manifest-bound imports, typed calls, runtime FFI bound
   runtime boundaries; preconditions and postconditions; nominal opaque object
   handles and allowlisted runtime methods; normalized built-in exception
   codes; typed callback handles; async runtime dispatch with cancellation
-  propagation; resource borrow/consume, return adoption, explicit close, and lexical `PythonResourceScope` cleanup; exact direct
+  propagation and structured runtime task scopes; resource borrow/consume, return adoption, explicit close, and lexical `PythonResourceScope` cleanup; exact direct
   dependency lock API with PEP 508 platform-marker evaluation; explicit UNVERIFIED provenance.
 - **Not implemented:** source-level object method/attribute syntax; source-level
   callback closures and compiler-enforced callback lifetime analysis; source-level
-  async/await and structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); package installation/resolution; transitive
+  async/await and compiler-checked structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); package installation/resolution; transitive
   dependency locks and artifact hashes; fully integrated
   source-level typed exception/Result semantics.
 - **Verification rule:** any referenced external Python implementation keeps
