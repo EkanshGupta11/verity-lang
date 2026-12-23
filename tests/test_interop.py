@@ -1126,10 +1126,9 @@ def test_callback_scope_closes_callbacks_when_body_raises():
     from verity.interop import InteropError, PythonCallbackScope
 
     callback = None
-    with pytest.raises(RuntimeError, match="body failure"):
-        with PythonCallbackScope() as scope:
-            callback = scope.create(lambda: 1, (), "Int")
-            raise RuntimeError("body failure")
+    with pytest.raises(RuntimeError, match="body failure"), PythonCallbackScope() as scope:
+        callback = scope.create(lambda: 1, (), "Int")
+        raise RuntimeError("body failure")
 
     assert callback is not None and callback.closed
     with pytest.raises(InteropError, match="callback is closed"):
