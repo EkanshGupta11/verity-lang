@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
-from typing import Mapping
+from collections.abc import Mapping
 
 from verity.backend_v03 import generate_python_v03
 from verity.frontend.ast import module_from_ast
