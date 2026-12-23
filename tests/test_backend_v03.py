@@ -613,3 +613,17 @@ fn main() -> Int:
     )
     assert namespace["main"]() == 42
 
+def test_generates_executable_python_for_chained_nominal_field_access() -> None:
+    namespace = _execute(
+        """module chained_nominal_runtime
+
+type Inner = Inner(value: Int)
+type Outer = Outer(inner: Inner)
+
+fn main() -> Int:
+    let outer: Outer = Outer(Inner(42))
+    return outer.inner.value
+"""
+    )
+    assert namespace["main"]() == 42
+
