@@ -8,9 +8,9 @@ from enum import Enum
 from verity.frontend.ast import (
     AlgebraicTypeDeclaration,
     AssertStatement,
-    AttributeExpression,
     AssignmentStatement,
     ASTNode,
+    AttributeExpression,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
