@@ -982,9 +982,11 @@ def lower_ast_v03(
                     manifest.module, alias, contract.name, manifest.trust,
                     parameter_types, result_type, effects,
                     tuple(contract.requires), tuple(contract.ensures),
+                    tuple(contract.exceptions),
                 ),
                 tuple(contract.requires),
                 tuple(contract.ensures),
+                tuple(contract.exceptions),
             )
             external_id += 1
             external_headers.append(header)
