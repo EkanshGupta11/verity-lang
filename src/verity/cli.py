@@ -295,7 +295,10 @@ def main() -> int:
                     raise ValueError("previous graph manifest must be a JSON object")
             plan = graph.plan(previous)
             if args.output:
-                Path(args.output).write_text(
+                output = Path(args.output)
+                if any(output.resolve() == Path(source).resolve() for source in sources):
+                    raise ValueError("graph output must not overwrite a source file")
+                output.write_text(
                     json.dumps(graph.to_manifest(), indent=2, sort_keys=True) + "\n",
                     encoding="utf-8",
                 )
