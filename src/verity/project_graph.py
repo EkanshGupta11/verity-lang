@@ -51,14 +51,31 @@ def _digest(payload: object) -> str:
 class ProjectGraph:
     """A deterministic DAG of Verity modules and their transitive cache keys."""
 
-    def __init__(self, nodes: Mapping[str, ModuleNode]) -> None:
+    def __init__(
+        self,
+        nodes: Mapping[str, ModuleNode],
+        external_fingerprints: Mapping[str, str] | None = None,
+    ) -> None:
         self.nodes = dict(nodes)
+        self.external_fingerprints = dict(external_fingerprints or {})
+        for name, fingerprint in self.external_fingerprints.items():
+            if not name or len(fingerprint) != 64 or any(
+                character not in "0123456789abcdef" for character in fingerprint
+            ):
+                raise ProjectGraphError(
+                    "external dependency fingerprints must be named lowercase SHA-256 digests"
+                )
         self._validate_edges()
         self.order = self._topological_order()
         self._fingerprints = self._compute_fingerprints()
 
     @classmethod
-    def from_sources(cls, sources: Mapping[str, str]) -> ProjectGraph:
+    def from_sources(
+        cls,
+        sources: Mapping[str, str],
+        *,
+        external_fingerprints: Mapping[str, str] | None = None,
+    ) -> ProjectGraph:
         """Parse source text keyed by project-relative path and resolve local imports.
 
         Imports whose module names are absent from the supplied project are
@@ -81,7 +98,7 @@ class ProjectGraph:
                 raise ProjectGraphError(f"duplicate project module {name!r}")
             nodes[name] = ModuleNode(
                 name=name,
-                source_path=path.as_posix(),
+                source_path=normalized_path,
                 source_sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),
                 dependencies=tuple(sorted({".".join(item.module_path) for item in unit.imports})),
             )
