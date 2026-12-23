@@ -448,3 +448,36 @@ fn calculate() -> Int:
     assert artifact_manifest["verification_status"] == "UNVERIFIED"
     assert artifact_manifest["external_contracts"][0]["trust"] == "unverified_dependency"
     assert artifact_manifest["external_contracts"][0]["verification_status"] == "UNVERIFIED"
+
+
+def test_compile_command_reuses_integrity_checked_build_cache(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "cached.vpy"
+    output = tmp_path / "cached.py"
+    cache = tmp_path / ".verity-cache"
+    source.write_text(
+        "module cached\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        encoding="utf-8",
+    )
+    command = [
+        "verity", "compile", str(source), "--output", str(output),
+        "--cache-dir", str(cache), "--source-map",
+    ]
+    monkeypatch.setattr(sys, "argv", command)
+    assert main() == 0
+    first = capsys.readouterr().out
+    assert "CACHE STORE" in first
+    generated = output.read_text(encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", command)
+    assert main() == 0
+    second = capsys.readouterr().out
+    assert "CACHE HIT" in second
+    assert output.read_text(encoding="utf-8") == generated
+    source.write_text(
+        "module cached\\n\\nfn answer() -> Int:\\n    return 43\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", command)
+    assert main() == 0
+    assert "CACHE STORE" in capsys.readouterr().out
