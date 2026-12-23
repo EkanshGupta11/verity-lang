@@ -48,10 +48,10 @@ def build_cache_key(
 class BuildCache:
     """Atomic, integrity-checked cache for generated Python and sidecar metadata."""
 
-    def __init__(self, directory: str | Path) -> None:
+    def __init__(self, directory: str | pathlib.Path) -> None:
         self.directory = Path(directory)
 
-    def _path(self, key: str) -> Path:
+    def _path(self, key: str) -> pathlib.Path:
         if len(key) != 64 or any(character not in "0123456789abcdef" for character in key):
             raise ValueError("build cache key must be a lowercase SHA-256 digest")
         return self.directory / f"{key}.json"
@@ -93,7 +93,7 @@ class BuildCache:
             "source_map": payload["source_map"],
         }
 
-    def store(self, key: str, artifact: dict[str, Any]) -> None:
+    def store(self, key: str, artifact: dict[str, object]) -> None:
         path = self._path(key)
         code = artifact.get("code")
         manifest = artifact.get("manifest")
