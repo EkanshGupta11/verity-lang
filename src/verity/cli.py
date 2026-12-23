@@ -249,7 +249,7 @@ def main() -> int:
                     encoding="utf-8",
                 )
                 print(f"LOCKED: {len(lock_data['packages'])} distribution(s) -> {output_path}")
-                    return 0
+                return 0
             lock_data = json.loads(Path(args.lock).read_text(encoding="utf-8"))
             verify_transitive_dependency_lock(manifest, lock_data)
             print(f"LOCK VERIFIED: {args.lock}")
