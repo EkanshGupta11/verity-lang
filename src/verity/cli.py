@@ -431,6 +431,7 @@ def main() -> int:
                 "analyze": "implemented",
                 "ir": "implemented",
                 "compile": "implemented",
+                "run": "implemented_zero_argument_main_with_source_mapped_errors",
                 "verify": "implemented_limited_profile",
                 "validate-python": "implemented_limited_straight_line_profile",
                 "security-audit": "implemented_security_ir_v1_and_bounded_source_lowering",
