@@ -188,6 +188,20 @@ def verify_package_artifacts(
     actual_files = {path.name for path in entries}
     if actual_files != expected:
         raise PackageArtifactError("artifact directory differs from the locked inventory")
+    packages = lock.get("packages")
+    if not isinstance(packages, list):
+        raise PackageArtifactError("malformed package inventory")
+    locked_packages: dict[str, str] = {}
+    for package in packages:
+        if not isinstance(package, dict) or set(package) != {"name", "version"}:
+            raise PackageArtifactError("malformed package inventory entry")
+        name, version = package["name"], package["version"]
+        if not isinstance(name, str) or not isinstance(version, str) or name in locked_packages:
+            raise PackageArtifactError("invalid or duplicate locked package")
+        locked_packages[name] = version
+    artifact_packages = {(item["name"], item["version"]) for item in lock["artifacts"]}
+    if artifact_packages != set(locked_packages.items()):
+        raise PackageArtifactError("package inventory differs from artifact identities")
     return lock
 
 
