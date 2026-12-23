@@ -1140,9 +1140,8 @@ def test_callback_scope_rejects_adopting_a_closed_callback():
 
     callback = create_python_callback(lambda: 1, (), "Int")
     callback.close()
-    with PythonCallbackScope() as scope:
-        with pytest.raises(InteropError, match="closed callback"):
-            scope.own(callback)
+    with PythonCallbackScope() as scope, pytest.raises(InteropError, match="closed callback"):
+        scope.own(callback)
 
 
 def test_callback_scope_is_idempotent_after_context_exit():
