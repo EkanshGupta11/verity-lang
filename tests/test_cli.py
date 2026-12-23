@@ -488,7 +488,7 @@ def test_run_command_compiles_and_invokes_main_entrypoint(
 ) -> None:
     source = tmp_path / "entrypoint.vpy"
     source.write_text(
-        "module entrypoint\\n\\nfn main() -> Int:\\n    return 42\\n",
+        "module entrypoint\n\nfn main() -> Int:\n    return 42\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", ["verity", "run", str(source)])
@@ -502,8 +502,8 @@ def test_run_command_rejects_unimplemented_entrypoint_arguments(
 ) -> None:
     source = tmp_path / "entrypoint_args.vpy"
     source.write_text(
-        "module entrypoint_args\\n\\n"
-        "fn main() -> Int:\\n    return 7\\n",
+        "module entrypoint_args\n\n"
+        "fn main() -> Int:\n    return 7\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(sys, "argv", ["verity", "run", str(source), "--", "hello"])
