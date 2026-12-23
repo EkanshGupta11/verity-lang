@@ -13,7 +13,7 @@ a sandbox, or proof of foreign implementation behavior.
 | Typed FFI | PASS (bounded) | Source compiler supports scalar Int, Bool, String calls. Runtime additionally checks Float, Bytes, Optional, List, Tuple, Dict, nominal Object, Callback, and Resource contracts. Unsupported source types fail closed. |
 | External function contracts | PASS (runtime-enforced) | Bounded requires/ensures predicates, contract fingerprints, backend binding checks, exception normalization, and explicit assumption records. Runtime checks are not proofs. |
 | Python object interoperability | PASS (runtime API) | Opaque nominal handles, allowlisted method contracts, nominal identity checks, resource adoption, and explicit resource ownership operations. Object method syntax is not part of the current source grammar. |
-| Dependency specifications | PASS (direct dependency profile) | Strict version constraints, PEP 508 platform-marker validation/evaluation, and exact direct installed-version locks. No transitive resolver, artifact hashes, or installer is included. |
+| Dependency specifications | PARTIAL | Direct constraints/markers and exact direct locks are implemented. `verity deps lock/verify` now resolves active transitive dependencies from the installed environment and hashes installed files; it does not resolve against package indexes, hash wheel/sdist artifacts, or install packages. |
 | Runtime boundary checks | PASS | Argument/return checks, nested supported types, pre/postconditions, async dispatch, typed callback handles/scopes, resource borrow/consume/scopes, and redacted foreign exceptions. |
 | Unverified external code treatment | PASS | Trust labels are caller assumptions; imported implementations remain UNVERIFIED; verification returns UNKNOWN when external implementations are referenced. |
 
@@ -37,7 +37,7 @@ and remain explicit future work rather than silently supported behavior:
 - Verity closures as Python callbacks and compiler-enforced callback lifetime analysis (runtime callback scopes exist).
 - Source-level async/await and structured task semantics.
 - Automatic resource cleanup and proof integration with Verity ownership.
-- Transitive dependency resolution/locking, artifact hashes, and package installation (PEP 508 platform markers are implemented for direct dependencies).
+- Package-index dependency resolution, wheel/sdist artifact hashes, and package installation (the installed-environment transitive lock is implemented; PEP 508 markers are evaluated).
 - Source-level mapping of declared external exceptions into Result values.
 
 These features require grammar, type-system, IR, verifier, and/or package
