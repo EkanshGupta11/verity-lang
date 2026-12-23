@@ -1088,3 +1088,34 @@ def test_callback_scope_closes_callbacks_on_context_exit():
         callback = scope.create(lambda: 7, (), "Int")
         assert callback() == 7
     assert callback.closed
+
+
+def test_result_style_external_calls_only_convert_declared_errors(monkeypatch):
+    from verity.interop import ExternalOk, ExternalErr
+
+    module = types.ModuleType("interop_result_fixture")
+
+    def divide(left, right):
+        if right == -1:
+            raise RuntimeError("undeclared")
+        return left // right
+
+    module.add = divide
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    data = {
+        "schema": "verity-python-interop", "schema_version": "1.0",
+        "module": module.__name__, "trust": "trusted_interface",
+        "dependencies": [],
+        "functions": [{
+            "name": "add", "parameters": [
+                {"name": "left", "type": "Int"}, {"name": "right", "type": "Int"}
+            ], "returns": "Int", "exceptions": {"ZeroDivisionError": "DIV_ZERO"},
+        }],
+    }
+    function = load_python_module(InteropManifest.from_data(data)).functions["add"]
+    assert function.call_result(8, 2) == ExternalOk(4)
+    assert function.call_result(8, 0) == ExternalErr("DIV_ZERO")
+    with pytest.raises(InteropError, match="RuntimeError"):
+        function.call_result(8, -1)
+    with pytest.raises(InteropError, match="expected Int"):
+        function.call_result(True, 2)
