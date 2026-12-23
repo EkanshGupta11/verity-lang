@@ -163,6 +163,9 @@ def expression_from_ast(node: ASTNode) -> Expression:
         if len(node.children) != 1 or node.children[0].value is None:
             raise ValueError("malformed name expression node")
         return NameExpression(node.children[0].value, node.span)
+    if node.kind == "token:NAME" and node.value is not None:
+        # Attribute grammar currently emits its receiver as a bare NAME token.
+        return NameExpression(node.value, node.span)
     if node.kind == "attribute":
         if len(node.children) != 2 or node.children[1].value is None:
             raise ValueError("malformed attribute expression node")
