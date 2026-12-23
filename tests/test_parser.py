@@ -573,11 +573,6 @@ fn partial() -> Int:
     parse_source(source)
 
 
-def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
-    with pytest.raises(VeritySyntaxError):
-        parse_source(source)
-
-
 @pytest.mark.parametrize(
     "source",
     [
