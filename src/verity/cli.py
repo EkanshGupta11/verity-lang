@@ -296,7 +296,7 @@ def main() -> int:
             plan = graph.plan(previous)
             if args.output:
                 Path(args.output).write_text(
-                    json.dumps(graph.to_manifest(), indent=2, sort_keys=True) + "\\n",
+                    json.dumps(graph.to_manifest(), indent=2, sort_keys=True) + "\n",
                     encoding="utf-8",
                 )
         except (OSError, ValueError) as exc:
