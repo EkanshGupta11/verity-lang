@@ -518,7 +518,11 @@ def test_compile_cache_rejects_duplicate_manifest_aliases_before_cache_lookup(
 ) -> None:
     source = tmp_path / "cached_interop.vpy"
     source.write_text(
-        "module cached_interop\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        """module cached_interop
+
+fn answer() -> Int:
+    return 42
+""",
         encoding="utf-8",
     )
     first = tmp_path / "first.json"
@@ -543,7 +547,11 @@ def test_compile_cache_reports_missing_manifest_without_traceback(
 ) -> None:
     source = tmp_path / "cached_interop.vpy"
     source.write_text(
-        "module cached_interop\\n\\nfn answer() -> Int:\\n    return 42\\n",
+        """module cached_interop
+
+fn answer() -> Int:
+    return 42
+""",
         encoding="utf-8",
     )
     monkeypatch.setattr(
