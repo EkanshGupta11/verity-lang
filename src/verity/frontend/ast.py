@@ -94,6 +94,13 @@ class NameExpression:
 
 
 @dataclass(frozen=True, slots=True)
+class AttributeExpression:
+    receiver: Expression
+    attribute: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class CallExpression:
     name: str
     arguments: tuple[Expression, ...]
@@ -128,6 +135,7 @@ Expression = (
     | StringLiteral
     | BooleanLiteral
     | NameExpression
+    | AttributeExpression
     | CallExpression
     | UnaryExpression
     | BinaryExpression
@@ -155,6 +163,10 @@ def expression_from_ast(node: ASTNode) -> Expression:
         if len(node.children) != 1 or node.children[0].value is None:
             raise ValueError("malformed name expression node")
         return NameExpression(node.children[0].value, node.span)
+    if node.kind == "attribute":
+        if len(node.children) != 2 or node.children[1].value is None:
+            raise ValueError("malformed attribute expression node")
+        return AttributeExpression(expression_from_ast(node.children[0]), node.children[1].value, node.span)
     if node.kind == "call":
         if not node.children:
             raise ValueError("malformed function call expression node")
@@ -213,6 +225,8 @@ def expression_label(expression: Expression) -> str:
         return "true" if expression.value else "false"
     if isinstance(expression, NameExpression):
         return expression.name
+    if isinstance(expression, AttributeExpression):
+        return f"{expression_label(expression.receiver)}.{expression.attribute}"
     if isinstance(expression, CallExpression):
         arguments = ", ".join(expression_label(item) for item in expression.arguments)
         return f"{expression.name}({arguments})"
