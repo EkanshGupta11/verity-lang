@@ -10,7 +10,29 @@ import tempfile
 
 
 CACHE_SCHEMA = "verity-build-cache"
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+
+
+def compiler_fingerprint(package_root: str | pathlib.Path) -> str:
+    """Hash compiler source files so cache entries cannot survive code changes."""
+    root = pathlib.Path(package_root).resolve()
+    if not root.is_dir():
+        raise ValueError("compiler package root must be an existing directory")
+    digest = hashlib.sha256()
+    files = sorted(path for path in root.rglob("*.py") if "__pycache__" not in path.parts)
+    if not files:
+        raise ValueError("compiler package contains no Python source files")
+    for path in files:
+        relative = path.relative_to(root).as_posix().encode("utf-8")
+        try:
+            content = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"could not fingerprint compiler source {path}") from exc
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return digest.hexdigest()
 
 
 def build_cache_key(
@@ -20,6 +42,8 @@ def build_cache_key(
     ir_version: str,
     python_target: str,
     interop_manifest_paths: tuple[str, ...] = (),
+    interop_manifest_bindings: tuple[tuple[str, str], ...] = (),
+    compiler_fingerprint_sha256: str = "",
 ) -> str:
     """Hash every declared input that can affect current Python code generation."""
     manifests = []
@@ -32,6 +56,14 @@ def build_cache_key(
         manifests.append(
             {"path": path.name, "sha256": hashlib.sha256(data).hexdigest()}
         )
+    bindings = []
+    for alias, raw_path in sorted(interop_manifest_bindings):
+        path = pathlib.Path(raw_path)
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"could not read interop manifest {path}") from exc
+        bindings.append({"alias": alias, "sha256": hashlib.sha256(data).hexdigest()})
     payload = {
         "schema": CACHE_SCHEMA,
         "version": CACHE_VERSION,
@@ -39,7 +71,9 @@ def build_cache_key(
         "compiler_version": compiler_version,
         "ir_version": ir_version,
         "python_target": python_target,
+        "compiler_fingerprint_sha256": compiler_fingerprint_sha256,
         "interop_manifests": manifests,
+        "interop_manifest_bindings": bindings,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

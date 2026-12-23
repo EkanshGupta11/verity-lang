@@ -658,17 +658,29 @@ def main() -> int:
             cache_key = None
             cached_artifact = None
             if args.command == "compile" and args.cache_dir:
-                from verity.build_cache import BuildCache, build_cache_key
+                from verity.build_cache import (
+                    BuildCache,
+                    build_cache_key,
+                    compiler_fingerprint,
+                )
 
                 build_cache = BuildCache(args.cache_dir)
+                manifest_bindings = []
+                for item in args.interop_manifest:
+                    if "=" not in item:
+                        raise ValueError("--interop-manifest must use ALIAS=PATH")
+                    alias, manifest_path = item.split("=", 1)
+                    if not alias or not manifest_path:
+                        raise ValueError("--interop-manifest aliases and paths must be non-empty")
+                    manifest_bindings.append((alias, manifest_path))
                 cache_key = build_cache_key(
                     source=source_text,
                     compiler_version=__version__,
                     ir_version=args.ir_version,
                     python_target=f"{sys.version_info.major}.{sys.version_info.minor}",
-                    interop_manifest_paths=tuple(
-                        item.split("=", 1)[1] for item in args.interop_manifest
-                        if "=" in item
+                    interop_manifest_bindings=tuple(manifest_bindings),
+                    compiler_fingerprint_sha256=compiler_fingerprint(
+                        Path(__file__).resolve().parent
                     ),
                 )
                 cached_artifact = build_cache.load(cache_key)

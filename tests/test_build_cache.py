@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from verity.build_cache import BuildCache, build_cache_key
+from verity.build_cache import BuildCache, build_cache_key, compiler_fingerprint
 
 
 def test_build_cache_key_tracks_source_compiler_target_and_manifests(tmp_path):
@@ -54,3 +54,35 @@ def test_build_cache_rejects_invalid_keys_and_artifacts(tmp_path):
         pass
     else:
         raise AssertionError("invalid artifact should fail closed")
+
+
+def test_cache_key_tracks_manifest_aliases_and_compiler_fingerprint(tmp_path):
+    manifest = tmp_path / "interop.json"
+    manifest.write_text('{"module":"sample"}', encoding="utf-8")
+    base = {
+        "source": "module sample\n",
+        "compiler_version": "1.2.3",
+        "ir_version": "0.3",
+        "python_target": "3.12",
+        "interop_manifest_bindings": (("api", str(manifest)),),
+        "compiler_fingerprint_sha256": "a" * 64,
+    }
+    first = build_cache_key(**base)
+    assert first == build_cache_key(**base)
+    assert first != build_cache_key(**{
+        **base, "interop_manifest_bindings": (("other_api", str(manifest)),)
+    })
+    assert first != build_cache_key(**{
+        **base, "compiler_fingerprint_sha256": "b" * 64
+    })
+
+
+def test_compiler_fingerprint_is_deterministic_and_tracks_source_changes(tmp_path):
+    package = tmp_path / "verity"
+    package.mkdir()
+    source = package / "compiler.py"
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+    first = compiler_fingerprint(package)
+    assert first == compiler_fingerprint(package)
+    source.write_text("VALUE = 2\n", encoding="utf-8")
+    assert first != compiler_fingerprint(package)
