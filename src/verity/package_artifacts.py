@@ -15,6 +15,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from packaging.markers import default_environment
+from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 
 LOCK_SCHEMA = "verity-python-artifact-lock"
@@ -51,6 +53,19 @@ def _artifact_identity(path: Path) -> tuple[str, str]:
                 f"pip produced an unrecognized distribution artifact: {filename}"
             ) from exc
     return canonicalize_name(str(name)), str(version)
+
+
+def artifact_environment() -> dict[str, str]:
+    """Identify the native interpreter and marker environment used by pip."""
+    markers = default_environment()
+    keys = (
+        "implementation_name", "implementation_version", "os_name",
+        "platform_machine", "platform_python_implementation", "platform_system",
+        "python_full_version", "python_version", "sys_platform",
+    )
+    environment = {key: markers[key] for key in keys}
+    environment["primary_tag"] = str(next(sys_tags()))
+    return environment
 
 
 def resolve_package_artifacts(
@@ -99,6 +114,7 @@ def resolve_package_artifacts(
     lock: dict[str, Any] = {
         "schema": LOCK_SCHEMA,
         "version": LOCK_VERSION,
+        "environment": artifact_environment(),
         "artifacts": artifacts,
         "packages": [
             {"name": name, "version": next(iter(versions))}
@@ -129,6 +145,8 @@ def verify_package_artifacts(
         or not isinstance(lock.get("artifacts"), list)
     ):
         raise PackageArtifactError("unsupported or malformed artifact lock")
+    if "environment" in lock and lock["environment"] != artifact_environment():
+        raise PackageArtifactError("artifact lock does not match this interpreter/platform")
     root = Path(artifact_directory)
     if not root.is_dir():
         raise PackageArtifactError("artifact directory does not exist")
