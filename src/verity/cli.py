@@ -124,6 +124,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dependency_verify.add_argument("manifest", help="Verity Python interop manifest JSON")
     dependency_verify.add_argument("lock", help="environment lock JSON")
+    artifact_resolve = dependency_commands.add_parser(
+        "resolve", help="download package-index artifacts and write SHA-256 lock"
+    )
+    artifact_resolve.add_argument("requirements", help="PEP 508 requirements input file")
+    artifact_resolve.add_argument("--artifacts", required=True, help="empty artifact directory")
+    artifact_resolve.add_argument("-o", "--output", required=True, help="artifact lock JSON")
+    artifact_resolve.add_argument("--index-url", help="explicit package index URL")
+    artifact_install = dependency_commands.add_parser(
+        "install", help="verify and install only artifacts listed in a package lock"
+    )
+    artifact_install.add_argument("lock", help="artifact lock JSON")
+    artifact_install.add_argument("--artifacts", required=True, help="locked artifact directory")
+    artifact_install.add_argument("--target", help="optional installation target directory")
 
     security = subparsers.add_parser("security-audit", help="analyze a Verity Security IR v1 JSON file")
     security.add_argument("file", help="Security IR JSON input")
@@ -232,6 +245,26 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.command == "deps":
         try:
+            if args.dependency_command in {"resolve", "install"}:
+                from verity.package_artifacts import (
+                    install_locked_packages,
+                    resolve_package_artifacts,
+                )
+                if args.dependency_command == "resolve":
+                    lock = resolve_package_artifacts(
+                        args.requirements, args.artifacts, args.output,
+                        index_url=args.index_url,
+                    )
+                    print(
+                        f"ARTIFACTS LOCKED: {len(lock['artifacts'])} artifact(s) "
+                        f"for {len(lock['packages'])} package(s) -> {args.output}"
+                    )
+                else:
+                    install_locked_packages(
+                        args.artifacts, args.lock, target=args.target
+                    )
+                    print(f"ARTIFACTS INSTALLED: {args.lock}")
+                return 0
             from verity.dependency_lock import (
                 resolve_transitive_dependency_lock,
                 verify_transitive_dependency_lock,
