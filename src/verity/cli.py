@@ -103,12 +103,18 @@ def build_parser() -> argparse.ArgumentParser:
     validate_python.add_argument("file", help="path to a Verity source file")
     validate_python.add_argument("--format", choices=("text", "json"), default="text")
 
-    dependencies = subparsers.add_parser("deps", help="manage reproducible Python interop dependency locks")
+    dependencies = subparsers.add_parser(
+        "deps", help="manage reproducible Python interop dependency locks"
+    )
     dependency_commands = dependencies.add_subparsers(dest="dependency_command", required=True)
-    dependency_lock = dependency_commands.add_parser("lock", help="resolve installed transitive dependencies and hash their files")
+    dependency_lock = dependency_commands.add_parser(
+        "lock", help="resolve installed transitive dependencies and hash their files"
+    )
     dependency_lock.add_argument("manifest", help="Verity Python interop manifest JSON")
     dependency_lock.add_argument("-o", "--output", required=True, help="environment lock JSON output")
-    dependency_verify = dependency_commands.add_parser("verify", help="verify an environment lock against installed packages and file hashes")
+    dependency_verify = dependency_commands.add_parser(
+        "verify", help="verify an environment lock against installed packages and file hashes"
+    )
     dependency_verify.add_argument("manifest", help="Verity Python interop manifest JSON")
     dependency_verify.add_argument("lock", help="environment lock JSON")
 
@@ -232,7 +238,7 @@ def main() -> int:
                 output_path = Path(args.output)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text(
-                    json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+                    json.dumps(lock_data, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                     encoding="utf-8",
                 )
                 print(f"LOCKED: {len(lock_data['packages'])} distribution(s) -> {output_path}")
