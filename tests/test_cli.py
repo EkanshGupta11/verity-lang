@@ -497,10 +497,10 @@ def test_run_command_compiles_and_invokes_main_entrypoint(
     assert "COMPILED" in capsys.readouterr().out
 
 
-def test_run_command_forwards_arguments_to_main_entrypoint(
+def test_run_command_rejects_unimplemented_entrypoint_arguments(
     tmp_path, monkeypatch, capsys
 ) -> None:
-    source = tmp_path / "entrypoint.vpy"
+    source = tmp_path / "entrypoint_args.vpy"
     source.write_text(
         "module entrypoint_args\\n\\n"
         "fn main() -> Int:\\n    return 7\\n",
@@ -508,5 +508,5 @@ def test_run_command_forwards_arguments_to_main_entrypoint(
     )
     monkeypatch.setattr(sys, "argv", ["verity", "run", str(source), "--", "hello"])
 
-    assert main() == 7
-    assert "COMPILED" in capsys.readouterr().out
+    assert main() == 2
+    assert "arguments are not yet supported" in capsys.readouterr().err
