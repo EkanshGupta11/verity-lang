@@ -49,7 +49,7 @@ class BuildCache:
     """Atomic, integrity-checked cache for generated Python and sidecar metadata."""
 
     def __init__(self, directory: str | pathlib.Path) -> None:
-        self.directory = Path(directory)
+        self.directory = pathlib.Path(directory)
 
     def _path(self, key: str) -> pathlib.Path:
         if len(key) != 64 or any(character not in "0123456789abcdef" for character in key):
