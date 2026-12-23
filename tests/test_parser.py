@@ -533,11 +533,6 @@ fn partial() -> Int:
 @pytest.mark.parametrize(
     "source",
     [
-        """module attributes
-
-fn invalid(value: Int) -> Int:
-    return value.field
-""",
         """module misplaced_invariant
 
 fn invalid() -> Int:
@@ -559,6 +554,18 @@ fn invalid(value: Int) -> Int:
 """,
     ],
 )
+def test_parser_accepts_attribute_expression_for_semantic_resolution() -> None:
+    tree = parse_ast(
+        """module attributes
+
+fn read(value: Int) -> Int:
+    return value.field
+"""
+    )
+    module = module_from_ast(tree)
+    assert module.members[0].body[0].value is not None
+
+
 def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
