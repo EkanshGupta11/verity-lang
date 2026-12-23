@@ -7,7 +7,6 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Any
 
 
 CACHE_SCHEMA = "verity-build-cache"
@@ -57,7 +56,7 @@ class BuildCache:
             raise ValueError("build cache key must be a lowercase SHA-256 digest")
         return self.directory / f"{key}.json"
 
-    def load(self, key: str) -> dict[str, Any] | None:
+    def load(self, key: str) -> dict[str, object] | None:
         path = self._path(key)
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
