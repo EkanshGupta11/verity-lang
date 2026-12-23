@@ -103,3 +103,28 @@ def test_project_graph_marks_new_module_changed_without_invalidating_existing() 
 
     assert plan.changed == ("app",)
     assert plan.unchanged == ("base",)
+
+
+def test_build_plan_cli_round_trip(tmp_path, monkeypatch, capsys) -> None:
+    import json
+    import sys
+
+    from verity.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "base.vpy").write_text(_module("base"), encoding="utf-8")
+    (tmp_path / "app.vpy").write_text(
+        "module app\nimport base as base\n\nfn run() -> Int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["verity", "build-plan", "app.vpy", "base.vpy",
+                                      "--output", "graph.json"])
+    assert main() == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["changed"] == ["base", "app"]
+    monkeypatch.setattr(sys, "argv", ["verity", "build-plan", "base.vpy", "app.vpy",
+                                      "--previous", "graph.json"])
+    assert main() == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["changed"] == []
+    assert second["unchanged"] == ["base", "app"]
