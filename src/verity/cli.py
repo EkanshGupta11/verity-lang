@@ -278,7 +278,14 @@ def main() -> int:
                 program_args = list(args.program_args)
                 if program_args and program_args[0] == "--":
                     program_args.pop(0)
-                sys.argv = [str(generated), *program_args]
+                if program_args:
+                    print(
+                        "verity run: command-line arguments are not yet supported by "
+                        "the zero-argument main entrypoint",
+                        file=sys.stderr,
+                    )
+                    return 2
+                sys.argv = [str(generated)]
                 try:
                     namespace = runpy.run_path(str(generated), run_name="__main__")
                     entrypoint = namespace.get("main")
