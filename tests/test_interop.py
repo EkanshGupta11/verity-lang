@@ -1119,3 +1119,39 @@ def test_result_style_external_calls_only_convert_declared_errors(monkeypatch):
         function.call_result(8, -1)
     with pytest.raises(InteropError, match="expected Int"):
         function.call_result(True, 2)
+
+
+
+def test_callback_scope_closes_callbacks_when_body_raises():
+    from verity.interop import InteropError, PythonCallbackScope
+
+    callback = None
+    with pytest.raises(RuntimeError, match="body failure"):
+        with PythonCallbackScope() as scope:
+            callback = scope.create(lambda: 1, (), "Int")
+            raise RuntimeError("body failure")
+
+    assert callback is not None and callback.closed
+    with pytest.raises(InteropError, match="callback is closed"):
+        callback()
+
+
+def test_callback_scope_rejects_adopting_a_closed_callback():
+    from verity.interop import InteropError, PythonCallbackScope, create_python_callback
+
+    callback = create_python_callback(lambda: 1, (), "Int")
+    callback.close()
+    with PythonCallbackScope() as scope:
+        with pytest.raises(InteropError, match="closed callback"):
+            scope.own(callback)
+
+
+def test_callback_scope_is_idempotent_after_context_exit():
+    from verity.interop import PythonCallbackScope
+
+    scope = PythonCallbackScope()
+    callback = scope.create(lambda: 5, (), "Int")
+    with scope:
+        assert callback() == 5
+    scope.close()
+    assert callback.closed
