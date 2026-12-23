@@ -50,7 +50,7 @@ def test_build_cache_rejects_invalid_keys_and_artifacts(tmp_path):
         raise AssertionError("invalid key should fail closed")
     try:
         cache.store("b" * 64, {"code": "x", "manifest": [], "source_map": []})
-    except ValueError:
+    except TypeError:
         pass
     else:
         raise AssertionError("invalid artifact should fail closed")
