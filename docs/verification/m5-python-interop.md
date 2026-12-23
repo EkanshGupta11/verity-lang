@@ -61,8 +61,7 @@ The runtime supports opaque object handles with nominal object types and
 allowlisted method contracts, typed callback handles with explicit closeable
 lifetimes and runtime lexical callback scopes, declared async function dispatch through `call_async`, structured runtime task scopes using `asyncio.TaskGroup`, normalized
 built-in exception mappings, and resource handles with borrow/consume
-ownership transitions and explicit adoption of externally returned closeable resources. Direct dependency locks pin installed versions but do
-not resolve or install packages. None of these features sandboxes imported
+ownership transitions and explicit adoption of externally returned closeable resources. Environment locks pin already-installed distributions and their file hashes. The artifact workflow resolves requirements through pip's configured package index, downloads the current-platform wheel/sdist set, records artifact SHA-256 hashes, verifies the exact artifact inventory, and installs offline from that locked set. None of these features sandboxes imported
 Python or proves external behavior.
 
 ## Current M5 capability boundary
@@ -77,9 +76,7 @@ M5 core acceptance covers manifest-bound imports, typed calls, runtime FFI bound
   dependency lock API with PEP 508 platform-marker evaluation; explicit UNVERIFIED provenance.
 - **Not implemented:** source-level object method/attribute syntax; source-level
   callback closures and compiler-enforced callback lifetime analysis; source-level
-  async/await and compiler-checked structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); package installation/resolution; transitive
-  dependency locks and artifact hashes; fully integrated
-  source-level typed exception/Result semantics.
+  async/await and compiler-checked structured task semantics; compiler-inserted automatic cleanup and ownership-proof integration (the runtime `PythonResourceScope` is implemented); source-level typed exception/Result semantics. Package artifact resolution/install is implemented for the current platform through pip; cross-platform multi-target resolution, signed provenance, and fully hermetic builds remain outside this profile.
 - **Verification rule:** any referenced external Python implementation keeps
   the containing verification result at UNKNOWN. Runtime contracts, callback
   handles, async dispatch, resource ownership checks and dependency locks do
