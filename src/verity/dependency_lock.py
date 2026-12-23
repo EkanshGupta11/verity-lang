@@ -68,13 +68,13 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
     files fail closed. The resulting document is deterministic for a fixed
     environment and contains hashes for every included installed file.
     """
-    pending: list[tuple[str, str, str]] = []
+    pending: list[tuple[str, str]] = []
     roots: list[dict[str, str]] = []
     for dependency in manifest.dependencies:
         if not dependency.applies_to_current_environment():
             continue
         key = canonicalize_name(dependency.distribution)
-        pending.append((key, dependency.version, dependency.module))
+        pending.append((key, dependency.version))
         roots.append({
             "distribution": key,
             "specifier": dependency.version,
@@ -85,7 +85,7 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
     modules: dict[str, set[str]] = {}
     resolved: dict[str, dict[str, Any]] = {}
     while pending:
-        name, specifier, module = pending.pop()
+        name, specifier = pending.pop()
         constraints.setdefault(name, []).append(specifier)
         modules.setdefault(name, set()).add(module)
         try:
@@ -111,7 +111,7 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
             continue
 
         requirements: list[dict[str, str]] = []
-        children: list[tuple[str, str, str]] = []
+        children: list[tuple[str, str]] = []
         for raw in dist.requires or ():
             try:
                 requirement = Requirement(raw)
@@ -132,7 +132,7 @@ def resolve_transitive_dependency_lock(manifest: InteropManifest) -> dict[str, A
                 "specifier": child_specifier,
                 "marker": str(requirement.marker) if requirement.marker else "",
             })
-            children.append((child_name, child_specifier, ""))
+            children.append((child_name, child_specifier))
         requirements.sort(key=lambda item: (item["distribution"], item["specifier"], item["marker"]))
         resolved[name] = {
             "version": str(version),
