@@ -26,9 +26,9 @@ from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
+from verity.runtime_errors import format_mapped_traceback, load_source_map
 from verity.security import SecurityIRError, analyze_security_ir
 from verity.security_lowering import analyze_source_security
-from verity.runtime_errors import format_mapped_traceback, load_source_map
 from verity.verification.evidence import serialize_evidence_envelope
 from verity.verification.smt import (
     SolverUnavailableError,
