@@ -786,6 +786,64 @@ def create_python_callback(
     )
 
 
+
+class PythonCallbackScope:
+    """Lexical owner for callbacks exposed to Python.
+
+    Closing the scope invalidates every callback created or adopted by it,
+    in reverse registration order. This is a runtime lifetime guard; it does
+    not prove that foreign Python code stopped retaining a callback earlier.
+    """
+
+    __slots__ = ("_callbacks", "_closed")
+
+    def __init__(self) -> None:
+        self._callbacks: list[PythonCallbackHandle] = []
+        self._closed = False
+
+    def own(self, callback: PythonCallbackHandle) -> PythonCallbackHandle:
+        if self._closed:
+            raise InteropError("callback scope is closed")
+        if not isinstance(callback, PythonCallbackHandle):
+            raise InteropError("callback scope accepts only PythonCallbackHandle values")
+        if callback.closed:
+            raise InteropError("cannot adopt a closed callback")
+        if any(item is callback for item in self._callbacks):
+            raise InteropError("callback is already owned by this scope")
+        self._callbacks.append(callback)
+        return callback
+
+    def create(
+        self,
+        function: object,
+        parameter_types: tuple[str, ...],
+        return_type: str,
+        *,
+        trust: str = "trusted_interface",
+    ) -> PythonCallbackHandle:
+        """Create and register a checked callback in this lexical scope."""
+        callback = create_python_callback(
+            function, parameter_types, return_type, trust=trust
+        )
+        return self.own(callback)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        for callback in reversed(self._callbacks):
+            callback.close()
+        self._callbacks.clear()
+
+    def __enter__(self) -> Self:
+        if self._closed:
+            raise InteropError("callback scope is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class PythonObjectHandle:
     """Opaque reference to a Python object crossing a declared FFI boundary.
