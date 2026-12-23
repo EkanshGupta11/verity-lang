@@ -530,6 +530,20 @@ fn partial() -> Int:
     parse_source(source)
 
 
+def test_parser_accepts_attribute_expression_for_semantic_resolution() -> None:
+    tree = parse_ast(
+        """module attributes
+
+fn read(value: Int) -> Int:
+    return value.field
+"""
+    )
+    module = module_from_ast(tree)
+    expression = module.members[0].body[0].value
+    assert isinstance(expression, AttributeExpression)
+    assert expression.attribute == "field"
+
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -554,20 +568,6 @@ fn invalid(value: Int) -> Int:
 """,
     ],
 )
-def test_parser_accepts_attribute_expression_for_semantic_resolution() -> None:
-    tree = parse_ast(
-        """module attributes
-
-fn read(value: Int) -> Int:
-    return value.field
-"""
-    )
-    module = module_from_ast(tree)
-    expression = module.members[0].body[0].value
-    assert isinstance(expression, AttributeExpression)
-    assert expression.attribute == "field"
-
-
 def test_parser_rejects_python_only_or_misplaced_constructs(source: str) -> None:
     with pytest.raises(VeritySyntaxError):
         parse_source(source)
