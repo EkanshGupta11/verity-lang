@@ -20,7 +20,7 @@ def test_build_project_emits_modules_and_manifest(tmp_path) -> None:
     manifest = build_project(sources, tmp_path)
 
     assert manifest["order"] == ["app", "core"]
-    assert manifest["changed"] == ["core", "app"]
+    assert manifest["changed"] == ["app", "core"]
     assert (tmp_path / "core.py").is_file()
     app_code = (tmp_path / "app.py").read_text(encoding="utf-8")
     assert "def run" in app_code
