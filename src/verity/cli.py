@@ -26,7 +26,11 @@ from verity.ir import format_ir
 from verity.ir_lowering import IRLoweringError, lower_ast
 from verity.ir_v03_body import serialize_body_module_v03
 from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
-from verity.runtime_errors import format_mapped_traceback, load_source_map
+from verity.runtime_errors import (
+    format_exception_with_source_map,
+    format_mapped_traceback,
+    load_source_map,
+)
 from verity.security import SecurityIRError, analyze_security_ir
 from verity.security_lowering import analyze_source_security
 from verity.verification.evidence import serialize_evidence_envelope
@@ -404,13 +408,11 @@ def main() -> int:
                     return exc.code if isinstance(exc.code, int) else 0
                 except Exception as exc:  # noqa: BLE001 - surface arbitrary user-program exceptions
                     try:
-                        mapped = format_mapped_traceback(
+                        mapped = format_exception_with_source_map(
                             exc,
                             source_file=args.file,
+                            source_map_path=generated.with_suffix(".py.map.json"),
                             generated_filename=str(generated),
-                            source_map=load_source_map(
-                                generated.with_suffix(".py.map.json")
-                            ),
                         )
                     except (OSError, TypeError, ValueError):
                         mapped = f"{type(exc).__name__}: {exc}"

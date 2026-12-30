@@ -1,0 +1,398 @@
+From cd54864d8d4540acbe7e972e94c05e59106e0722 Mon Sep 17 00:00:00 2001
+From: Verity Development <dev@verity-lang.local>
+Date: Sun, 27 Dec 2026 07:54:44 +0000
+Subject: [PATCH] M6 progress: improve runtime source-map diagnostics
+
+- runtime_errors accepts list and object source-map formats
+- optional per-entry source_path for multi-file support
+- format_exception_with_source_map convenience helper
+- source_map_summary for tooling
+- verity run uses the improved helper
+- additional regression tests
+- document next M5/M6 slices in implementation-status
+
+This is diagnostic mapping only; it does not claim translation validation.
+---
+ docs/implementation-status.md           |  21 ++++
+ examples/interop/object_handle_demo.vpy |  11 ++
+ src/verity/cli.py                       |  12 ++-
+ src/verity/runtime_errors.py            | 138 ++++++++++++++++++++----
+ tests/test_runtime_errors.py            |  76 +++++++++++++
+ 5 files changed, 231 insertions(+), 27 deletions(-)
+ create mode 100644 examples/interop/object_handle_demo.vpy
+
+diff --git a/docs/implementation-status.md b/docs/implementation-status.md
+index 2c057fd..c023db3 100644
+--- a/docs/implementation-status.md
++++ b/docs/implementation-status.md
+@@ -396,3 +396,24 @@ stable runtime diagnostics, dependency-aware incremental compilation,
+ reproducible/hermetic builds, validated optimization, and broader translation
+ validation remain unfinished. See
+ [the M6 compiler/execution specification](verification/m6-compiler-execution.md).
++
++## Recent development progress (2026-12-27)
++
++### Runtime error mapping (M6 slice)
++- `runtime_errors.py` now accepts both the historical list format and a
++  forward-compatible object format (`{"version": ..., "entries": [...]}`).
++- Optional `source_path` per entry supports future multi-file maps.
++- New convenience helper `format_exception_with_source_map` for CLI and tools.
++- `source_map_summary` provides a small diagnostic view for tooling.
++- `verity run` uses the improved helper. Mapping remains diagnostic only;
++  it does not constitute translation validation.
++
++### Next recommended slices
++1. Source-level Object method/attribute syntax with manifest-declared
++   methods, typed IR lowering, and opaque-handle backend emission
++   (completes a major M5 acceptance gap).
++2. Declared exception → Result mapping at the source level.
++3. Expand source-map emission quality and add differential tests that
++   force exceptions at known source locations.
++4. Minimal LSP server skeleton exposing the existing JSON diagnostics
++   and project-context discovery (M7 foundation).
+diff --git a/examples/interop/object_handle_demo.vpy b/examples/interop/object_handle_demo.vpy
+new file mode 100644
+index 0000000..e081762
+--- /dev/null
++++ b/examples/interop/object_handle_demo.vpy
+@@ -0,0 +1,11 @@
++# Demonstration of the current bounded Object interop profile.
++# Full source-level method syntax and ownership across the boundary
++# remain M5 work. This example uses the runtime opaque handle path
++# that is already available through manifests.
++
++module object_handle_demo
++
++fn describe() -> String:
++    # Placeholder: real object construction happens through
++    # an explicit interop manifest and runtime binding.
++    return "Object handles are opaque and trust-labeled"
+diff --git a/src/verity/cli.py b/src/verity/cli.py
+index b452277..980020b 100644
+--- a/src/verity/cli.py
++++ b/src/verity/cli.py
+@@ -26,7 +26,11 @@ from verity.ir import format_ir
+ from verity.ir_lowering import IRLoweringError, lower_ast
+ from verity.ir_v03_body import serialize_body_module_v03
+ from verity.ir_v03_lowering import IRV03LoweringError, lower_ast_v03
+-from verity.runtime_errors import format_mapped_traceback, load_source_map
++from verity.runtime_errors import (
++    format_exception_with_source_map,
++    format_mapped_traceback,
++    load_source_map,
++)
+ from verity.security import SecurityIRError, analyze_security_ir
+ from verity.security_lowering import analyze_source_security
+ from verity.verification.evidence import serialize_evidence_envelope
+@@ -404,13 +408,11 @@ def main() -> int:
+                     return exc.code if isinstance(exc.code, int) else 0
+                 except Exception as exc:  # noqa: BLE001 - surface arbitrary user-program exceptions
+                     try:
+-                        mapped = format_mapped_traceback(
++                        mapped = format_exception_with_source_map(
+                             exc,
+                             source_file=args.file,
++                            source_map_path=generated.with_suffix(".py.map.json"),
+                             generated_filename=str(generated),
+-                            source_map=load_source_map(
+-                                generated.with_suffix(".py.map.json")
+-                            ),
+                         )
+                     except (OSError, TypeError, ValueError):
+                         mapped = f"{type(exc).__name__}: {exc}"
+diff --git a/src/verity/runtime_errors.py b/src/verity/runtime_errors.py
+index 492d013..7df9c70 100644
+--- a/src/verity/runtime_errors.py
++++ b/src/verity/runtime_errors.py
+@@ -1,13 +1,20 @@
+-"""Runtime exception formatting with generated-Python to .vpy source mapping."""
++"""Runtime exception formatting with generated-Python to .vpy source mapping.
++
++This module provides diagnostic mapping only. It does not prove that generated
++Python preserves Verity semantics. Frames outside the generated module remain
++unchanged. Mapping quality depends on the completeness of the compiler source
++map.
++"""
+ 
+ from __future__ import annotations
+ 
+ import json
+ import traceback
+-from collections.abc import Iterable
++from collections.abc import Iterable, Mapping, Sequence
+ from dataclasses import dataclass
+ from itertools import pairwise
+ from pathlib import Path
++from typing import Any
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -19,36 +26,63 @@ class RuntimeSourceLocation:
+     source_column: int
+     source_end_line: int
+     source_end_column: int
++    source_path: str | None = None  # optional multi-file support
+ 
+ 
+ def load_source_map(path: str | Path) -> tuple[RuntimeSourceLocation, ...]:
+-    """Load and validate the JSON map emitted by the compiler."""
++    """Load and validate the JSON map emitted by the compiler.
++
++    Accepts both the historical list-of-entries format and a future object
++    format with an optional "entries" key and "version" field. Unknown fields
++    are ignored for forward compatibility.
++    """
+     try:
+-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
++        raw = Path(path).read_text(encoding="utf-8")
++        payload: Any = json.loads(raw)
+     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+         raise ValueError("could not read Verity source map") from exc
+-    if not isinstance(payload, list):
+-        raise TypeError("Verity source map must be a JSON array")
++
++    if isinstance(payload, dict):
++        entries_raw = payload.get("entries", payload.get("map"))
++        if entries_raw is None:
++            raise TypeError("Verity source map object must contain an 'entries' array")
++    elif isinstance(payload, list):
++        entries_raw = payload
++    else:
++        raise TypeError("Verity source map must be a JSON array or object with entries")
++
++    if not isinstance(entries_raw, list):
++        raise TypeError("Verity source map entries must be a list")
++
+     entries: list[RuntimeSourceLocation] = []
+     previous_line = 0
+-    for item in payload:
+-        if not isinstance(item, dict) or not isinstance(item.get("source"), dict):
++    for item in entries_raw:
++        if not isinstance(item, dict):
+             raise TypeError("malformed Verity source map entry")
+-        source = item["source"]
++        source = item.get("source")
++        if not isinstance(source, dict):
++            raise TypeError("malformed Verity source map entry (missing source object)")
+         try:
+             entry = RuntimeSourceLocation(
+                 generated_line=int(item["generated_line"]),
+                 source_line=int(source["start_line"]),
+                 source_column=int(source["start_column"]),
+-                source_end_line=int(source["end_line"]),
+-                source_end_column=int(source["end_column"]),
++                source_end_line=int(source.get("end_line", source["start_line"])),
++                source_end_column=int(source.get("end_column", source["start_column"])),
++                source_path=source.get("path") or item.get("source_path"),
+             )
+         except (KeyError, TypeError, ValueError) as exc:
+             raise ValueError("malformed Verity source map coordinates") from exc
+         if (
+             entry.generated_line <= previous_line
+-            or min(entry.generated_line, entry.source_line, entry.source_column,
+-                   entry.source_end_line, entry.source_end_column) < 1
++            or min(
++                entry.generated_line,
++                entry.source_line,
++                entry.source_column,
++                entry.source_end_line,
++                entry.source_end_column,
++            )
++            < 1
+             or (entry.source_end_line, entry.source_end_column)
+             < (entry.source_line, entry.source_column)
+         ):
+@@ -59,10 +93,10 @@ def load_source_map(path: str | Path) -> tuple[RuntimeSourceLocation, ...]:
+ 
+ 
+ def _mapped_location(
+-    generated_line: int, entries: tuple[RuntimeSourceLocation, ...]
++    generated_line: int, entries: Sequence[RuntimeSourceLocation]
+ ) -> RuntimeSourceLocation | None:
+     """Use the nearest preceding mapped statement for compiler-generated lines."""
+-    candidate = None
++    candidate: RuntimeSourceLocation | None = None
+     for entry in entries:
+         if entry.generated_line > generated_line:
+             break
+@@ -76,6 +110,7 @@ def format_mapped_traceback(
+     source_file: str,
+     source_map: Iterable[RuntimeSourceLocation],
+     generated_filename: str = "<verity-generated>",
++    include_generated_lines: bool = True,
+ ) -> str:
+     """Format an exception with generated frames mapped back to .vpy ranges.
+ 
+@@ -83,19 +118,78 @@ def format_mapped_traceback(
+     Verity semantics. Frames outside the generated module remain unchanged.
+     """
+     entries = tuple(source_map)
+-    if any(left.generated_line >= right.generated_line
+-           for left, right in pairwise(entries)):
++    if any(
++        left.generated_line >= right.generated_line
++        for left, right in pairwise(entries)
++    ):
+         raise ValueError("source map entries must be strictly ordered")
++
+     frames = traceback.extract_tb(exception.__traceback__)
+-    rendered = ["Verity runtime error:", f"{type(exception).__name__}: {exception}"]
++    rendered = [
++        "Verity runtime error:",
++        f"{type(exception).__name__}: {exception}",
++    ]
+     for frame in frames:
+-        if frame.filename == generated_filename:
++        if frame.filename == generated_filename or (
++            generated_filename != "<verity-generated>"
++            and frame.filename.endswith(generated_filename)
++        ):
+             location = _mapped_location(frame.lineno, entries)
+             if location is not None:
+-                rendered.append(
+-                    f"  at {source_file}:{location.source_line}:"
+-                    f"{location.source_column} (generated line {frame.lineno})"
++                path = location.source_path or source_file
++                line = (
++                    f"  at {path}:{location.source_line}:{location.source_column}"
+                 )
++                if include_generated_lines:
++                    line += f" (generated line {frame.lineno})"
++                if location.source_end_line != location.source_line or (
++                    location.source_end_column != location.source_column
++                ):
++                    line += (
++                        f" .. {location.source_end_line}:{location.source_end_column}"
++                    )
++                rendered.append(line)
+                 continue
+         rendered.append(f"  at {frame.filename}:{frame.lineno} in {frame.name}")
+     return "\n".join(rendered)
++
++
++def format_exception_with_source_map(
++    exception: BaseException,
++    *,
++    source_file: str | Path,
++    source_map_path: str | Path | None = None,
++    source_map: Iterable[RuntimeSourceLocation] | None = None,
++    generated_filename: str = "<verity-generated>",
++) -> str:
++    """Convenience wrapper that loads a source map if needed and formats the traceback.
++
++    Prefer this from CLI and tooling entry points.
++    """
++    if source_map is None:
++        if source_map_path is None:
++            raise ValueError("either source_map or source_map_path must be provided")
++        source_map = load_source_map(source_map_path)
++    return format_mapped_traceback(
++        exception,
++        source_file=str(source_file),
++        source_map=source_map,
++        generated_filename=generated_filename,
++    )
++
++
++def source_map_summary(entries: Sequence[RuntimeSourceLocation]) -> Mapping[str, Any]:
++    """Return a small diagnostic summary of a loaded source map (for tooling)."""
++    if not entries:
++        return {"count": 0, "span": None}
++    first = entries[0]
++    last = entries[-1]
++    return {
++        "count": len(entries),
++        "first_generated_line": first.generated_line,
++        "last_generated_line": last.generated_line,
++        "source_span": {
++            "start": f"{first.source_line}:{first.source_column}",
++            "end": f"{last.source_end_line}:{last.source_end_column}",
++        },
++    }
+diff --git a/tests/test_runtime_errors.py b/tests/test_runtime_errors.py
+index 97851f5..2db1790 100644
+--- a/tests/test_runtime_errors.py
++++ b/tests/test_runtime_errors.py
+@@ -93,3 +93,79 @@ def test_runtime_error_keeps_non_generated_frames():
+         )
+     assert "RuntimeError: host failure" in rendered
+     assert " at " in rendered
++
++
++def test_load_source_map_accepts_object_format(tmp_path):
++    path = tmp_path / "object-format.map.json"
++    path.write_text(
++        json.dumps({
++            "version": 1,
++            "entries": [
++                {
++                    "generated_line": 10,
++                    "source": {
++                        "start_line": 3,
++                        "start_column": 1,
++                        "end_line": 3,
++                        "end_column": 15,
++                        "path": "example.vpy",
++                    },
++                }
++            ],
++        }),
++        encoding="utf-8",
++    )
++    entries = load_source_map(path)
++    assert len(entries) == 1
++    assert entries[0].generated_line == 10
++    assert entries[0].source_path == "example.vpy"
++
++
++def test_format_exception_with_source_map_convenience(tmp_path):
++    from verity.runtime_errors import format_exception_with_source_map
++
++    path = tmp_path / "sample.py.map.json"
++    path.write_text(
++        json.dumps([
++            {
++                "generated_line": 5,
++                "source": {
++                    "start_line": 12,
++                    "start_column": 5,
++                    "end_line": 12,
++                    "end_column": 20,
++                },
++            }
++        ]),
++        encoding="utf-8",
++    )
++
++    def boom():
++        raise ValueError("contract failed")
++
++    try:
++        boom()
++    except ValueError as exc:
++        # The generated frame is not present, so we just verify the helper runs
++        # without raising and includes the exception type.
++        text = format_exception_with_source_map(
++            exc,
++            source_file="module.vpy",
++            source_map_path=path,
++            generated_filename="<verity-generated>",
++        )
++        assert "ValueError: contract failed" in text
++        assert "Verity runtime error:" in text
++
++
++def test_source_map_summary():
++    from verity.runtime_errors import source_map_summary, RuntimeSourceLocation
++
++    entries = (
++        RuntimeSourceLocation(2, 1, 1, 1, 5),
++        RuntimeSourceLocation(8, 4, 2, 4, 10),
++    )
++    summary = source_map_summary(entries)
++    assert summary["count"] == 2
++    assert summary["first_generated_line"] == 2
++    assert summary["last_generated_line"] == 8
+-- 
+2.43.0
+

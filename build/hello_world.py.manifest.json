@@ -1,0 +1,21 @@
+{
+  "compiler": "verity 0.1.0a0",
+  "ir_schema": "0.3",
+  "module": "hello_world",
+  "target": "python",
+  "verification_status": "UNVERIFIED",
+  "backend": "typed-ir-v0.3",
+  "function_effects": [
+    {
+      "function_id": 0,
+      "name": "hello",
+      "effects": []
+    }
+  ],
+  "external_contracts": [],
+  "proof_obligations": [],
+  "source_file": "examples\\hello_world.vpy",
+  "output_file": "build\\hello_world.py",
+  "source_sha256": "147af0f6e0237445e7b53b8e3bab73d0f1b3a8e7f863b11d3e1f7dedaa1e98b4",
+  "python_target": "3.14"
+}

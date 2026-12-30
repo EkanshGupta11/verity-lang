@@ -93,3 +93,79 @@ def test_runtime_error_keeps_non_generated_frames():
         )
     assert "RuntimeError: host failure" in rendered
     assert " at " in rendered
+
+
+def test_load_source_map_accepts_object_format(tmp_path):
+    path = tmp_path / "object-format.map.json"
+    path.write_text(
+        json.dumps({
+            "version": 1,
+            "entries": [
+                {
+                    "generated_line": 10,
+                    "source": {
+                        "start_line": 3,
+                        "start_column": 1,
+                        "end_line": 3,
+                        "end_column": 15,
+                        "path": "example.vpy",
+                    },
+                }
+            ],
+        }),
+        encoding="utf-8",
+    )
+    entries = load_source_map(path)
+    assert len(entries) == 1
+    assert entries[0].generated_line == 10
+    assert entries[0].source_path == "example.vpy"
+
+
+def test_format_exception_with_source_map_convenience(tmp_path):
+    from verity.runtime_errors import format_exception_with_source_map
+
+    path = tmp_path / "sample.py.map.json"
+    path.write_text(
+        json.dumps([
+            {
+                "generated_line": 5,
+                "source": {
+                    "start_line": 12,
+                    "start_column": 5,
+                    "end_line": 12,
+                    "end_column": 20,
+                },
+            }
+        ]),
+        encoding="utf-8",
+    )
+
+    def boom():
+        raise ValueError("contract failed")
+
+    try:
+        boom()
+    except ValueError as exc:
+        # The generated frame is not present, so we just verify the helper runs
+        # without raising and includes the exception type.
+        text = format_exception_with_source_map(
+            exc,
+            source_file="module.vpy",
+            source_map_path=path,
+            generated_filename="<verity-generated>",
+        )
+        assert "ValueError: contract failed" in text
+        assert "Verity runtime error:" in text
+
+
+def test_source_map_summary():
+    from verity.runtime_errors import source_map_summary, RuntimeSourceLocation
+
+    entries = (
+        RuntimeSourceLocation(2, 1, 1, 1, 5),
+        RuntimeSourceLocation(8, 4, 2, 4, 10),
+    )
+    summary = source_map_summary(entries)
+    assert summary["count"] == 2
+    assert summary["first_generated_line"] == 2
+    assert summary["last_generated_line"] == 8

@@ -86,6 +86,24 @@ class IRV03Call:
 
 
 @dataclass(frozen=True, slots=True)
+class IRV03ObjectMethodCall:
+    """Call a manifest-declared method on an opaque Python Object handle.
+
+    The receiver must be an Object[T] value. Only methods declared in an
+    interop manifest for T may be invoked. The underlying Python object
+    remains unverified.
+    """
+
+    receiver: IRV03Expression
+    method_name: str
+    arguments: tuple[IRV03Expression, ...]
+    result_type: TypeExpr
+    effects: frozenset[str]
+    object_type: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True, slots=True)
 class IRV03Constructor:
     constructor_id: ConstructorId
     arguments: tuple[IRV03Expression, ...]
@@ -119,7 +137,8 @@ class IRV03Borrow:
 
 IRV03Expression: TypeAlias = (
     IRV03Literal | IRV03Variable | IRV03Unary | IRV03Binary
-    | IRV03Compare | IRV03Call | IRV03Constructor | IRV03RefinementCheck | IRV03Move | IRV03Borrow
+    | IRV03Compare | IRV03Call | IRV03ObjectMethodCall | IRV03Constructor
+    | IRV03RefinementCheck | IRV03Move | IRV03Borrow
 )
 
 
@@ -358,6 +377,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
             return True
         if isinstance(expression, IRV03Call):
             return bool(expression.effects) or any(
+                expression_has_effects(item) for item in expression.arguments
+            )
+        if isinstance(expression, IRV03ObjectMethodCall):
+            return bool(expression.effects) or expression_has_effects(expression.receiver) or any(
                 expression_has_effects(item) for item in expression.arguments
             )
         if isinstance(expression, IRV03Constructor):
@@ -626,6 +649,11 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                 if expected_borrow is not None:
                     report_type_error("V3185", expected_borrow, expr.result_type, expr.span)
                 return expr.result_type
+            if isinstance(expr, IRV03ObjectMethodCall):
+                expression_type(expr.receiver, visible)
+                for argument in expr.arguments:
+                    expression_type(argument, visible)
+                return expr.result_type
             if isinstance(expr, IRV03Call):
                 target = functions.get(expr.function_id)
                 if target is None:
@@ -722,6 +750,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
         def contains_borrow_expression(expression: IRV03Expression) -> bool:
             if isinstance(expression, IRV03Borrow):
                 return True
+            if isinstance(expression, IRV03ObjectMethodCall):
+                return contains_borrow_expression(expression.receiver) or any(
+                    contains_borrow_expression(item) for item in expression.arguments
+                )
             if isinstance(expression, (IRV03Call, IRV03Constructor)):
                 return any(contains_borrow_expression(item) for item in expression.arguments)
             if isinstance(expression, IRV03Unary):
@@ -741,6 +773,10 @@ def _validate_body_module_unchecked(module: IRV03BodyModule) -> tuple[IRV03BodyD
                 return True
             if isinstance(expression, IRV03Call):
                 return bool(expression.effects) or any(
+                    contains_effectful_call(item) for item in expression.arguments
+                )
+            if isinstance(expression, IRV03ObjectMethodCall):
+                return bool(expression.effects) or contains_effectful_call(expression.receiver) or any(
                     contains_effectful_call(item) for item in expression.arguments
                 )
             if isinstance(expression, IRV03Constructor):
@@ -1261,6 +1297,17 @@ def _body_expression_to_data(expr: IRV03Expression) -> dict[str, object]:
             "result_type": type_to_data(expr.result_type),
             "effects": sorted(expr.effects), **common,
         }
+    if isinstance(expr, IRV03ObjectMethodCall):
+        return {
+            "kind": "object_method_call",
+            "receiver": _body_expression_to_data(expr.receiver),
+            "method_name": expr.method_name,
+            "arguments": [_body_expression_to_data(item) for item in expr.arguments],
+            "result_type": type_to_data(expr.result_type),
+            "effects": sorted(expr.effects),
+            "object_type": expr.object_type,
+            **common,
+        }
     if isinstance(expr, IRV03Constructor):
         return {
             "kind": "constructor", "constructor_id": expr.constructor_id.value,
@@ -1488,6 +1535,31 @@ def _body_expression_from_data(value: object) -> IRV03Expression:
             tuple(type_from_data(arg) for arg in _body_array(item["type_arguments"], "type arguments")),
             tuple(_body_expression_from_data(arg) for arg in _body_array(item["arguments"], "call arguments")),
             type_from_data(item["result_type"]), frozenset(effects), span,
+        )
+    if kind == "object_method_call":
+        item = _body_object(
+            value,
+            {
+                "kind", "receiver", "method_name", "arguments", "result_type",
+                "effects", "object_type", "span",
+            },
+            "object method call",
+        )
+        effects = _body_array(item["effects"], "object method effects")
+        if any(not isinstance(effect, str) for effect in effects) or len(set(effects)) != len(effects):
+            raise ValueError("invalid or duplicate IR v0.3 object method effects")
+        if not isinstance(item["method_name"], str) or not item["method_name"]:
+            raise ValueError("object method name must be a non-empty string")
+        if not isinstance(item["object_type"], str) or not item["object_type"]:
+            raise ValueError("object type must be a non-empty string")
+        return IRV03ObjectMethodCall(
+            _body_expression_from_data(item["receiver"]),
+            item["method_name"],
+            tuple(_body_expression_from_data(arg) for arg in _body_array(item["arguments"], "method arguments")),
+            type_from_data(item["result_type"]),
+            frozenset(effects),
+            item["object_type"],
+            span,
         )
     if kind == "constructor":
         item = _body_object(

@@ -1,0 +1,41 @@
+{
+  "compiler": "verity 0.1.0a0",
+  "ir_schema": "0.3",
+  "module": "nominal_runtime",
+  "target": "python",
+  "verification_status": "UNVERIFIED",
+  "backend": "typed-ir-v0.3",
+  "function_effects": [
+    {
+      "function_id": 0,
+      "name": "sum",
+      "effects": []
+    },
+    {
+      "function_id": 1,
+      "name": "translated",
+      "effects": []
+    },
+    {
+      "function_id": 2,
+      "name": "main",
+      "effects": []
+    },
+    {
+      "function_id": 3,
+      "name": "__verity_nominal_get_Point_x",
+      "effects": []
+    },
+    {
+      "function_id": 4,
+      "name": "__verity_nominal_get_Point_y",
+      "effects": []
+    }
+  ],
+  "external_contracts": [],
+  "proof_obligations": [],
+  "source_file": "m5_nominal.vpy",
+  "output_file": "m5_nominal.py",
+  "source_sha256": "f6785b562debdec4e51b87b9c3cea0d6ae3627edc77b99f658c722f922af59c6",
+  "python_target": "3.14"
+}

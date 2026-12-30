@@ -26,6 +26,7 @@ from verity.ir_v03_body import (
     IRV03Call,
     IRV03Compare,
     IRV03Constructor,
+    IRV03ObjectMethodCall,
     IRV03ConstructorPattern,
     IRV03FunctionBody,
     IRV03If,
@@ -219,6 +220,12 @@ class _Emitter:
             if target is None:
                 raise CodegenV03Error("call references an unknown function identity")
             return f"{target}({arguments})"
+        if isinstance(node, IRV03ObjectMethodCall):
+            receiver = self.expression(node.receiver, symbols)
+            arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
+            if arguments:
+                return f"{receiver}.call_method({node.method_name!r}, {arguments})"
+            return f"{receiver}.call_method({node.method_name!r})"
         if isinstance(node, IRV03Constructor):
             arguments = ", ".join(self.expression(item, symbols) for item in node.arguments)
             if len(node.arguments) == 1:

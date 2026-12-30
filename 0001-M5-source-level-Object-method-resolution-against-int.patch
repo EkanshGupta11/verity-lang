@@ -1,0 +1,323 @@
+From 3a2ee7b0eced5c910f1d9d11d45f992c545d10a9 Mon Sep 17 00:00:00 2001
+From: Verity Development <dev@verity-lang.local>
+Date: Sun, 27 Dec 2026 09:26:30 +0000
+Subject: [PATCH] M5: source-level Object method resolution against interop
+ manifests
+
+---
+ docs/implementation-status.md         |  25 +++++
+ src/verity/frontend/semantic.py       | 145 ++++++++++++++++++++++++--
+ tests/test_object_methods_semantic.py |  90 ++++++++++++++++
+ 3 files changed, 254 insertions(+), 6 deletions(-)
+ create mode 100644 tests/test_object_methods_semantic.py
+
+diff --git a/docs/implementation-status.md b/docs/implementation-status.md
+index c023db3..0fd98eb 100644
+--- a/docs/implementation-status.md
++++ b/docs/implementation-status.md
+@@ -417,3 +417,28 @@ validation remain unfinished. See
+    force exceptions at known source locations.
+ 4. Minimal LSP server skeleton exposing the existing JSON diagnostics
+    and project-context discovery (M7 foundation).
++
++## M5 progress — source-level Object methods (2026-12-27)
++
++### Implemented
++- `Object`, `Resource`, and `Callback` are recognized as builtin interop
++  boundary types in the type system (`Object` has arity 1).
++- Nominal type arguments of `Object[T]` are accepted when `T` is declared in
++  an imported interop manifest's `objects` list.
++- Source-level method calls `handle.method(args)` on `Object[T]` receivers are
++  resolved against manifest-declared methods only (diagnostics V1081/V1082/V1083).
++- Effects of Object methods are propagated; pure contexts reject effectful methods.
++- Async Object methods are diagnosed (source async/await still not supported).
++- Regression tests: `tests/test_object_methods_semantic.py`.
++
++### Still open for full M5 exit
++- Typed IR v0.3 lowering and Python backend emission of Object method calls
++  as `PythonObjectHandle.call_method(...)` (currently external scalar FFI path
++  only; Object method calls type-check at source but do not yet lower to IR).
++- Source-level closures as Python callbacks with lifetime analysis.
++- Source async/await and structured tasks.
++- Compiler-inserted resource cleanup tied to ownership proofs.
++- Source-level declared exception → `Result` conversion syntax.
++
++Runtime opaque handles, method restriction, and exception mapping in interop
++contracts remain as previously implemented. External code is never verified.
+diff --git a/src/verity/frontend/semantic.py b/src/verity/frontend/semantic.py
+index 464347c..8c8c5ca 100644
+--- a/src/verity/frontend/semantic.py
++++ b/src/verity/frontend/semantic.py
+@@ -103,6 +103,10 @@ _BUILTIN_TYPE_ARITIES = {
+     "SessionState": 0,
+     "FilesystemPath": 0,
+     "ValidatedInput": 0,
++    # Python interop boundary types (opaque handles; methods resolved via manifests).
++    "Object": 1,
++    "Resource": 0,
++    "Callback": 1,
+ }
+ _BUILTIN_TYPE_NAMES = frozenset({"Int", "Bool", "String", *_BUILTIN_TYPE_ARITIES})
+ 
+@@ -490,6 +494,14 @@ class _Analyzer:
+             )
+             if receiver_binding is not None:
+                 receiver_type = self._type_label(receiver_binding.type)
++                # Source-level Object[T] method calls against interop manifests.
++                # Returns (True, type_or_None) when the receiver is Object[...],
++                # (False, None) when the receiver is not an Object type.
++                is_object, object_result = self._object_method_call(
++                    expression, receiver_name, member_name, receiver_type
++                )
++                if is_object:
++                    return object_result
+                 candidates = [
+                     item for item in self.functions.values()
+                     if item.name == member_name and item.parameters
+@@ -618,6 +630,108 @@ class _Analyzer:
+             )
+         return _VALUE_TYPES.get(function.return_type, function.return_type)
+ 
++    def _object_method_call(
++        self,
++        expression: CallExpression,
++        receiver_name: str,
++        member_name: str,
++        receiver_type: str,
++    ) -> tuple[bool, VerityType | str | None]:
++        """Resolve source-level method calls on interop Object[T] handles.
++
++        Returns (True, return_type) when the receiver is a declared Object type
++        (return_type may be None when the method is missing or ill-typed).
++        Returns (False, None) when the receiver is not an Object type so the
++        caller can try other resolutions (Verity methods / external functions).
++        """
++        if not receiver_type.startswith("Object[") or not receiver_type.endswith("]"):
++            return False, None
++        object_type_name = receiver_type[len("Object[") : -1].strip()
++        if not object_type_name or "[" in object_type_name:
++            return False, None
++
++        # Search all imported manifests for a matching Object type + method.
++        contract = None
++        for manifest in self.external_modules.values():
++            objects = getattr(manifest, "objects", {}) or {}
++            methods = objects.get(object_type_name)
++            if methods is None:
++                continue
++            for method in methods:
++                if method.name == member_name:
++                    contract = method
++                    break
++            if contract is not None:
++                break
++
++        if contract is None:
++            # Receiver is Object[T] but method is not declared → hard error.
++            self.diagnostics.append(SemanticDiagnostic(
++                "V1081",
++                f"method '{member_name}' is not declared for Object[{object_type_name}]",
++                expression.span,
++            ))
++            for argument in expression.arguments:
++                self._typed_expression(argument)
++            return True, None
++
++        def boundary_type_name(spec: object) -> str:
++            name = getattr(spec, "name", str(spec))
++            arguments = getattr(spec, "arguments", ()) or ()
++            if not arguments:
++                return name
++            return name + "[" + ", ".join(
++                boundary_type_name(item) for item in arguments
++            ) + "]"
++
++        # Method contracts do not include the implicit self/handle parameter.
++        if len(expression.arguments) != len(contract.parameters):
++            self.diagnostics.append(SemanticDiagnostic(
++                "V1082",
++                f"Object[{object_type_name}].{member_name} expects "
++                f"{len(contract.parameters)} arguments, got {len(expression.arguments)}",
++                expression.span,
++            ))
++        for index, argument in enumerate(expression.arguments):
++            actual = self._typed_expression(argument)
++            if index >= len(contract.parameters) or actual is None:
++                continue
++            expected = contract.parameters[index].type
++            expected_type: VerityType | str = _VALUE_TYPES.get(
++                expected.name, boundary_type_name(expected)
++            )
++            if actual != expected_type:
++                self.diagnostics.append(SemanticDiagnostic(
++                    "V1083",
++                    f"argument {index + 1} to Object[{object_type_name}].{member_name} "
++                    f"expects {expected}, got {self._type_label(actual)}",
++                    argument.span,
++                ))
++        if getattr(contract, "async_call", False):
++            self.diagnostics.append(SemanticDiagnostic(
++                "V1075",
++                f"Object[{object_type_name}].{member_name} is asynchronous; "
++                "source-level async/await is not supported yet",
++                expression.span,
++            ))
++        effect = getattr(contract, "effect", "unknown")
++        if effect != "pure":
++            if self.pure_context:
++                self.diagnostics.append(SemanticDiagnostic(
++                    "V1074",
++                    f"Object[{object_type_name}].{member_name} has {effect!r} effect "
++                    "and is not allowed in a pure expression",
++                    expression.span,
++                ))
++            else:
++                self.observed_effects.update({
++                    "io": {"IO"},
++                    "state": {"State"},
++                    "unknown": {"IO", "State", "Unsafe"},
++                }.get(effect, {"IO", "State", "Unsafe"}))
++        returns = contract.returns
++        return True, _VALUE_TYPES.get(returns.name, boundary_type_name(returns))
++
+     def _external_call_expression(
+         self, expression: CallExpression
+     ) -> VerityType | str | None:
+@@ -1665,13 +1779,32 @@ class _Analyzer:
+         else:
+             expected = type_arities.get(reference.name)
+             if expected is None:
+-                self.diagnostics.append(
+-                    SemanticDiagnostic(
+-                        "V1020",
+-                        f"unknown type name '{reference.name}'",
+-                        reference.span,
++                # Nominal Object type arguments (Object[Counter]) are allowed
++                # when they are simple identifiers; methods are checked later
++                # against interop manifests. Unknown free-standing type names
++                # remain errors.
++                if reference.arguments:
++                    self.diagnostics.append(
++                        SemanticDiagnostic(
++                            "V1020",
++                            f"unknown type name '{reference.name}'",
++                            reference.span,
++                        )
+                     )
+-                )
++                else:
++                    # Permit nominal identifiers used only as Object[...] args.
++                    # They are not general type constructors.
++                    interop_object_names = set()
++                    for manifest in self.external_modules.values():
++                        interop_object_names.update(getattr(manifest, "objects", {}) or {})
++                    if reference.name not in interop_object_names:
++                        self.diagnostics.append(
++                            SemanticDiagnostic(
++                                "V1020",
++                                f"unknown type name '{reference.name}'",
++                                reference.span,
++                            )
++                        )
+                 for argument in reference.arguments:
+                     self._validate_type_reference(argument, parameters, type_arities)
+                 return
+diff --git a/tests/test_object_methods_semantic.py b/tests/test_object_methods_semantic.py
+new file mode 100644
+index 0000000..877577b
+--- /dev/null
++++ b/tests/test_object_methods_semantic.py
+@@ -0,0 +1,90 @@
++"""Source-level Object method resolution against interop manifests (M5)."""
++
++from __future__ import annotations
++
++from verity.frontend.parser import parse_ast
++from verity.frontend.semantic import analyze_ast
++from verity.interop import InteropManifest
++
++
++def _manifest_with_counter() -> InteropManifest:
++    data = {
++        "schema": "verity-python-interop",
++        "schema_version": "1.0",
++        "module": "demo.counter",
++        "trust": "unverified_dependency",
++        "dependencies": [],
++        "functions": [
++            {
++                "name": "make_counter",
++                "parameters": [],
++                "returns": "Object[Counter]",
++                "effect": "io",
++            }
++        ],
++        "objects": [
++            {
++                "name": "Counter",
++                "methods": [
++                    {
++                        "name": "value",
++                        "parameters": [],
++                        "returns": "Int",
++                        "effect": "pure",
++                    },
++                    {
++                        "name": "increment",
++                        "parameters": [{"name": "by", "type": "Int"}],
++                        "returns": "Int",
++                        "effect": "state",
++                    },
++                ],
++            }
++        ],
++    }
++    return InteropManifest.from_data(data)
++
++
++def test_object_method_is_resolved_from_manifest() -> None:
++    source = """module object_methods
++import demo.counter as counter
++fn use_counter(handle: Object[Counter]) -> Int !{State}:
++    let current: Int = handle.value()
++    return handle.increment(1)
++"""
++    root = parse_ast(source)
++    manifest = _manifest_with_counter()
++    result = analyze_ast(root, external_modules={"counter": manifest})
++    codes = {d.code for d in result.diagnostics}
++    assert "V1081" not in codes
++    assert "V1082" not in codes
++    assert "V1083" not in codes
++    assert "V1020" not in codes
++    assert not any(
++        "not declared for Object[Counter]" in d.message for d in result.diagnostics
++    )
++
++
++def test_undeclared_object_method_is_rejected() -> None:
++    source = """module object_methods_bad
++import demo.counter as counter
++fn use_counter(handle: Object[Counter]) -> Int:
++    return handle.reset()
++"""
++    root = parse_ast(source)
++    manifest = _manifest_with_counter()
++    result = analyze_ast(root, external_modules={"counter": manifest})
++    assert any(d.code == "V1081" for d in result.diagnostics)
++    assert any("reset" in d.message for d in result.diagnostics)
++
++
++def test_object_method_arity_mismatch_is_rejected() -> None:
++    source = """module object_methods_arity
++import demo.counter as counter
++fn use_counter(handle: Object[Counter]) -> Int !{State}:
++    return handle.increment()
++"""
++    root = parse_ast(source)
++    manifest = _manifest_with_counter()
++    result = analyze_ast(root, external_modules={"counter": manifest})
++    assert any(d.code == "V1082" for d in result.diagnostics)
+-- 
+2.43.0
+

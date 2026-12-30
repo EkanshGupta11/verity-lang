@@ -103,6 +103,10 @@ _BUILTIN_TYPE_ARITIES = {
     "SessionState": 0,
     "FilesystemPath": 0,
     "ValidatedInput": 0,
+    # Python interop boundary types (opaque handles; methods resolved via manifests).
+    "Object": 1,
+    "Resource": 0,
+    "Callback": 1,
 }
 _BUILTIN_TYPE_NAMES = frozenset({"Int", "Bool", "String", *_BUILTIN_TYPE_ARITIES})
 
@@ -490,6 +494,14 @@ class _Analyzer:
             )
             if receiver_binding is not None:
                 receiver_type = self._type_label(receiver_binding.type)
+                # Source-level Object[T] method calls against interop manifests.
+                # Returns (True, type_or_None) when the receiver is Object[...],
+                # (False, None) when the receiver is not an Object type.
+                is_object, object_result = self._object_method_call(
+                    expression, receiver_name, member_name, receiver_type
+                )
+                if is_object:
+                    return object_result
                 candidates = [
                     item for item in self.functions.values()
                     if item.name == member_name and item.parameters
@@ -617,6 +629,108 @@ class _Analyzer:
                 function.return_type_reference, substitutions
             )
         return _VALUE_TYPES.get(function.return_type, function.return_type)
+
+    def _object_method_call(
+        self,
+        expression: CallExpression,
+        receiver_name: str,
+        member_name: str,
+        receiver_type: str,
+    ) -> tuple[bool, VerityType | str | None]:
+        """Resolve source-level method calls on interop Object[T] handles.
+
+        Returns (True, return_type) when the receiver is a declared Object type
+        (return_type may be None when the method is missing or ill-typed).
+        Returns (False, None) when the receiver is not an Object type so the
+        caller can try other resolutions (Verity methods / external functions).
+        """
+        if not receiver_type.startswith("Object[") or not receiver_type.endswith("]"):
+            return False, None
+        object_type_name = receiver_type[len("Object[") : -1].strip()
+        if not object_type_name or "[" in object_type_name:
+            return False, None
+
+        # Search all imported manifests for a matching Object type + method.
+        contract = None
+        for manifest in self.external_modules.values():
+            objects = getattr(manifest, "objects", {}) or {}
+            methods = objects.get(object_type_name)
+            if methods is None:
+                continue
+            for method in methods:
+                if method.name == member_name:
+                    contract = method
+                    break
+            if contract is not None:
+                break
+
+        if contract is None:
+            # Receiver is Object[T] but method is not declared → hard error.
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1081",
+                f"method '{member_name}' is not declared for Object[{object_type_name}]",
+                expression.span,
+            ))
+            for argument in expression.arguments:
+                self._typed_expression(argument)
+            return True, None
+
+        def boundary_type_name(spec: object) -> str:
+            name = getattr(spec, "name", str(spec))
+            arguments = getattr(spec, "arguments", ()) or ()
+            if not arguments:
+                return name
+            return name + "[" + ", ".join(
+                boundary_type_name(item) for item in arguments
+            ) + "]"
+
+        # Method contracts do not include the implicit self/handle parameter.
+        if len(expression.arguments) != len(contract.parameters):
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1082",
+                f"Object[{object_type_name}].{member_name} expects "
+                f"{len(contract.parameters)} arguments, got {len(expression.arguments)}",
+                expression.span,
+            ))
+        for index, argument in enumerate(expression.arguments):
+            actual = self._typed_expression(argument)
+            if index >= len(contract.parameters) or actual is None:
+                continue
+            expected = contract.parameters[index].type
+            expected_type: VerityType | str = _VALUE_TYPES.get(
+                expected.name, boundary_type_name(expected)
+            )
+            if actual != expected_type:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1083",
+                    f"argument {index + 1} to Object[{object_type_name}].{member_name} "
+                    f"expects {expected}, got {self._type_label(actual)}",
+                    argument.span,
+                ))
+        if getattr(contract, "async_call", False):
+            self.diagnostics.append(SemanticDiagnostic(
+                "V1075",
+                f"Object[{object_type_name}].{member_name} is asynchronous; "
+                "source-level async/await is not supported yet",
+                expression.span,
+            ))
+        effect = getattr(contract, "effect", "unknown")
+        if effect != "pure":
+            if self.pure_context:
+                self.diagnostics.append(SemanticDiagnostic(
+                    "V1074",
+                    f"Object[{object_type_name}].{member_name} has {effect!r} effect "
+                    "and is not allowed in a pure expression",
+                    expression.span,
+                ))
+            else:
+                self.observed_effects.update({
+                    "io": {"IO"},
+                    "state": {"State"},
+                    "unknown": {"IO", "State", "Unsafe"},
+                }.get(effect, {"IO", "State", "Unsafe"}))
+        returns = contract.returns
+        return True, _VALUE_TYPES.get(returns.name, boundary_type_name(returns))
 
     def _external_call_expression(
         self, expression: CallExpression
@@ -1665,13 +1779,32 @@ class _Analyzer:
         else:
             expected = type_arities.get(reference.name)
             if expected is None:
-                self.diagnostics.append(
-                    SemanticDiagnostic(
-                        "V1020",
-                        f"unknown type name '{reference.name}'",
-                        reference.span,
+                # Nominal Object type arguments (Object[Counter]) are allowed
+                # when they are simple identifiers; methods are checked later
+                # against interop manifests. Unknown free-standing type names
+                # remain errors.
+                if reference.arguments:
+                    self.diagnostics.append(
+                        SemanticDiagnostic(
+                            "V1020",
+                            f"unknown type name '{reference.name}'",
+                            reference.span,
+                        )
                     )
-                )
+                else:
+                    # Permit nominal identifiers used only as Object[...] args.
+                    # They are not general type constructors.
+                    interop_object_names = set()
+                    for manifest in self.external_modules.values():
+                        interop_object_names.update(getattr(manifest, "objects", {}) or {})
+                    if reference.name not in interop_object_names:
+                        self.diagnostics.append(
+                            SemanticDiagnostic(
+                                "V1020",
+                                f"unknown type name '{reference.name}'",
+                                reference.span,
+                            )
+                        )
                 for argument in reference.arguments:
                     self._validate_type_reference(argument, parameters, type_arities)
                 return

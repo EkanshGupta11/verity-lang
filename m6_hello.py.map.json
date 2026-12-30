@@ -1,0 +1,24 @@
+[
+  {
+    "generated_line": 71,
+    "source": {
+      "start_line": 3,
+      "start_column": 1,
+      "end_line": 5,
+      "end_column": 1,
+      "start_offset": 29,
+      "end_offset": 78
+    }
+  },
+  {
+    "generated_line": 72,
+    "source": {
+      "start_line": 4,
+      "start_column": 5,
+      "end_line": 5,
+      "end_column": 1,
+      "start_offset": 55,
+      "end_offset": 78
+    }
+  }
+]

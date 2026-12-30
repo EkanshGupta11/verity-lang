@@ -56,6 +56,7 @@ from verity.ir_v03_body import (
     IRV03Call,
     IRV03Compare,
     IRV03Constructor,
+    IRV03ObjectMethodCall,
     IRV03ConstructorPattern,
     IRV03FunctionBody,
     IRV03If,
@@ -190,6 +191,7 @@ class _FunctionLowerer:
         type_constructors: dict[str, TypeConstructorInfo],
         refinement_predicates: dict[str, object],
         field_accessors: dict[tuple[str, str], tuple[IRFunctionHeaderV03, TypeExpr]],
+        external_modules: dict[str, object] | None = None,
     ) -> None:
         self.declaration = declaration
         self.functions = functions
@@ -197,6 +199,7 @@ class _FunctionLowerer:
         self.type_constructors = type_constructors
         self.refinement_predicates = refinement_predicates
         self.field_accessors = field_accessors
+        self.external_modules = dict(external_modules or {})
         self.type_parameters = frozenset(declaration.type_parameters)
         self.result_type = _type_from_reference(
             declaration.return_type_reference, self.type_parameters
@@ -323,6 +326,85 @@ class _FunctionLowerer:
                     receiver_local = None
                 if receiver_local is not None:
                     receiver_type = _base_type(receiver_local.type)
+                    # Opaque Python Object[T] method calls (M5 interop).
+                    if (
+                        isinstance(receiver_type, AppliedType)
+                        and receiver_type.constructor == "Object"
+                        and len(receiver_type.arguments) == 1
+                    ):
+                        object_type_name = getattr(
+                            receiver_type.arguments[0], "constructor", None
+                        ) or getattr(receiver_type.arguments[0], "name", None)
+                        if not isinstance(object_type_name, str):
+                            raise IRV03LoweringError(
+                                f"Object method receiver has unsupported type argument"
+                            )
+                        contract = None
+                        external_modules = getattr(self, "external_modules", {}) or {}
+                        for manifest in external_modules.values():
+                            methods = (getattr(manifest, "objects", {}) or {}).get(
+                                object_type_name
+                            )
+                            if methods is None:
+                                continue
+                            for method in methods:
+                                if method.name == member_name:
+                                    contract = method
+                                    break
+                            if contract is not None:
+                                break
+                        if contract is None:
+                            raise IRV03LoweringError(
+                                f"method '{member_name}' is not declared for "
+                                f"Object[{object_type_name}]"
+                            )
+                        if len(expression.arguments) != len(contract.parameters):
+                            raise IRV03LoweringError(
+                                f"Object[{object_type_name}].{member_name} expects "
+                                f"{len(contract.parameters)} arguments, got "
+                                f"{len(expression.arguments)}"
+                            )
+                        receiver_expr, _ = self.expression(
+                            NameExpression(receiver_name, span)
+                        )
+                        args = []
+                        for argument in expression.arguments:
+                            arg_expr, _ = self.expression(argument)
+                            args.append(arg_expr)
+                        boundary = {
+                            "Int": INT, "Bool": BOOL, "String": STRING,
+                        }
+                        result_type = boundary.get(contract.returns.name)
+                        if result_type is None:
+                            # Preserve Object[...] return types structurally.
+                            if contract.returns.name == "Object" and contract.returns.arguments:
+                                result_type = AppliedType(
+                                    "Object",
+                                    (AppliedType(contract.returns.arguments[0].name, ()),),
+                                )
+                            else:
+                                raise IRV03LoweringError(
+                                    f"Object method return type {contract.returns.name!r} "
+                                    "is not supported by typed IR v0.3 yet"
+                                )
+                        effects = {
+                            "pure": frozenset(),
+                            "io": frozenset({"IO"}),
+                            "state": frozenset({"State"}),
+                            "unknown": frozenset({"IO", "State", "Unsafe"}),
+                        }.get(contract.effect, frozenset({"IO", "State", "Unsafe"}))
+                        return (
+                            IRV03ObjectMethodCall(
+                                receiver_expr,
+                                member_name,
+                                tuple(args),
+                                result_type,
+                                effects,
+                                object_type_name,
+                                span,
+                            ),
+                            result_type,
+                        )
                     candidates = [
                         item for item in self.functions.values()
                         if item.name == member_name and item.parameter_types
@@ -828,14 +910,24 @@ def lower_ast_v03(
             "Python import aliases must have exactly one resolved interop manifest"
         )
 
-    type_constructors = tuple(
+    type_constructors_list = [
         TypeConstructorInfo(
             declaration.name,
             len(declaration.type_parameters),
             declaration.type_parameters,
         )
         for declaration in module.type_declarations
-    )
+    ]
+    # Nominal Object[T] type arguments declared by interop manifests become
+    # zero-arity type constructors for IR well-formedness. They are not
+    # constructible ADTs; only opaque handles of type Object[T] exist.
+    declared_names = {item.name for item in type_constructors_list}
+    for manifest in external_modules.values():
+        for object_name in (getattr(manifest, "objects", {}) or {}):
+            if object_name not in declared_names:
+                type_constructors_list.append(TypeConstructorInfo(object_name, 0))
+                declared_names.add(object_name)
+    type_constructors = tuple(type_constructors_list)
     type_constructors_by_name = {item.name: item for item in type_constructors}
     from verity.types import BUILTIN_CONSTRUCTORS
 
@@ -1037,6 +1129,7 @@ def lower_ast_v03(
             type_constructors_by_name,
             refinement_predicates,
             field_accessors,
+            external_modules,
         ).lower(function_ids[declaration.name])
         for declaration in module.declarations
     ]
